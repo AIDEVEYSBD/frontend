@@ -54,9 +54,11 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
   const [problems, setProblems] = useState<string[]>([]);
   const [reason, setReason] = useState("");
   const [sent, setSent] = useState<AppSetupSent | null>(null);
+  // Someone picked on the access step and not yet put on the list: Next never leaves them behind unsaid.
+  const [adding, setAdding] = useState<Adding | null>(NOBODY_YET);
   const set = (patch: Partial<SigninDraft>) => setD((x) => ({ ...x, ...patch }));
   const next = async () => {
-    const p = signinProblems(at, d);
+    const p = [...signinProblems(at, d), ...(at === 4 && halfAdded(adding) ? [halfAdded(adding)] : [])];
     setProblems(p);
     if (p.length) return;
     if (at < STEPS.length - 1) return setAt(at + 1);
@@ -93,7 +95,7 @@ function SigninWizard({ onBack, onClose, onDone }: { onBack: () => void; onClose
       {at === 1 && <NameStep d={d} set={set} me={session?.name || session?.email || ""} />}
       {at === 2 && <AddressStep d={d} set={set} shown={problems} />}
       {at === 3 && <ActionsStep d={d} set={set} />}
-      {at === 4 && <AccessStep d={d} set={set} />}
+      {at === 4 && <AccessStep d={d} set={set} adding={adding} setAdding={setAdding} />}
       {at === 5 && (
         <>
           <ReviewRows
@@ -245,14 +247,31 @@ function ActionsStep({ d, set }: StepProps) {
   );
 }
 
-function AccessStep({ d, set }: StepProps) {
+type Adding = { principal: string; role: string; where: Where | null };
+const NOBODY_YET: Adding = { principal: "", role: "", where: null };
+
+/** What is still missing before the person being added can go on the list, or "" when nothing was picked or nothing is missing. */
+export function missingToAdd(a: Adding | null): string {
+  if (!a || (!a.principal && !a.role && a.where === null)) return "";
+  const missing = [a.principal ? "" : "who it is", a.role ? "" : "a role", a.where === null || (a.where !== "everywhere" && !a.where.length) ? "where it applies" : ""].filter(Boolean);
+  return missing.length ? `Still to choose: ${missing.join(", ")}.` : "";
+}
+
+/** Why Next waits while someone is picked and not on the list, or "". */
+export function halfAdded(a: Adding | null): string {
+  if (!a || (!a.principal && !a.role && a.where === null)) return "";
+  return `Someone is not on the list yet. ${missingToAdd(a) || "Press Add to the list."} Or clear it.`;
+}
+
+function AccessStep({ d, set, adding, setAdding }: StepProps & { adding: Adding | null; setAdding: (a: Adding | null) => void }) {
   const who = useWhoOptions();
   const { scopes, failed } = useScopes();
-  const [adding, setAdding] = useState<{ principal: string; role: string; where: Where | null } | null>(d.access.length ? null : { principal: "", role: "", where: null });
   const roles: PickOption[] = d.roles.filter((r) => r.name.trim()).map((r) => ({ key: r.name.trim(), title: r.label.trim() || r.name }));
+  // Clearing starts the pickers afresh: "Only in some places" is the picker's own state.
+  const [round, setRound] = useState(0);
   const labelOf = (key: string) => who.options?.find((o) => o.key === key)?.title ?? "Someone";
   const add = () => {
-    if (!adding?.principal || !adding.role || adding.where === null) return;
+    if (!adding?.principal || !adding.role || adding.where === null || missingToAdd(adding)) return;
     const pick: AccessPick = { principal: adding.principal, label: labelOf(adding.principal), role: adding.role, where: adding.where };
     set({ access: [...d.access.filter((a) => a.principal !== pick.principal || a.role !== pick.role), pick] });
     setAdding(null);
@@ -280,22 +299,23 @@ function AccessStep({ d, set }: StepProps) {
             <PickOne label="Role" options={roles} value={adding.role} onChange={(k) => setAdding({ ...adding, role: k })} />
           </Part>
           <Part label="Where it applies">
-            <WhereAccess scopes={scopes} failed={failed} value={adding.where} onChange={(v) => setAdding({ ...adding, where: v })} />
+            <WhereAccess key={round} scopes={scopes} failed={failed} value={adding.where} onChange={(v) => setAdding({ ...adding, where: v })} />
           </Part>
-          <span className="flex flex-wrap justify-end gap-2">
-            {d.access.length > 0 && (
-              <Button variant="secondary" h={30} onClick={() => setAdding(null)}>
-                Cancel
+          <span className="flex flex-wrap items-center justify-end gap-2">
+            {missingToAdd(adding) && <span className="mr-auto text-[12px] text-dim">{missingToAdd(adding)}</span>}
+            {(d.access.length > 0 || halfAdded(adding)) && (
+              <Button variant="secondary" h={30} onClick={() => (setRound(round + 1), setAdding(d.access.length ? null : NOBODY_YET))}>
+                {d.access.length ? "Cancel" : "Clear"}
               </Button>
             )}
-            <Button variant="secondary" h={30} disabled={!adding.principal || !adding.role || adding.where === null} onClick={add}>
+            <Button variant="secondary" h={30} disabled={!halfAdded(adding) || Boolean(missingToAdd(adding))} onClick={add}>
               Add to the list
             </Button>
           </span>
         </div>
       ) : (
         <span>
-          <Button variant="secondary" h={30} onClick={() => setAdding({ principal: "", role: "", where: null })}>
+          <Button variant="secondary" h={30} onClick={() => setAdding(NOBODY_YET)}>
             Add someone
           </Button>
         </span>
