@@ -7,7 +7,7 @@ vi.mock("@/lib/use-session", async (importOriginal) => {
   return { ...real, useSession: () => ({ session: null, loaded: true, failure: null, can: () => true, signOut: async () => {} }) };
 });
 
-import { ComeBackActions } from "@/components/apps/come-back";
+import { ComeBackActions, nameHeldAgainst } from "@/components/apps/come-back";
 import { retiredRows } from "@/components/apps/retired-names";
 import { Named } from "@/components/named";
 import { rowsFor, waitingApproval, type AppRow } from "@/components/apps/rows";
@@ -82,5 +82,12 @@ describe("what a record offers", () => {
     const r = { id: "a", name: "A", owner: "", kind: "agent", register: reg({ approval: { state: "awaiting" }, disconnected: { reason: "x" } }) } as unknown as AppRow;
     expect(waitingApproval(r)).toBe(false);
     expect(rowsFor([r], "retired")).toEqual([]);
+  });
+});
+
+describe("a name that was given away", () => {
+  const given = (kind: string) => row({ id: "pentest", name: "pentest", title: "Pentest", label: "x", title_label: "x", state: "name_given_away", held_by: { id: "pentest.2", kind, name: "P" } });
+  it("an empty card does not stand in the way; another agent does", () => {
+    expect([nameHeldAgainst(given("agent")), nameHeldAgainst(given("declared")), nameHeldAgainst(HELD)]).toEqual([true, false, false]);
   });
 });
