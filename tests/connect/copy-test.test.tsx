@@ -33,6 +33,7 @@ const page = (b: BlockView | null, over: Partial<ConnectPage> = {}): ConnectPage
   signin: null, signin_unread: false, access_admins: { role: "Access admin" }, approval: null, owed: [],
   standing: { state: "ready", stops: 0, last_at: null, key_unused: false }, notices: [], channels: { on: [], says: "" }, ...over,
 });
+const WORKS = { id: "k1", prefix: "afatt_abc", state: "live" as const, created_at: null, created_by: null, expires_at: null, last_used_at: null };
 const el = (e: ReactElement) => renderToStaticMarkup(h(ToastProvider, null, e));
 const draw = (p: ConnectPage) => el(h(ConnectBody, { page: p, onChanged: () => {} }));
 const button = (html: string, words: string) => html.match(new RegExp(`<button[^>]*>${words}<`))?.[0] ?? "";
@@ -55,10 +56,14 @@ describe("the page", () => {
     expect(html.match(/data-test-card/g)).toHaveLength(1);
   });
   it("has one primary button: make the block first, Test once there is one", () => {
-    const [first, then] = [draw(page(block())), draw(page(block({ last_made: { at: "2026-12-21T00:00:00Z", by: "a" } })))];
+    const [first, then] = [draw(page(block())), draw(page(block({ last_made: { at: "2026-12-21T00:00:00Z", by: "a" } }), { keys: [WORKS] }))];
     for (const html of [first, then]) expect(html.match(/data-v="primary"/g)).toHaveLength(1);
     expect(button(first, "Make the block")).toContain('data-v="primary"');
     expect(button(then, "Test")).toContain('data-v="primary"');
+  });
+  it("says a new block replaces a key only when one works", () => {
+    expect(draw(page(block(), { keys: [{ ...WORKS, state: "revoked" }] }))).toContain("Make the block");
+    expect(draw(page(block(), { keys: [WORKS] }))).toContain("Make a new block");
   });
   it("shows the names the app reads, and says of the key only that it comes with the block", () => {
     const html = draw(page(block()));

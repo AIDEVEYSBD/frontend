@@ -29,13 +29,16 @@ const STOPS: { id: StopOld; name: string; gloss: string }[] = [
 
 const PRE = { margin: 0, fontFamily: MONO, fontSize: 12, lineHeight: 1.6, color: "var(--ar-text)", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
+/** Whether a key of the app's works now. Without one the block is the thing to do; with one it is Test. */
+export const keyWorks = (page: ConnectPage): boolean => (page.keys ?? []).some((k) => k.state === "live" || k.state === "overlap");
+
 export function CopyCard({ page, block, onChanged }: { page: ConnectPage; block: BlockView; onChanged: () => void }) {
   const [asking, setAsking] = useState(false);
   const [moving, setMoving] = useState(false);
   const [fill, setFill] = useState<BlockLine | null>(null);
   const [made, setMade] = useState<MadeBlock | null>(null);
   const act = useAct();
-  const works = (page.keys ?? []).some((k) => k.state === "live" || k.state === "overlap");
+  const works = keyWorks(page);
   const place = block.placement;
   const mayMake = page.may.block;
   // Without a place every address is unknown, and that one question is asked above: it is no gap for somebody to fill.
@@ -49,7 +52,7 @@ export function CopyCard({ page, block, onChanged }: { page: ConnectPage; block:
         sub="One block with everything the app needs, its key included."
         right={
           mayMake && (
-            <Button variant={block.last_made ? "secondary" : "primary"} h={32} disabled={act.busy || !place} title={place ? undefined : "First choose where it runs."} onClick={make}>
+            <Button variant={works ? "secondary" : "primary"} h={32} disabled={act.busy || !place} title={place ? undefined : "First choose where it runs."} onClick={make}>
               {act.busy ? "Making it…" : word}
             </Button>
           )

@@ -10,7 +10,7 @@ import { Bone, Button, ButtonLink, Callout, Card, CardHead, Icon, Segmented,  } 
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { useToast } from "../kit/Toast";
 import { canApprove, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
-import { CopyCard } from "./copy";
+import { CopyCard, keyWorks } from "./copy";
 import { KeyCard, SecretCard } from "./secrets";
 import { standingWords } from "./state";
 import { AddPeople } from "./team";
@@ -79,7 +79,7 @@ export function ConnectBody({ page, onChanged, signInTest, more }: { page: Conne
       {block && (
         <>
           <CopyCard page={page} block={block} onChanged={onChanged} />
-          <TestCard page={page} primary={block.last_made !== null} />
+          <TestCard page={page} primary={keyWorks(page) || !page.may.block} />
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, paddingTop: 6 }}>
             <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Details</h2>
             <Button variant="ghost" h={28} aria-expanded={open} aria-label={open ? "Hide details" : "Show details"} onClick={() => setOpen(!open)}>
