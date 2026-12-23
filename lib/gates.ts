@@ -340,6 +340,8 @@ export interface GateAccess {
  * that cannot be had is said so and leaves the buttons on: the service checks again when the answer is sent.
  */
 export function servedAccess(gates: readonly Gate[], served: ServedReadings): GateAccess {
+  const lost = gates.find((g) => g.unreadable);
+  if (lost) return { ok: false, tone: "err", lines: [`${gates.length > 1 ? `${lost.run}: ` : ""}${lost.unreadable}`] };
   if (gates.length > 1) {
     const shape = batchShape(gates);
     if (!shape.ok) return { ok: false, tone: "err", lines: [shape.reason] };

@@ -155,6 +155,8 @@ export async function openItem(i: InboxItem): Promise<Opened> {
     const got = await get("/api/approvals");
     if (got.state !== "ok") return { item: i, missing: got.message };
     const raw = arr(got.body.pending).find((g) => objOf(g).run === i.id);
+    const unreadable = objOf(raw).unreadable;
+    if (typeof unreadable === "string" && unreadable) return { item: i, missing: unreadable };
     return raw ? { item: i, gate: clearWithheld(gateOf(raw)) } : { item: i, missing: "The run gates list did not include this run; it may have been answered or timed out. Read the inbox again." };
   }
   if (i.kind === "budget_hold") {

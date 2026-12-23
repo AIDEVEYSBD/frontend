@@ -99,6 +99,8 @@ export interface AddRequest {
   asked_at: string;
   sent: Obj;
   shows: Shows;
+  /** The service's sentence when what it asks for could not be read, else "": it is listed, and nobody can approve it. */
+  unreadable: string;
   in_the_way: string[];
   can_approve: { name: string; email: string }[];
   you: { can_edit: boolean; can_send: boolean; can_withdraw: boolean; can_approve: boolean; why_not: string };
@@ -174,9 +176,12 @@ function showsOf(v: unknown): Shows {
 export function requestOf(b: unknown): AddRequest {
   const o = obj(b);
   const you = obj(o.you);
-  if (!str(o.id) || !str(o.digest)) throw new Error("the answer names no request");
+  if (!str(o.id)) throw new Error("the answer names no request");
+  // Without its digest nothing can be answered, whatever else was read: said on its own row, never thrown for the whole list.
+  const unreadable = str(o.unreadable) || (str(o.digest) ? "" : "What this asks for could not be read, so it cannot be approved.");
   return {
     id: str(o.id),
+    unreadable,
     kind: (["webapp", "chatbot", "rag"] as const).find((k) => k === o.kind) ?? "agent",
     state: (["waiting", "approved", "refused", "withdrawn"] as const).find((s) => s === o.state) ?? "waiting",
     name: str(o.name),

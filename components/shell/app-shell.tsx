@@ -741,7 +741,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
     };
   }, []);
 
-  const roleLabel = session.appRoles.length ? session.appRoles.map(roleName).join(", ") : session.disabled ? "access ended by an administrator" : appsWords(teamApps) || "no role";
+  const roleLabel = session.appRoles.length ? session.appRoles.map(roleName).join(", ") : session.disabled ? "access ended by an administrator" : session.rolesUnread ? "roles could not be read" : appsWords(teamApps) || "no role";
   // My access opens over any page; `?me=access` (where the retired /access/me lands) opens it too.
   const [myAccess, setMyAccess] = useState(false);
   const askedMe = params.get("me") === "access";
