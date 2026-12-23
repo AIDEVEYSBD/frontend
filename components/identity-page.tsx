@@ -421,7 +421,7 @@ export function IdentityPage({
                 </Button>
               </>
             ))}
-          {/* An attached agent's own key: blocked here, detached on Configuration, Third-party agents (the link above). */}
+          {/* An attached agent's own key: blocked here, disconnected on its record under Apps and agents (the link above). */}
           {i && keyedAgent(i) && i.status !== "revoked" && (
             <Button size="sm" variant="solid" tone={i.status === "blocked" ? "ok" : "warn"} permission="configure" loading={busy === `block:${i.id}`} onClick={() => actions.blockAgent(i, i.status !== "blocked")}>
               {i.status === "blocked" ? "Unblock" : "Block"}

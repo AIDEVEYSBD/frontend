@@ -31,7 +31,7 @@ export const isLive = (s: Session): boolean => s.state === "active" || s.state =
  * still has something to stop: the person can come back, the key still works.
  * An attached agent's own key (client `sdk`) is not ended here: the platform
  * revokes it by detaching the agent, or refuses it while the agent is blocked,
- * both on Configuration, Third-party agents. A run's use of a tool server
+ * both on its record under Apps and agents. A run's use of a tool server
  * (`tool_server`) is not a connection the platform holds: there is nothing
  * to end, and the platform refuses it (409); removing the server from the
  * registry stops calls to it.
