@@ -247,7 +247,7 @@ function ModeDialog({ w, applicationDoor, onClose, onDone }: { w: WorkloadMode; 
   return (
     <DrillModal title={`Change how rules apply: ${w.name}`} subtitle={MONITOR_RULE} size="md" onClose={() => !busy && (outcome ? onDone() : onClose())}>
       <div className="flex flex-col gap-3 p-4">
-        <ModeChoice value={mode} onPick={setMode} />
+        <ModeChoice value={mode} onChange={setMode} />
         {w.modes !== null && mode === "enforce" && (
           <div className="flex flex-col rounded-md border border-line" aria-label="Mode per family">
             {rows.map((r) => (

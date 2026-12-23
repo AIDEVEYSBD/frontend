@@ -102,7 +102,7 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
             </div>
           );
         })}
-        {own && <ModeChoice value={mode} onPick={setMode} asked={askedMode(own.detail.policy)} />}
+        {own && <ModeChoice value={mode} onChange={setMode} asked={askedMode(own.detail.policy)} />}
         {ran && <p role="status" className="m-0 text-[12.5px] text-dim">{turnLine(parts, states)}</p>}
       </div>
     </DrillModal>

@@ -32,7 +32,6 @@
 import { gateOf, type Gate } from "@/lib/api/l5";
 import { getJson, isAbort, request, sendJson, type ApiError } from "@/lib/api/http";
 import type { BudgetHold } from "@/lib/api/pending";
-import { REGISTER_PATH } from "@/lib/api/onboarding";
 import type { ScreeningMode } from "@/lib/api/security-ui";
 import { approveOff } from "@/lib/rule-mode";
 import {
@@ -275,22 +274,20 @@ function missing(i: InboxItem, decision: string, x: Extras): string {
 
 /** What the service's inbox needs beside the decision, per kind: a digest, a refusal's reason, a hold's new limit, a tool list's risks. */
 export function serviceBody(i: InboxItem, decision: string, x: Extras): Record<string, unknown> {
-  const { answer, tool, note, mode: _mode, ...rest } = x;
+  const { answer, tool, note, mode, ...rest } = x;
   if (answer) return { decision: "answer", answer, ...(keepsNote(i, "answer") ? { note: note ?? "" } : {}) };
   const digest = digestOf(i);
   // A note goes only with a decision the item's `keeps_note` lists (the service refuses any other with 400); a refusal's
   // words travel as `reason` where that path takes one.
   const kept = note !== undefined && keepsNote(i, decision) ? { note } : {};
   const bound = decision === "approve" ? toolBindingOf(i) : null;
-  return { decision, ...rest, ...kept, ...(digest ? { digest } : {}), ...(i.kind === "tool_server" && tool ? tool : {}), ...(bound ?? {}) };
+  return { decision, ...rest, ...kept, ...(digest ? { digest } : {}), ...(decision === "approve" && isWorkload(i) && mode ? { screening_mode: mode } : {}), ...(i.kind === "tool_server" && tool ? tool : {}), ...(bound ?? {}) };
 }
 
 /** Answer one item through the service's inbox (`POST {answer_path}`). `decision` is one of the item's `decisions`. */
 export async function answerItem(i: InboxItem, decision: string, x: Extras): Promise<Outcome> {
   const why = missing(i, decision, x);
   if (why) return unsent(why);
-  // The inbox's own address takes no mode; the register's does, for both kinds, and is the handler the inbox hands on to.
-  if (decision === "approve" && isWorkload(i)) return send(`${REGISTER_PATH}/${encodeURIComponent(i.id)}/approve`, { digest: digestOf(i), screening_mode: x.mode });
   return send(i.answer_path, serviceBody(i, decision, x));
 }
 

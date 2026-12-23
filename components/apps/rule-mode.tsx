@@ -17,12 +17,12 @@ import { useTwoPeople } from "@/lib/use-two-people";
  */
 
 /** The two choices, neither picked until a person does; what registration asked for is said, not picked. */
-export function ModeChoice({ value, onPick, asked = null, label = "How Saros applies its content and risk rules" }: { value: ScreeningMode | ""; onPick: (m: ScreeningMode) => void; asked?: ScreeningMode | null; label?: string }) {
+export function ModeChoice({ value, onChange, asked = null, label = "How Saros applies its content and risk rules" }: { value: ScreeningMode | ""; onChange: (m: ScreeningMode) => void; asked?: ScreeningMode | null; label?: string }) {
   return (
     <div className="flex flex-col gap-2" data-mode-choice>
       <span className="text-[12.5px] font-medium text-fg">{label}</span>
       {asked && <span className="text-[12px] text-dim">Asked for when it was registered: {MODE_LABEL[asked]}. You decide.</span>}
-      <RadioCards<ScreeningMode> label={label} value={value} onPick={onPick} options={(["monitor", "enforce"] as const).map((m) => ({ id: m, name: MODE_LABEL[m], gloss: MODE_SAYS[m] }))} />
+      <RadioCards<ScreeningMode> label={label} value={value} onPick={onChange} options={(["monitor", "enforce"] as const).map((m) => ({ id: m, name: MODE_LABEL[m], gloss: MODE_SAYS[m] }))} />
       <span className="text-[12px] text-dim">{MODE_ALWAYS}</span>
     </div>
   );
@@ -49,7 +49,7 @@ export function ApproveDialog({ name, asked, line, onApprove, onClose }: { name:
   return (
     <DrillModal title={`Approve ${name}`} subtitle={line} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
-        <ModeChoice value={mode} onPick={setMode} asked={asked} />
+        <ModeChoice value={mode} onChange={setMode} asked={asked} />
         {error && (
           <p className="m-0 text-[12.5px] text-err" role="alert">
             Not approved: {error}
@@ -171,7 +171,7 @@ export function ModeChangeDialog({ subject, now, onClose, onOutcome }: { subject
       <div className="flex flex-col gap-3 p-4">
         {!finished && (
           <>
-            <ModeChoice value={to} onPick={(m) => (setTo(m), setOutcome(null))} />
+            <ModeChoice value={to} onChange={(m) => (setTo(m), setOutcome(null))} />
             <Field label="Why">
               <Textarea value={reason} onChange={setReason} rows={2} aria-label="Why" disabled={busy} />
             </Field>
