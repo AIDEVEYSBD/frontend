@@ -57,6 +57,8 @@ export function TeamHome({ name, signOut, canSignOut, fallback }: { name: string
           bar={
             <TopBar
               homeHref="/connect"
+              // An app people only sign in to runs nothing, so its team has no runs to open.
+              sections={apps.some((a) => !a.ref.startsWith("app:")) ? [{ label: "Your apps", href: "/connect", current: true }, { label: "Runs", href: "/runs", current: false }] : undefined}
               user={<UserChipFace name={name} />}
               action={
                 canSignOut ? (
