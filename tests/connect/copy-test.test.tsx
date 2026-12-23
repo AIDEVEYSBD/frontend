@@ -8,9 +8,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/components/kit/Dialog", async (orig) => ({ ...(await orig<object>()), Dialog: ({ children }: { children: ReactNode }) => h("div", null, children) }));
 
+import { blockedBy } from "@/components/connect/app-page";
 import { ConnectBody } from "@/components/connect/connect";
 import { BlockOnce } from "@/components/connect/copy";
-import { CommandView, Outcome, toneOf } from "@/components/connect/test-card";
+import { CommandView, Outcome, testedOf, toneOf } from "@/components/connect/test-card";
 import { ToastProvider } from "@/components/kit/Toast";
 import type { ConnectPage, TestResult } from "@/lib/api/connect";
 import { hideKey, linesToChange, makeBlock, saveBlock, type BlockLine, type BlockView, type MadeBlock } from "@/lib/api/connect-block";
@@ -168,6 +169,12 @@ describe("Test", () => {
     expect(toneOf(result({ green: true, saros: true, app: true })).tone).toBe("ok");
     for (const half of [{ saros: true, app: false }, { saros: false, app: true }, { saros: true, app: true }, { waiting: true, saros: false, app: true }]) expect(toneOf(result(half)).tone).not.toBe("ok");
   });
+  it("an earlier green is dropped with a new key or another place", () => {
+    const before = testedOf(page(block(), { keys: [WORKS] }));
+    expect(testedOf(page(block(), { keys: [WORKS] }))).toBe(before);
+    expect(testedOf(page(block(), { keys: [{ ...WORKS, id: "k2" }, { ...WORKS, state: "overlap" }] }))).not.toBe(before);
+    expect(testedOf(page(block({ placement: "elsewhere" }), { keys: [WORKS] }))).not.toBe(before);
+  });
   it("a missing half is grey and named; a fault is not grey", () => {
     expect(toneOf(result())).toEqual({ tone: "neutral", word: "Not connected yet" });
     expect(toneOf(result({ saros: false })).tone).toBe("err");
@@ -197,4 +204,11 @@ describe("Test", () => {
     expect(none).toContain("Who sets it: ABB&#x27;s DevOps.");
     expect(none).not.toContain("Copy The command");
   });
+});
+
+it("who blocked it: the name, and the email only without one", () => {
+  const b = { by: "ana@example.com", at: null, reason: "" };
+  expect(blockedBy({ ...b, by_name: "Ana Rao" })).toBe("Ana Rao");
+  expect(blockedBy({ ...b, by_name: "" })).toBe("ana@example.com");
+  expect(blockedBy(b)).toBe("ana@example.com");
 });
