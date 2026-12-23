@@ -233,8 +233,8 @@ export const MODE_SAYS: Record<ScreeningMode, string> = {
   enforce: "Saros refuses, holds or masks calls that break a content or risk rule.",
 };
 
-/** What applies whichever mode is chosen. */
-export const MODE_ALWAYS = "In both: keys, access, limits, Stop and child safety always apply.";
+/** What applies whichever mode is chosen. Child safety depends on the screener: components/screening-state.tsx says it beside this. */
+export const MODE_ALWAYS = "In both: keys, access, limits and Stop always apply.";
 
 /**
  * The one line a screening card carries about what is screened outside Saros (W2-8): the provider's own safety filters
@@ -245,7 +245,7 @@ export const MODE_ALWAYS = "In both: keys, access, limits, Stop and child safety
 export const OUTSIDE_BLOCKS_LINE = "Also screened outside Saros: the model provider's safety filters and the LLM firewall can refuse a call in either mode; Saros records each such refusal as a detection.";
 
 /** The owner's rule, in the one line every screen that sets a mode shows. */
-export const MONITOR_RULE = "Monitor and alert: every call is still screened, recorded and alerted on, and none is stopped for its content. Child safety always blocks.";
+export const MONITOR_RULE = "Monitor and alert: what screening finds is recorded and alerted on, and no call is stopped for its content.";
 
 export function modeOf(v: unknown): ScreeningMode | null {
   return v === "enforce" || v === "monitor" ? v : null;

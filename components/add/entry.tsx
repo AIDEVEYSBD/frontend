@@ -8,6 +8,7 @@ import { OnboardWizard } from "../onboard/wizard";
 import type { What } from "../onboard/logic";
 import { useSession } from "@/lib/use-session";
 import { readRequests, readStart, refusalOf, type AddRequest, type Start } from "@/lib/api/add-requests";
+import { ApiError } from "@/lib/api/http";
 import { KIND_NAME } from "./flow";
 import { AddWizard } from "./wizard";
 import { RequestDialog, STATE_CHIP } from "./request-view";
@@ -94,7 +95,8 @@ export function useRequests(tick: number): { list: AddRequest[]; error: string }
       .then((s) => (s ? readRequests() : []))
       .then(
         (list) => live && setGot({ list, error: "" }),
-        (e: unknown) => live && setGot({ list: [], error: refusalOf(e).error }),
+        // Neither asks nor approves: there is no request for them to see, which is no error.
+        (e: unknown) => live && setGot({ list: [], error: e instanceof ApiError && e.status === 403 ? "" : refusalOf(e).error }),
       );
     return () => {
       live = false;

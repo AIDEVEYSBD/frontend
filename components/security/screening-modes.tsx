@@ -33,6 +33,7 @@ import { useWorkloads } from "./use-workloads";
 import { useDetectionCounts } from "./watch";
 import { WorkloadControls } from "./workload-controls";
 import { ModeChoice } from "../apps/rule-mode";
+import { ChildSafetyLine, ScreeningDown, useScreeningState } from "../screening-state";
 import { modeOutcome, whoApproves, type ModeOutcome } from "@/lib/rule-mode";
 import { useTwoPeople } from "@/lib/use-two-people";
 
@@ -66,7 +67,10 @@ export function ScreeningModes() {
 
   return (
     <SecurityPage>
-      <SecurityHeader page="screening">{MONITOR_RULE}</SecurityHeader>
+      <SecurityHeader page="screening">
+        {MONITOR_RULE} <ChildSafetyLine />
+      </SecurityHeader>
+      <ScreeningDown child={false} />
 
       <ReadState resource={w.register} what="The workload register" />
       {w.register.status === "ready" && (
@@ -173,8 +177,11 @@ function WorkloadModal({ w, blocked, onClose, onChange }: { w: WorkloadMode; blo
 /** A workload's screening card: its mode, each family's mode (child safety fixed), and the one outside-blocks line. */
 export function ScreeningCard({ w }: { w: Pick<WorkloadMode, "mode" | "modes" | "unchosen"> }) {
   const rows = familyModeRows(w.mode, w.modes ?? {});
+  const screening = useScreeningState();
+  const childOn = screening.kind === "answering" && screening.childSafety;
   return (
     <section aria-label="Screening" className="flex flex-col">
+      <ScreeningDown mode={w.mode} className="border-b border-line px-4 py-2.5" />
       <p className="px-4 py-2.5 text-[12px] text-dim">
         Content and risk rules: {w.unchosen ? <span className="font-medium text-fg">not chosen yet</span> : w.mode ? <span className="font-medium text-fg">{MODE_LABEL[w.mode]}</span> : "not stated by this service"}
       </p>
@@ -183,8 +190,8 @@ export function ScreeningCard({ w }: { w: Pick<WorkloadMode, "mode" | "modes" | 
         {rows.map((r) => (
           <li key={r.family} className="flex flex-wrap items-center gap-x-3 border-b border-line px-4 py-1.5 last:border-0" data-family={r.family}>
             <span className="min-w-0 grow text-[12px] text-fg">{r.label}</span>
-            {r.mode ? <Status tone={r.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[r.mode]}</Status> : <Status tone="warn">not stated</Status>}
-            <span className="w-[150px] text-right text-[10.5px] text-faint">{r.fixed ? "always enforce" : r.own ? "set for this family" : "follows the workload"}</span>
+            {r.fixed && !childOn ? <Status tone="warn">{screening.kind === "reading" ? "Checking" : screening.kind === "unverified" ? "Not verified" : "Not checked"}</Status> : r.mode ? <Status tone={r.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[r.mode]}</Status> : <Status tone="warn">not stated</Status>}
+            <span className="w-[150px] text-right text-[10.5px] text-faint">{r.fixed ? (childOn ? "always enforce" : screening.kind === "reading" ? "" : "in this environment") : r.own ? "set for this family" : "follows the workload"}</span>
           </li>
         ))}
       </ul>
@@ -219,6 +226,8 @@ function ModeDialog({ w, applicationDoor, onClose, onDone }: { w: WorkloadMode; 
   const reviewed = w.kind === "application" || w.approved !== false;
   const fields = modeFieldsOf(w, mode, { ...(w.modes ?? {}), ...families });
   const change = Object.keys(fields).length ? screeningChange(w, fields, reason.trim(), applicationDoor) : null;
+  const screening = useScreeningState();
+  const childOn = screening.kind === "answering" && screening.childSafety;
   const rows = familyModeRows(mode, { ...(w.modes ?? {}), ...families });
   const go = async () => {
     if (!change) return;
@@ -254,7 +263,7 @@ function ModeDialog({ w, applicationDoor, onClose, onDone }: { w: WorkloadMode; 
               <div key={r.family} className="flex flex-wrap items-center gap-x-3 border-b border-line px-3 py-1.5 last:border-0">
                 <span className="min-w-0 grow text-[12px] text-fg">{r.label}</span>
                 {r.fixed ? (
-                  <span className="text-[11px] text-faint">always enforce</span>
+                  <span className="text-[11px] text-faint">{childOn ? "always enforce" : screening.kind === "reading" ? "" : screening.kind === "unverified" ? "not verified here" : "not checked in this environment"}</span>
                 ) : (
                   <ModeSwitch label={r.label} value={r.mode ?? mode} now={w.modes?.[r.family] ?? null} onChange={(m) => setFamilies((f) => ({ ...f, [r.family]: m }))} compact />
                 )}

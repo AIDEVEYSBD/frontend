@@ -420,7 +420,7 @@ export function AddServerDialog({
                 <ol className="flex flex-col gap-2 text-[12.5px] leading-[1.55] text-dim">
                   <li className="flex gap-2.5">
                     <Status tone="warn">Waiting</Status>
-                    <span className="min-w-0">A second platform admin approves sending its credentials.</span>
+                    <span className="min-w-0">A platform admin approves sending its credentials.</span>
                   </li>
                   <li className="flex gap-2.5">
                     <Status tone="neutral">Then</Status>
@@ -637,7 +637,7 @@ export function AddServerDialog({
               <div className="flex flex-col gap-1.5 border-t border-line pt-3">
                 <span className="text-[12px] font-semibold text-fg">On adding</span>
                 <p className="text-[11.5px] leading-[1.55] text-dim">
-                  {sendsCredentials ? "Nothing is sent until a second platform admin approves its credentials." : "Its tool list is read, screened and pinned, then waits for approval."}
+                  {sendsCredentials ? "Nothing is sent until a platform admin approves its credentials." : "Its tool list is read, screened and pinned, then waits for approval."}
                 </p>
               </div>
             </aside>

@@ -56,7 +56,7 @@ export interface SessionInfo {
    * For a signed-in person with no role who is not held out: the console roles that exist and who can give access now
    * (names only). Null or absent otherwise, and from an older backend.
    */
-  accessHelp?: { roles: { name: string; may: string[] }[]; admins: string[] } | null;
+  accessHelp?: { roles: { name: string; may: string[] }[]; admins: string[]; second_person?: boolean } | null;
 }
 
 /**
@@ -285,6 +285,17 @@ export async function loadSession(force = false): Promise<SessionInfo | null> {
   return inflight;
 }
 
+/**
+ * Whether the service lets this person read what asks for `identity`: the action itself, everywhere or somewhere, or `audit.read`, which
+ * reads the same (`permit` in the service). Asked before a page reads such an address by itself: a refused read goes on the audit trail,
+ * and ten of them raise an alert.
+ */
+export const readsIdentity = (s: SessionInfo | null): boolean =>
+  holds(s, "identity") || holds(s, "audit.read") || Boolean(s?.scopedPermissions?.identity?.length || s?.scopedPermissions?.["audit.read"]?.length);
+
+/** Whether this person holds an action everywhere. */
+export const holds = (s: SessionInfo | null, p: Permission): boolean => Boolean(s && (s.permissions.includes(p) || s.reads?.includes(p)));
+
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => {
@@ -308,7 +319,7 @@ export function useSession(): { session: SessionInfo | null; loaded: boolean; fa
     loaded,
     failure,
     left,
-    can: (p) => (session ? session.permissions.includes(p) || Boolean(session.reads?.includes(p)) : false),
+    can: (p) => holds(session, p),
     signOut: async () => {
       const r = await request("/api/auth/logout", { method: "POST" });
       if (!r.ok) {

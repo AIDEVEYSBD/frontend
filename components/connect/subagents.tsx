@@ -18,6 +18,7 @@ import {
   type ListChange,
   type WaitingList,
 } from "@/lib/api/connect-subagents";
+import { useSession } from "@/lib/use-session";
 import { said, statusOf } from "@/lib/api/connect";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { KebabMenu } from "../kit/Menu";
@@ -94,6 +95,11 @@ function Frame({ right, children }: { right?: ReactNode; children: ReactNode }) 
   );
 }
 
+const counted = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+/** Its calls as a run counts them: model and tool calls, and the refused ones apart. */
+export const callsText = (s: DeclaredView["seen"][number]): string =>
+  [s.model_calls || !s.tool_calls ? counted(s.model_calls, "model call") : "", s.tool_calls ? counted(s.tool_calls, "tool call") : "", s.refused ? `${s.refused.toLocaleString("en-US")} refused` : ""].filter(Boolean).join(", ");
+
 type Open = { what: "edit"; was: string; start: Declared } | { what: "remove"; agent: Declared } | { what: "send" | "all" | "seen" } | { what: "asked"; list: WaitingList };
 
 /** The card from the service's answer. */
@@ -103,6 +109,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
   const [open, setOpen] = useState<Open | null>(null);
   const act = useAct();
   const toast = useToast();
+  const { session } = useSession();
   if (!view.holds)
     return (
       <Frame>
@@ -144,7 +151,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
       }
     >
       <p style={HINT}>
-        {s.calls.toLocaleString("en-US")} {s.calls === 1 ? "call" : "calls"}
+        {callsText(s)}
         {s.last_seen && (
           <>
             , last <RelTime iso={s.last_seen} />
@@ -180,7 +187,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
                 )}
                 {w.reason ? `: ${w.reason}` : "."}
               </span>
-              <span style={HINT}>{approverWords(w.approvers)}</span>
+              <span style={HINT}>{approverWords(w.approvers, session)}</span>
               <span style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
                 <Button h={28} onClick={() => setOpen({ what: "asked", list: w })}>
                   See the new list
@@ -209,7 +216,7 @@ export function SubagentsBody({ reference, view, onView, onAgain }: { reference:
       ))}
       {first && (
         <p style={{ ...SMALL, padding: PAD, borderBottom: "1px solid var(--ar-raised)" }}>
-          This app waits for its first approval, and this list is approved with it. {approverWords(first.approvers)}
+          This app waits for its first approval, and this list is approved with it. {approverWords(first.approvers, session)}
         </p>
       )}
       {!asked.length && !first && view.last && <Last last={view.last} />}
@@ -377,9 +384,13 @@ export function changeWords(changes: ListChange[]): string {
   return [of("added", "Adds"), of("changed", "Changes"), of("removed", "Removes")].filter(Boolean).join(" ") || "Only the order changes.";
 }
 
-export function approverWords(people: string[]): string {
+/** Who can approve, from the service's list. The reader is "you": the service lists them only where they may answer it. */
+export function approverWords(people: string[], me: { name: string; email: string } | null = null): string {
   if (!people.length) return "Nobody can approve it yet. An access admin can give someone the right to approve.";
-  return `Can approve: ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` and ${people.length - 3} more` : ""}.`;
+  const others = people.filter((p) => !me || (p !== me.name && p !== me.email));
+  if (!others.length) return "You can approve it.";
+  const named = `${others.slice(0, 3).join(", ")}${others.length > 3 ? ` and ${others.length - 3} more` : ""}`;
+  return others.length < people.length ? `You can approve it, or: ${named}.` : `Can approve: ${named}.`;
 }
 
 /* ═══════════════════ dialogs ═══════════════════ */

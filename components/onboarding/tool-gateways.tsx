@@ -17,7 +17,7 @@ import { utc } from "./logic";
 
 /**
  * The tool gateways (Apigee or another API gateway in front of tool servers; api/tools.md section 1): each gateway as
- * the service holds it, and its approval. A gateway's credentials leave the platform only once a second platform admin
+ * the service holds it, and its approval. A gateway's credentials leave the platform only once a platform admin
  * has approved it as configured now; the approval is bound to the digest of the view the approver reviewed, so a
  * gateway saved again in between is refused (409 `changed`) and shown again as it is now. A gateway's mutual TLS (the
  * client certificate it presents and the authority it pins, each a vault credential; api/tools.md section 9.1a) is
@@ -57,7 +57,7 @@ export function GatewayRow({ g, me, barred, mayConfigure, onApprove, onMtls }: {
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12.5px] font-semibold text-fg">{g.label}</span>
         <Mono className="text-[10.5px] text-faint">{g.id}</Mono>
-        <Tag tone={g.status === "approved" ? "ok" : "warn"}>{g.status === "approved" ? "Approved" : "Waiting for a second platform admin"}</Tag>
+        <Tag tone={g.status === "approved" ? "ok" : "warn"}>{g.status === "approved" ? "Approved" : "Waiting for a platform admin"}</Tag>
         <span className="grow" />
         <Button size="sm" variant="solid" tone="neutral" permission="configure" disabled={!mayConfigure} onClick={onMtls}>
           Mutual TLS
@@ -168,7 +168,7 @@ export function GatewayMtlsEdit({ form, onForm, names, namesError, problem, erro
           {error.text}
         </p>
       )}
-      <span className="text-[11px] text-faint">Saving changes the gateway&rsquo;s digest: a second platform admin approves it again.</span>
+      <span className="text-[11px] text-faint">Saving changes the gateway&rsquo;s digest: a platform admin approves it again.</span>
       <span className="flex justify-end">
         <Button size="sm" variant="solid" tone="ink" permission="configure" loading={busy} disabled={!mayEdit || Boolean(problem)} onClick={onSave}>
           Save mutual TLS
@@ -184,7 +184,7 @@ export function ToolGatewaysView({ read, me, barredFrom, mayConfigure, onApprove
     <section className="flex flex-col border-b border-line" data-panel="tool-gateways">
       <header className="flex flex-wrap items-center gap-2 bg-raise/55 px-4 py-2">
         <span className="text-[12px] font-semibold">Tool gateways</span>
-        <span className="text-[11px] text-faint">A second platform admin approves each gateway as configured.</span>
+        <span className="text-[11px] text-faint">A platform admin approves each gateway as configured.</span>
       </header>
       {read.status === "loading" && <p className="px-4 py-2 text-[11.5px] text-faint">Reading the tool gateways…</p>}
       {read.status === "unavailable" && <p className="px-4 py-2 text-[11.5px] text-faint">This service does not list tool gateways (GET {GATEWAYS_PATH}).</p>}

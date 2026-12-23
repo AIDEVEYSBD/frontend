@@ -36,7 +36,7 @@ describe("what the Agents inside modal shows", () => {
   });
   it("empty: the service's reason, for no agent connected or no calls yet", () => {
     const none = subagentsOf({ agent: null, reason: "no agent is connected to the workload 'x'", agents: [], totals: {} });
-    expect(insideView(none, "")).toEqual({ kind: "none", text: "no agent is connected to the workload 'x'" });
+    expect(insideView(none, "")).toEqual({ kind: "none", text: "No agent is connected yet." });
     const quiet = subagentsOf({ agent: { id: "sast", kind: "attached" }, reason: "the attached agent 'sast' has opened no run yet", agents: [], totals: {} });
     expect(insideView(quiet, "")).toEqual({ kind: "empty", text: "the attached agent 'sast' has opened no run yet" });
   });

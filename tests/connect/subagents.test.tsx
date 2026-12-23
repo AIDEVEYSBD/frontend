@@ -5,11 +5,11 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Subagents, SubagentsBody, approverWords, changeWords } from "@/components/connect/subagents";
+import { Subagents, SubagentsBody, callsText, approverWords, changeWords } from "@/components/connect/subagents";
 import { changesOf, nameProblem, parentsFor, put, trimmed, without, type Declared, type DeclaredView } from "@/lib/api/connect-subagents";
 
 const LIST: Declared[] = [{ name: "discovery", title: "Discovery", purpose: "Finds the files" }, { name: "sweep", parent: "discovery" }];
-const view = (over: Partial<DeclaredView> = {}): DeclaredView => ({ holds: true, why: "", may: true, in_force: LIST, stored: LIST, base: "b", waiting: [], seen: [{ name: "sweep", calls: 3, last_seen: null }, { name: "judge", calls: 1, last_seen: null }], seen_days: 90, last: null, ...over });
+const view = (over: Partial<DeclaredView> = {}): DeclaredView => ({ holds: true, why: "", may: true, in_force: LIST, stored: LIST, base: "b", waiting: [], seen: [{ name: "sweep", model_calls: 3, tool_calls: 0, refused: 0, last_seen: null }, { name: "judge", model_calls: 1, tool_calls: 0, refused: 0, last_seen: null }], seen_days: 90, last: null, ...over });
 const change = { id: "chg-1", kind: "change" as const, subagents: [...LIST.slice(0, 1), { name: "judge" }], asked_by: "Ada <ada@example.com>", asked_at: "2026-12-23T00:00:00Z", reason: "new stage", approvers: ["Grace", "Alan"], yours: true };
 const draw = (v: DeclaredView) => renderToStaticMarkup(h(SubagentsBody, { reference: "one", view: v, onView: () => {}, onAgain: () => {} }));
 
@@ -51,7 +51,7 @@ describe("the subagents card", () => {
   });
   it("puts more than five behind More, in both lists", () => {
     const many = Array.from({ length: 8 }, (_, i) => ({ name: `agent-${i}` }));
-    const html = draw(view({ in_force: many, stored: many, seen: many.map((m) => ({ name: `new-${m.name}`, calls: 1, last_seen: null })) }));
+    const html = draw(view({ in_force: many, stored: many, seen: many.map((m) => ({ name: `new-${m.name}`, model_calls: 1, tool_calls: 0, refused: 0, last_seen: null })) }));
     expect(html).toContain("More subagents (3)");
     expect(html).toContain("More names (3)");
     expect(html).not.toContain(">agent-6<");
@@ -64,6 +64,13 @@ describe("the subagents card", () => {
   it("says so when nobody can approve", () => {
     expect(approverWords([])).toContain("Nobody can approve it yet");
     expect(approverWords(["A", "B", "C", "D"])).toBe("Can approve: A, B, C and 1 more.");
+  });
+
+  it("says 'you' to a reader the service lists, and names only the others", () => {
+    const me = { name: "Grace", email: "grace@example.com" };
+    expect(approverWords(["Grace", "Alan"], me)).toBe("You can approve it, or: Alan.");
+    expect(approverWords(["Grace"], me)).toBe("You can approve it.");
+    expect(approverWords(["Alan"], me)).toBe("Can approve: Alan.");
   });
 });
 
@@ -86,5 +93,11 @@ describe("the list a change sends", () => {
     expect(trimmed({ name: " a ", title: " ", purpose: " P ", parent: undefined })).toEqual({ name: "a", purpose: "P" });
     expect(changesOf(LIST, LIST)).toEqual([]);
     expect(changeWords(changesOf(LIST, [{ name: "discovery" }, { name: "judge" }]))).toBe("Adds judge. Changes discovery. Removes sweep.");
+  });
+  it("counts calls as a run does, the refused ones apart", () => {
+    const of = (model_calls: number, tool_calls: number, refused: number) => callsText({ name: "a", model_calls, tool_calls, refused, last_seen: null });
+    expect(of(4, 0, 6)).toBe("4 model calls, 6 refused");
+    expect(of(1, 2, 0)).toBe("1 model call, 2 tool calls");
+    expect(of(0, 0, 0)).toBe("0 model calls");
   });
 });

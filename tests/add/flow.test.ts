@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_SAYS, answerOf, anyOf, approversLine, bodyOf, draftOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
+import { ANSWER_SAYS, answerOf, anyOf, approversLine, bodyOf, draftOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, withTools, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
 import { catalogueOf, listedCasesOf } from "@/lib/api/onboarding";
 import { MODE_SAYS } from "@/lib/api/security-ui";
 import { emptyDraft } from "@/components/onboarding/logic";
@@ -61,6 +61,23 @@ describe("Is this a security testing tool?", () => {
   });
 });
 
+describe("the tools it starts with", () => {
+  const FIRE: ListedCase = { id: "firewall", name: "Firewall rule review", line: "", security: true, open: true, kept: false };
+  const grants = (d: AddDraft, listed: ListedCase[] = []) => policy(withTools(d, listed, start), listed).grants ?? [];
+  it("follow the use case and the answer until a person chooses", () => {
+    expect(grants(agent())).toEqual([]);
+    expect(grants(agent({ security: "yes" }))).toEqual(["finding.record"]);
+    expect(grants(agent({ listed: "help" }), [HELP])).toEqual(["finding.record"]);
+    expect(grants(agent({ listed: "firewall" }), [FIRE])).toEqual(["finding.record", "document.write"]);
+    const back = withTools({ ...withTools(agent({ security: "yes" }), [], start), security: "no" }, [], start);
+    expect(back.ai.grants).toEqual([]);
+  });
+  it("stay as a person left them, taken out included, and as a waiting request sent them", () => {
+    expect(grants(agent({ security: "yes", toolsPicked: true }))).toEqual([]);
+    expect(draftOf(request(), start).toolsPicked).toBe(true);
+  });
+});
+
 describe("no model to pick", () => {
   it("says so and whom to ask", () => {
     expect(noModelLine(ctx({ models: [] }), "internal")).toBe("Saros offers no model yet, so an agent can't be added. Ask Pat Admin to offer one.");
@@ -87,6 +104,30 @@ describe("a web app", () => {
     expect((b.webapp as { access: unknown[] }).access).toEqual([{ user_id: "u-sam", role: web().web.roles[0].name, scopes: ["country:de"] }]);
     expect(JSON.stringify(b)).not.toMatch(/ticket|granted_via/);
     expect(needs(web())).toEqual([]);
+  });
+  const owners = (d: AddDraft) => [partsOf(d, ME.user_id, ctx()).find((p) => p.id === "ownerAccess")!, (bodyOf(d, []).webapp as { owner_role: unknown }).owner_role] as const;
+  it("gives its owner the role with the most actions, and follows the roles", () => {
+    const d = newDraft("webapp", start, "Case Desk");
+    expect(owners(d)).toMatchObject([{ value: "Approver, everywhere", need: "", warn: "" }, "approver"]);
+    const fuller = { ...d, web: { ...d.web, roles: [...d.web.roles, { name: "lead", label: "Lead", actions: ["view", "edit", "approve"] }] } };
+    expect(owners(fuller)).toMatchObject([{ value: "Lead, everywhere" }, "lead"]);
+    expect(owners({ ...fuller, ownerRole: "viewer" })).toMatchObject([{ value: "Viewer, everywhere" }, "viewer"]);
+  });
+  it("says what None means, and waits when the role picked is gone", () => {
+    const d = newDraft("webapp", start, "Case Desk");
+    expect(owners({ ...d, ownerRole: "" })).toMatchObject([{ value: "None", need: "", warn: "The owner won't be able to open this app." }, null]);
+    expect(owners({ ...d, ownerRole: "gone" })[0].need).toBe("Pick one of the app's roles for the owner.");
+  });
+  it("says an owner's own approval gives them nothing", () => {
+    const d = newDraft("webapp", start, "Case Desk");
+    const line = (ownApproval: "alone" | "also", ownerRole: string | null = null) => partsOf({ ...d, ownerRole }, ME.user_id, ctx({ ownApproval })).find((p) => p.id === "ownerAccess")!;
+    expect(line("alone").value).toBe("You're the owner and the approver, so this gives you no access to the app. Another admin can give it.");
+    expect(line("also")).toMatchObject({ value: "Approver, everywhere", warn: "If you approve it yourself, it gives you no access to the app. Another admin can give it." });
+    expect(line("alone", "").warn).toBe("The owner won't be able to open this app.");
+  });
+  it("keeps the owner's role of a request being edited", () => {
+    const sent = (more: object) => draftOf(request(webWire({ sent: { webapp: { ...((webWire().sent as { webapp: object }).webapp), ...more } } })), start).ownerRole;
+    expect([sent({}), sent({ owner_role: "viewer" }), sent({ owner_role: null })]).toEqual([null, null, ""]);
   });
   it("waits for its address, and for someone half added", () => {
     const d = newDraft("webapp", start, "Case Desk");
@@ -128,8 +169,9 @@ describe("a waiting request back in the form", () => {
 });
 
 it("says you can approve it yourself where that is so", () => {
-  expect(approversLine([], true)).toBe("You can approve it yourself.");
-  expect(approversLine([{ name: "Pat Admin", email: "" }], true)).toBe("You can approve it yourself, or Pat Admin can.");
+  expect(approversLine([], true)).toBe("You can approve it.");
+  expect(approversLine([{ name: "Pat Admin", email: "" }], true)).toBe("You can approve it, or Pat Admin can.");
+  expect(approversLine([ME], false, ME.email)).toBe("You can approve it.");
   expect(approversLine([])).toContain("Nobody can approve it yet");
 });
 

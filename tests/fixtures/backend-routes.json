@@ -1595,6 +1595,13 @@
    "not_built": []
   },
   {
+   "path": "/api/connect/apps/{ref}/secret/{client_id}/first",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/connect/apps/{ref}/secret/{client_id}/stop-old",
    "methods": [
     "POST"

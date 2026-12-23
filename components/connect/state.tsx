@@ -14,13 +14,14 @@ export function standingWords(s: Standing, signin: boolean): { tone: ChipTone; w
   if (s.state === "working") return { tone: "ok", word: "Connected and working", said: `${signin ? "Last sign-in" : "Last call answered"} ${exact(s.last_at)}.` };
   const left = s.stops ? `${s.stops} ${s.stops === 1 ? "thing" : "things"} to settle before this app works.` : "";
   // It was connected and something stops it now: that is not "not connected".
-  if (s.last_at) return { tone: s.stops ? "warn" : "neutral", word: s.stops ? "Stopped" : "Not connected", said: left || "None of its keys works and is in use now." };
+  if (s.last_at && s.stops) return { tone: "warn", word: "Stopped", said: left };
+  if (s.last_at) return { tone: "neutral", word: s.key_unused ? "Not connected yet" : "Not connected", said: s.key_unused ? "Its new key hasn't been used." : "None of its keys works now." };
   return { tone: "neutral", word: "Not connected", said: s.state === "ready" ? READY : left || "Saros has answered no call of it yet." };
 }
 
-/** One line on an app's record: whether it is connected, and the way to its Connect tab. */
-export function ConnectState({ reference, onConnect }: { reference: string; onConnect: () => void }) {
-  const { page, error } = useConnectPage(reference);
+/** One line on an app's record: whether it is connected, and the way to its Connect tab. `version`: see useConnectPage. */
+export function ConnectState({ reference, version, onConnect }: { reference: string; version?: unknown; onConnect: () => void }) {
+  const { page, error } = useConnectPage(reference, version);
   if (error) return <p className="m-0 text-[12.5px] text-err">Whether it is connected could not be read. {error}</p>;
   const w = page && standingWords(page.standing, page.app.sort === "signin");
   if (!w) return null;

@@ -358,17 +358,20 @@ export function DrillModal({ title, subtitle, href, onClose, size = "xl", count,
         </Button>
       </header>
       <div className="min-h-0 grow overflow-y-auto overscroll-contain">{children}</div>
-      {foot && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-[22px] py-3">{foot}</footer>}
-      {href && (
-        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line px-[22px] py-3">
-          <Button size="sm" variant="solid" tone="ink" href={href}>
-            <span className="inline-flex items-center gap-1.5">
-              Go to page
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-                <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-          </Button>
+      {/* One row that never scrolls away: Go to page on the left, what the modal does on the right. It wraps on a phone. */}
+      {(foot || href) && (
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-[22px] py-3 max-sm:px-4">
+          {href && (
+            <Button size="sm" variant="solid" tone={foot ? "neutral" : "ink"} href={href} className="mr-auto">
+              <span className="inline-flex items-center gap-1.5">
+                Go to page
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            </Button>
+          )}
+          {foot}
         </footer>
       )}
     </Layer>

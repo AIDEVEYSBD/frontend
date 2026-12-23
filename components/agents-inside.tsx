@@ -141,7 +141,7 @@ function AgentsTable({ answer }: { answer: SubagentsAnswer }) {
 export function insideView(answer: SubagentsAnswer | null, error: string): { kind: "error" | "reading" | "none" | "own" | "empty" | "table"; text: string } {
   if (error) return { kind: "error", text: `Could not read the agents inside: ${error}` };
   if (!answer) return { kind: "reading", text: "Reading…" };
-  if (!answer.agent) return { kind: "none", text: answer.reason || "No agent is connected to this workload." };
+  if (!answer.agent) return { kind: "none", text: "No agent is connected yet." };
   // Zeros for runs the reader may not see would say that nothing ran.
   if (answer.ownOnly && !answer.totals.runs) return { kind: "own", text: "" };
   if (!answer.agents.length) return { kind: "empty", text: answer.reason || "No calls are recorded for it yet." };
