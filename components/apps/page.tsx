@@ -55,7 +55,7 @@ function Body() {
   const router = useRouter();
   const path = usePathname() || "/workloads";
   const query = params?.toString() ?? "";
-  const { rows, error, partial, held, heldError, unread, reload } = useAppRows();
+  const { rows, error, partial, held, heldError, spend, unread, reload } = useAppRows();
   const { session, loaded, failure } = useSession();
   const machine = useMachineOrigin();
   // The gateway's address is for the people who wire an app to it (its record and the onboarding guide say it); the
@@ -103,7 +103,7 @@ function Body() {
   const note = filterNote(filter, rows, heldError, unread);
   const open = openId && rows ? rowNamed(rows, openId) : null;
   const counts = useMemo(() => Object.fromEntries(FILTER_WORDS.map((f) => [f.value, filterCount(f.value, rows, rows ? rowsFor(rows, f.value, "", held).length : 0, held, unread)])), [rows, held, unread]);
-  const totals = useMemo(() => (rows ? totalsOf(rows, unread) : null), [rows, unread]);
+  const totals = useMemo(() => (rows ? totalsOf(rows, unread, spend) : null), [rows, unread, spend]);
   const T = "minmax(0,1.6fr) 150px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)";
   return (
     <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">

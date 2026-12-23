@@ -23,28 +23,27 @@ describe("the Apps and agents totals", () => {
     const t = totalsOf(rows);
     expect(t.blocked).toEqual({ value: "2", partial: false, note: "every call refused" });
     expect(t.fired).toMatchObject({ value: "5", partial: false });
-    expect(t.spend).toMatchObject({ value: "$1.75", partial: false });
     // The filter narrows the rows shown, never the totals.
     expect(rowsFor(rows, "agent").length).toBe(1);
   });
 
-  it("empty: nothing onboarded is a known zero", () => {
-    const t = totalsOf(joinRows({ rows: [] }, { rows: [] }, { rows: [] }, { rows: null }, null));
-    expect([t.blocked.value, t.fired.value, t.spend.value]).toEqual(["0", "0", "$0.00"]);
-    expect([t.blocked.partial, t.fired.partial, t.spend.partial]).toEqual([false, false, false]);
+  it("spend is the service's one figure over every call, agents' included, never a sum of the chatbots' rows", () => {
+    const rows = joinRows({ rows: [rowOf({ id: "sast", kind: "agent" })] }, { rows: [app("a", act(0, 2))] }, { rows: [agent("sast", false)] }, { rows: null }, null);
+    expect(totalsOf(rows, undefined, { calls: 6, cost_usd: 0.04, unpriced_calls: 0 }).spend).toEqual({ value: "$0.04", partial: false, note: "6 model calls" });
+    expect(totalsOf(rows, undefined, { calls: 6, cost_usd: 2, unpriced_calls: 4 }).spend).toEqual({ value: "$2.00", partial: true, note: "4 calls with no price set" });
+    expect(totalsOf(rows, undefined, { calls: 4, cost_usd: null, unpriced_calls: 4 }).spend).toMatchObject({ value: "no price set", partial: true });
+    expect(totalsOf(rows).spend).toMatchObject({ value: "not read", partial: true });
   });
 
-  it("calls with no price set make the spend partial, and alone are 'no price set', never $0", () => {
-    const some = totalsOf(joinRows({ rows: [] }, { rows: [app("a", act(0, 2)), app("b", act(1, null, 4))] }, { rows: [] }, { rows: null }, null));
-    expect(some.spend).toEqual({ value: "$2.00", partial: true, note: "4 calls with no price set" });
-    const none = totalsOf(joinRows({ rows: [] }, { rows: [app("b", act(1, null, 4))] }, { rows: [] }, { rows: null }, null));
-    expect(none.spend).toMatchObject({ value: "no price set", partial: true });
+  it("empty: nothing onboarded is a known zero", () => {
+    const t = totalsOf(joinRows({ rows: [] }, { rows: [] }, { rows: [] }, { rows: null }, null), undefined, { calls: 0, cost_usd: 0, unpriced_calls: 0 });
+    expect([t.blocked.value, t.fired.value, t.spend.value]).toEqual(["0", "0", "$0.00"]);
+    expect([t.blocked.partial, t.fired.partial, t.spend.partial]).toEqual([false, false, false]);
   });
 
   it("a row whose figures were not carried makes its totals partial", () => {
     const t = totalsOf(joinRows({ rows: [] }, { rows: [app("a", act(2, 1)), app("b", null)] }, { rows: [] }, { rows: null }, null));
     expect(t.fired).toEqual({ value: "2", partial: true, note: "1 not read" });
-    expect(t.spend).toMatchObject({ value: "$1.00", partial: true, note: "1 not read" });
   });
 
   it("failed reads: the policies not read make every total 'not read', never 0", () => {
