@@ -41,6 +41,10 @@ vi.mock("@/components/shell/resource", async (orig) => {
   };
 });
 
+/** What the service answers about the person's teams (GET /api/connect/mine), as TeamHome draws it: on one, or on none. */
+const team = vi.hoisted(() => ({ on: false }));
+vi.mock("@/components/connect/home", () => ({ TeamHome: ({ fallback }: { fallback: unknown }) => (team.on ? "THE TEAM'S CONNECT PAGE" : fallback) }));
+
 const { AppShell, BADGE_POLL_MS, BadgeNote, noteKeys, readCount, useAccent } = await import("@/components/shell/app-shell");
 const { errorFor } = await import("@/lib/api/shell");
 
@@ -58,6 +62,7 @@ function draw(path: string, search = "") {
 beforeEach(() => {
   reads.calls = [];
   reads.answer = null;
+  team.on = false;
 });
 
 describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
@@ -65,7 +70,41 @@ describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
     who.now = { session: null, loaded: false, failure: null };
     const html = draw("/overview");
     expect(html).not.toContain("PAGE BODY");
+    expect(html).toContain("Opening Saros");
+  });
+
+  const FRAME = /<aside|<nav|<header|data-sidebar|Apps and agents|Identity and access|PAGE BODY/;
+  const drawFor = (seed: unknown, extra: object = {}) => {
+    nav.pathname = "/overview";
+    nav.search = "";
+    return renderToStaticMarkup(createElement(AppShell, { seed, ...extra } as never, createElement("div", null, "PAGE BODY")));
+  };
+
+  it("draws no frame and no menu until somebody is confirmed, when the check fails, or once the person is leaving", () => {
+    who.now = { session: null, loaded: false, failure: null };
+    expect(draw("/overview")).not.toMatch(FRAME);
+    who.now = { session: null, loaded: true, failure: { status: 503, reason: "down" } };
+    const failed = drawFor(person(["view"]));
+    expect(failed).not.toMatch(FRAME);
+    expect(failed).toContain("Saros could not open this page");
+    who.now = { session: person(["view"]), loaded: true, failure: null, left: true } as never;
+    expect(drawFor(person(["view"]))).not.toMatch(FRAME);
+  });
+
+  it("the person the service confirmed for this request gets their own menu at once, and no page until the browser has read the session", () => {
+    who.now = { session: null, loaded: false, failure: null };
+    const html = drawFor(person(["view"]));
+    expect(html).toContain('data-sidebar="full"');
+    expect(html).toContain("Ada Reviewer");
     expect(html).toContain("Reading who you are");
+    expect(html).not.toContain("PAGE BODY");
+    const admin = drawFor(person(["view", "configure", "iam", "identity", "approve"]));
+    expect(html.match(/<a /g)!.length).toBeLessThanOrEqual(admin.match(/<a /g)!.length);
+  });
+
+  it("the sign-in page standing in for a page is drawn without the frame, whatever the address", () => {
+    who.now = { session: null, loaded: false, failure: null };
+    expect(drawFor(null, { bare: true })).toBe("<div>PAGE BODY</div>");
   });
 
   it("a person with no role: no page, the no-access screen, no breadcrumb, no tabs, no launcher, and the badge is never asked", () => {
@@ -89,6 +128,16 @@ describe("the frame before and without a role (W-shell-32, W-shell-63)", () => {
     expect(html).toContain("May: See cases");
     expect(html).toContain("Admin One, Admin Two");
     expect(html).not.toContain("platform admin and the auditor");
+  });
+
+  it("a person with no role who is on an app's team sees that app's page and nothing of the console; one whose access was ended does not", () => {
+    team.on = true;
+    who.now = { session: person([]), loaded: true, failure: null };
+    for (const path of ["/connect/alpha-agent", "/runs", "/overview"]) expect(draw(path), path).toBe("THE TEAM&#x27;S CONNECT PAGE");
+    who.now = { session: person([], { disabled: true }), loaded: true, failure: null };
+    expect(draw("/connect/alpha-agent")).not.toContain("CONNECT PAGE");
+    who.now = { session: person(["view"]), loaded: true, failure: null };
+    expect(draw("/overview")).toContain("PAGE BODY");
   });
 
   it("a person with a role sees the page", () => {

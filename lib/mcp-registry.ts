@@ -226,29 +226,29 @@ export function waitingLine(s: WithCredentials): string {
 /** Whether nothing has been sent to the server yet because its vault credentials wait for a second person (`credentials_waiting`). */
 export const credentialsWaiting = (s: WithCredentials): boolean => s.credentials_waiting === true;
 
+/** Whether an approval of the server waits, so the approvals inbox lists it and says who may give it. */
+export const approvalWaits = (s: WithCredentials): boolean => credentialsWaiting(s) || s.status === "pending" || s.status === "changed";
+
 /**
  * Whether this person may approve the server now, and what the approval is.
  *
  * A server whose credentials wait is approved for its address and the
  * headers it is sent, with no body: that is what sends them for the first
- * time, so the person who registered it never may, whatever the setting
- * (the backend answers 403 `two_person`). Otherwise pending and changed pins
+ * time. Otherwise pending and changed pins
  * wait for an approval; an approved one has it, and a refused server has no
  * pin worth approving (rescan it once the server is fixed, or delete it).
- * With two-person approval on, the person who registered the server may not
- * approve it; an entry adopted from before the registry names nobody, so
- * anyone may (the backend compares the same). The configure permission is
- * the button's own check.
+ * `barred` is the service's own answer on who may (lib/may-answer), "" when
+ * this person may. The configure permission is the button's own check.
  */
-export function approveAccess(server: WithCredentials, me: Me | null, twoPerson: boolean): Access & { credentials: boolean } {
+export function approveAccess(server: WithCredentials, me: Me | null, barred: string): Access & { credentials: boolean } {
   const credentials = credentialsWaiting(server);
   const no = (reason: string) => ({ ok: false, reason, credentials });
   if (server.status === "refused") return no(`refused ${refusedWhen(server)}; rescan once the server is fixed, or delete it`);
   if (!credentials && !server.pin) return no("it has no tool list to approve; rescan it first");
   if (!me) return no("who you are is not known yet");
   if (!isPlatformAdmin(me.roles)) return no(credentials ? "only a platform admin approves sending a server its credentials" : "only a platform admin approves a tool server");
-  if (credentials && samePerson(server.added_by, me)) return no("you registered it: a second platform admin approves its credentials");
-  if (twoPerson && samePerson(server.added_by, me)) return no("a second person must approve");
+  // An approved list is approved again only to set its risks, which any platform admin may do: nothing waits, so the inbox is not asked.
+  if (barred && approvalWaits(server)) return no(barred);
   return { ok: true, reason: "", credentials };
 }
 

@@ -154,7 +154,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/drift": {
     title: "Drift",
     shows:
-      "Per agent, the last day of finished runs against the thirty days before it, on disposition mix and tool mix (Jensen–Shannon distance, past 0.2), confidence and cost per run (Welch's z, past ±2) and refusal rate (two-proportion z). An agent with too few runs in either window is not compared. A shift past a threshold is raised in the attention queue.",
+      "Per agent, the last day of finished runs against the thirty days before it, on how runs ended, model mix and finding severities (Jensen–Shannon distance, past 0.2), cost per run and working time (Welch's z, past ±2) and refusal rate (two-proportion z). An agent with too few runs in either window is not compared. A shift past a threshold is raised in the attention queue.",
     suggested: ["Which runs failed in the last 7 days?", "Which agents drifted, and on what?", "Why does an agent say not enough runs?"],
   },
   "/guardian": {
@@ -224,8 +224,13 @@ export const PAGES: Record<string, PageInfo> = {
   },
   "/access/roles": {
     title: "Roles and permissions",
-    shows: "Each app's roles and what each may do, and the scope tree access can be limited to.",
-    suggested: ["What may each role do?", "How do I add a role?", "Which scope values exist?"],
+    shows: "Each app's roles and actions, what each role may do, and how many hold it.",
+    suggested: ["What may each role do?", "How do I add a role?", "Who holds this role?"],
+  },
+  "/access/apps": {
+    title: "Apps",
+    shows: "Each app people are given access to, the agent or application it is, who has access, its roles, its team, and how it connects and signs people in.",
+    suggested: ["Who has access to this app?", "Which agents have no access set up?", "How do I add an app?"],
   },
   "/access/sign-in": {
     title: "Single sign-on",

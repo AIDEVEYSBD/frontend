@@ -129,6 +129,7 @@ function WorkloadCard({ profile, reading }: { profile: WorkloadProfile; reading:
               Set up a run
               {url && <NavIcon name="external-link" size={12} className="ml-1.5" />}
             </Button>
+            {links?.from_deployment?.includes(profile.id) && <span className="ml-2 text-[11.5px] text-faint">Set in the deployment</span>}
           </span>
         </div>
       </div>

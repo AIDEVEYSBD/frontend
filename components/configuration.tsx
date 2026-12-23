@@ -1,5 +1,6 @@
 "use client";
 import { getJson, isAbort, type ApiError } from "@/lib/api/client";
+import { Named } from "./named";
 import { useResource } from "@/components/shell/resource";
 import { DataState } from "@/components/shell/states";
 import { Failure, NotBuiltValue } from "./pending";
@@ -908,7 +909,7 @@ function ConfigurationTabs() {
                           <td className="px-3 py-2.5 text-[11.5px]">
                             <span className="flex flex-col">
                               <span className="text-dim whitespace-nowrap">{r.heldBy}</span>
-                              <span className="font-mono text-[10px] text-ghost">{r.node ? <><span className="whitespace-nowrap">{r.agent}</span> · <span className="whitespace-nowrap">{r.node}</span></> : <span className="whitespace-nowrap">{r.agent}</span>}</span>
+                              <span className="font-mono text-[10px] text-ghost">{r.node ? <><span className="whitespace-nowrap"><Named id={r.agent} /></span> · <span className="whitespace-nowrap">{r.node}</span></> : <span className="whitespace-nowrap"><Named id={r.agent} /></span>}</span>
                             </span>
                           </td>
                           <td className="tnum px-3 py-2.5 text-right font-mono text-[11.5px] text-dim">{r.calls === null ? <span className="text-ghost">unknown</span> : r.calls.toLocaleString("en-GB")}</td>

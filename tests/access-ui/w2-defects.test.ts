@@ -94,7 +94,7 @@ describe("W-access-ui-22: the scopes buttons' hover is the one shared sentence w
   it("not served: the title names the door and the status", () => {
   });
   it("one sentence builder: no access-ui component writes the not-available sentence itself", () => {
-    for (const f of ["grants", "decisions", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page"]) expect(src(`components/access/${f}.tsx`)).not.toContain("Not available on this service yet.");
+    for (const f of ["grants", "decisions", "machines-page", "manage/people-page", "manage/drawer", "manage/give", "manage/scopes-page", "person-facts", "give-access", "roles-page", "apps/page", "apps/detail", "apps/roles", "sso-page"]) expect(src(`components/access/${f}.tsx`)).not.toContain("Not available on this service yet.");
   });
 });
 
@@ -186,13 +186,14 @@ describe("W-access-ui-25: every typed access write carries the reason", () => {
       const text = src(file);
       for (const fn of fns) expect(text, `${file}: ${fn}`).toMatch(new RegExp(`${fn}\\([^;]*, (reason|ticket|note|reason \\|\\| d\\.ticket)\\)`));
     };
-    carries("components/access/person-modal.tsx", ["changeUser", "changeGrant", "reviewGrant"]);
-    expect(src("components/access/person-modal.tsx")).toMatch(/changeUser\(id, change\.body, ticket\)/);
-    expect(src("components/access/person-modal.tsx")).toMatch(/changeUser\(id, \{ entra_oid: oid\.trim\(\) \}, ticket\)/);
-    expect(src("components/access/person-modal.tsx")).toMatch(/revokeGrant\(g\.id, reason\.trim\(\)\)/);
-    expect(src("components/access/people.tsx")).toMatch(/createUser\(\{[^;]*\}, ticket\)/);
+    carries("components/access/manage/drawer.tsx", ["changeUser", "changeGrant", "reviewGrant", "takeOffPerson", "signOutPerson"]);
+    expect(src("components/access/manage/drawer.tsx")).toMatch(/changeUser\(user\.id, \{ entra_oid: oid\.trim\(\) \}, ticket\)/);
+    expect(src("components/access/manage/drawer.tsx")).toMatch(/revokeGrant\(g\.id, reason\.trim\(\)\)/);
+    expect(src("components/access/manage/people-page.tsx")).toMatch(/addPeople\(people, reason\)/);
+    expect(src("components/access/manage/give.tsx")).toContain("reason: d.ticket.trim(),");
     expect(src("components/access/give-access.tsx")).toContain("reason: d.ticket.trim(),");
-    carries("components/access/roles-page.tsx", ["createAction", "createRole", "changeRole", "createScopeType", "createScope", "changeScope"]);
+    carries("components/access/apps/roles.tsx", ["createAction", "createRole", "patchRole", "changeAction", "endPart"]);
+    carries("components/access/apps/dialogs.tsx", ["createApp", "changeApp", "linkApp", "endApp"]);
     carries("components/access/bind-and-tag.tsx", ["bindClient", "unbindClient", "setResourceScopes"]);
     expect(src("components/onboard/wizard.tsx")).toMatch(/setupApp\(setupBody\(d\), reason \|\| d\.ticket\)/);
   });
@@ -221,7 +222,7 @@ describe("W-access-ui-28: set Entra links are read-only in the editor", () => {
 });
 
 describe("W-access-ui-29 / W-access-ui-30: one page header with the shell's title", () => {
-  const owned = ["components/iam.tsx", "components/identity-page.tsx", "components/runs.tsx", "components/explore.tsx", "components/datasets.tsx", ...["decisions", "grants", "machines-page", "people", "person-modal", "give-access", "roles-page", "sso-page", "parts"].map((f) => `components/access/${f}.tsx`)];
+  const owned = ["components/iam.tsx", "components/identity-page.tsx", "components/runs.tsx", "components/explore.tsx", "components/datasets.tsx", ...["decisions", "grants", "machines-page", "manage/people-page", "manage/drawer", "manage/give", "manage/scopes-page", "person-facts", "give-access", "roles-page", "apps/page", "apps/detail", "apps/roles", "sso-page", "parts"].map((f) => `components/access/${f}.tsx`)];
   it("no access-ui page draws its own h1", () => {
     for (const f of owned) expect(src(f), f).not.toMatch(/<h1[\s>]/);
   });
@@ -318,13 +319,12 @@ describe("Re-confirmed on the merged tree (W-access-ui-54, 57, 60, 63, 67)", () 
     expect(opener?.[0]).not.toMatch(/aria-label=/);
     expect(src("components/access/decisions.tsx")).toContain("<RowOpen");
     // The people rows are the design system's table rows: each a button named by its text.
-    expect(src("components/access/people.tsx")).toContain("<TableRow key={r.key} template={T} onClick=");
+    expect(src("components/access/manage/people-page.tsx")).toContain("<TableRow key={r.key} template={T} onClick=");
   });
   it("57: the write buttons stay disabled until their list reads, with the shared sentence as the reason", () => {
-    // Give access waits for the people and their access to read; New role for the apps; Add scope values for the tree.
-    expect(src("components/access/people.tsx")).toContain("disabled={!may || !data}");
-    expect(src("components/access/roles-page.tsx")).toContain("disabled={!may || !appList}");
-    expect(src("components/access/roles-page.tsx")).toContain("disabled={!may || !tree}");
+    // Give access and Add app: someone who may not use them sees no button at all; Add app also waits for the list.
+    expect(src("components/access/manage/people-page.tsx")).toContain('{may && view !== "sessions" && <Button variant="primary"');
+    expect(src("components/access/apps/page.tsx")).toContain("disabled={!data}");
   });
   it("60: an import preview's create rows read new, never an id", () => {
     expect(src("components/access/editor/dialogs.tsx")).toContain('l.id && l.op !== "create" ? <Mono className="text-[11px]">{l.id}</Mono> : <span className="text-faint">new</span>');

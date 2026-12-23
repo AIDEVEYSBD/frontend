@@ -141,24 +141,23 @@ describe("the page's IAM block", () => {
 describe("where the pieces are used", () => {
   const src = (f: string) => readFileSync(join(__dirname, "..", "..", f), "utf8");
   it("the person modal reads one person's IAM roles only under iam, and labels seeded grants by their source", () => {
-    const m = src("components/access/person-modal.tsx");
+    const m = src("components/access/manage/drawer.tsx");
     expect(m).toMatch(/iamOn \? readUserRoleSource\(row\.id\)/);
     expect(m).toContain("{seedShort(g.ticket)}");
     expect(m).not.toContain("set by the deployment");
-    expect(m).toMatch(/iamOn && g\.ticket === IAM_SEED && changeUrl/);
+    expect(m).toMatch(/iamOn && g\.ticket === IAM_SEED && url/);
   });
   it("the People list labels a seeded grant from granted_via alone and never reads a person's IAM roles", () => {
-    const p = src("components/access/people.tsx");
+    const p = src("components/access/manage/people-page.tsx");
     expect(p).toContain("seedSource(g.ticket)");
     expect(p).not.toContain("readUserRoleSource");
-    expect(p).toContain("<RoleSourceBlock read={roleSource.read} />");
+    expect(p).toContain("<RoleSourceBlock read=");
   });
   it("the roles page names the IAM custom role under each Saros role", () => {
-    expect(src("components/access/roles-page.tsx")).toContain("iamRoleOf(source, r.name)");
+    expect(src("components/access/apps/roles.tsx")).toContain("iamRoleOf(source, r.name)");
   });
   it("none of it says the policy is read live", () => {
-    // roles-page.tsx says "read live" of who may approve (the live grants), not of IAM; it is left out here.
-    for (const f of ["components/access/role-source.ts", "components/access/role-source-parts.tsx", "components/access/person-modal.tsx", "components/access/people.tsx"])
+    for (const f of ["components/access/role-source.ts", "components/access/role-source-parts.tsx", "components/access/manage/drawer.tsx", "components/access/manage/people-page.tsx"])
       expect(src(f), f).not.toMatch(/read live|break-glass admins/i);
   });
 });

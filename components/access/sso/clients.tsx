@@ -235,7 +235,7 @@ export function SecretOnceModal({ client, secret, onClose }: { client: SsoClient
   );
 }
 
-/** Rotate a secret (the old one stops at once) or retire a client (never deleted; it stops signing anyone in). */
+/** Rotate a secret (the old one works for a day more) or retire a client (never deleted; it stops signing anyone in). */
 export function ClientActDialog({ app, client, act, onClose, onDone }: { app: string; client: SsoClient; act: "rotate" | "retire"; onClose: () => void; onDone: (w: SsoWrite | null, text: string) => void }) {
   const { reason, used } = useReason();
   const [busy, setBusy] = useState(false);
@@ -260,7 +260,7 @@ export function ClientActDialog({ app, client, act, onClose, onDone }: { app: st
     } else setProblem(r.state === "unavailable" ? unavailableText(r) : r.message);
   };
   return (
-    <DrillModal title={act === "rotate" ? `Rotate the secret of ${client.name}?` : `Retire ${client.name}?`} subtitle={act === "rotate" ? "The old secret stops at once." : "It stops signing people in; it is kept for the record."} size="md" onClose={() => !busy && onClose()}>
+    <DrillModal title={act === "rotate" ? `Rotate the secret of ${client.name}?` : `Retire ${client.name}?`} subtitle={act === "rotate" ? "The old secret works for 24 hours more. To stop it now, use Apps, Sign-in." : "It stops signing people in; it is kept for the record."} size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">
         <ReasonField />
         {problem && <Problem message={problem} />}

@@ -9,7 +9,7 @@ import { GateFields, VerdictTable } from "../gate-form";
 import { gateOf } from "@/lib/api/l5";
 import { emptyForm, validateForm, validateVerdicts, type FormState } from "@/lib/gates";
 import { DecideDialog, measureLabel, usedLine } from "../budget-holds-parts";
-import { answerBatch, answerItem, changeLine, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
+import { answerBatch, answerItem, changeLine, isWorkload, forwardItem, forwards, platformUsersOf, refusalExtras, requestChanges, simulatable, simulateChange, simulationLine, usersSearchPath, type BatchRow, type Outcome, type PlatformUser, type SimulationRead } from "@/lib/api/approvals-ui";
 import { useResource } from "../shell/resource";
 import type { BudgetHold, BudgetHoldDecision } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
@@ -17,6 +17,9 @@ import { answerable, answersAsOverride, barred, batchRejectable, credentialsWait
 import { riskApprovalBody, type RiskDecision } from "@/lib/mcp-registry";
 import { shownText } from "@/lib/gates";
 import { ToolRisks } from "./tool-risks";
+import { ModeChoice } from "../apps/rule-mode";
+import { approveOff, askedMode } from "@/lib/rule-mode";
+import type { ScreeningMode } from "@/lib/api/security-ui";
 
 /**
  * The inbox's answer dialogs, each a modal over the page: one governance item (approve, refuse where its surface
@@ -171,14 +174,24 @@ function EvidenceFacts({ evidence, label = "Evidence" }: { evidence: Record<stri
   );
 }
 
+/** How an attached agent reaches Saros (its attachment's `mode`). */
+const CONNECTS: Record<string, string> = { sdk: "SDK", a2a: "Gateway and broker" };
+
 /**
  * An agent's or application's approval: the digest it binds to and what that policy lets it do (mode, tools, gates),
  * as the attached-agents row showed beside its Approve. Each line only when the item carries it.
  */
 function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
   const mono = (k: string) => <Mono className="text-[11px] break-all">{text(d[k])}</Mono>;
+  // Why the service would refuse its approval now: its use case's acceptance, tier or gates (ceremony.approval_refusal).
+  const held = d.release_hold && typeof d.release_hold === "object" ? text((d.release_hold as Record<string, unknown>).error) : "";
   return (
     <>
+      {held && (
+        <Fact k="Cannot be approved yet">
+          <span className="text-warn">{held}</span>
+        </Fact>
+      )}
       <F d={d} k="workload_kind" label="Kind" />
       <F d={d} k="digest" label="Policy digest">
         {mono("digest")}
@@ -186,7 +199,9 @@ function WorkloadFacts({ d }: { d: Record<string, unknown> }) {
       <F d={d} k="approved_digest" label="Approved before">
         {mono("approved_digest")}
       </F>
-      <F d={d} k="mode" label="Mode" />
+      <F d={d} k="mode" label="Connects through">
+        {CONNECTS[text(d.mode)] ?? text(d.mode)}
+      </F>
       <F d={d} k="grants" label="Tools granted" />
       <F d={d} k="gates" label="Gates">
         {Array.isArray(d.gates) && d.gates.length ? <span className="flex flex-col gap-0.5">{list(d.gates).map((g) => <span key={g}>{g}</span>)}</span> : "none"}
@@ -698,6 +713,9 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const [busy, setBusy] = useState("");
   const [outcome, setOutcome] = useState<{ o: Outcome; done: string } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [mode, setMode] = useState<ScreeningMode | "">("");
+  const needsMode = isWorkload(i) && i.decisions.includes("approve");
+  const modeOff = needsMode ? approveOff(mode) : "";
   const rejects = i.decisions.includes("reject");
   // The note box follows the service's `keeps_note` for this item: a note on any other decision would be refused (400).
   const approveNote = keepsNote(i, "approve");
@@ -729,7 +747,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
   const go = async (decision: "approve" | "reject") => {
     setBusy(decision);
     const said = note.trim();
-    const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}) };
+    const extras = decision === "reject" ? { reason: said, note: said } : { note: said, ...(pinnedServer && tools ? { tool: riskApprovalBody(decided) } : {}), ...(needsMode && mode ? { mode } : {}) };
     const o = await answerItem(i, decision, extras);
     setBusy("");
     record(o, doneLine(i, decision, o));
@@ -760,6 +778,7 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
           </div>
         )}
         {!finished && !asking && tools && tools.length > 0 && <ToolRisks tools={tools} value={decided} onChange={setDecided} disabled={blocked || Boolean(busy)} />}
+        {!finished && !asking && needsMode && !blocked && <ModeChoice value={mode} onChange={setMode} asked={askedMode(i.detail.policy)} />}
         {!finished && typed && !blocked && (
           <Field label={label}>
             <Textarea value={note} onChange={setNote} rows={2} placeholder={asking ? "What should change" : "Why"} disabled={Boolean(busy)} />
@@ -781,8 +800,9 @@ export function GovernanceDialog({ item: i, onClose, onAnswered, onReload }: Dia
               </Button>
             )}
             {!asking && cannotApprove && <span className="text-[11px] text-warn">{cannotApprove}</span>}
+            {!asking && !cannotApprove && !blocked && modeOff && <span className="text-[12px] text-dim">{modeOff}</span>}
             {!asking && i.decisions.includes("approve") && (
-              <Button size="sm" variant="solid" tone="ok" permission={i.permission} disabled={blocked || Boolean(busy) || Boolean(cannotApprove)} loading={busy === "approve"} onClick={() => go("approve")}>
+              <Button size="sm" variant="solid" tone="ok" permission={i.permission} disabled={blocked || Boolean(busy) || Boolean(cannotApprove) || Boolean(modeOff)} title={modeOff || undefined} loading={busy === "approve"} onClick={() => go("approve")}>
                 {unset ? `Approve, ${unset} left destructive` : "Approve"}
               </Button>
             )}
@@ -1049,7 +1069,7 @@ export function WorkloadHoldDialog({ item: i, onClose, onAnswered, onReload }: D
             <Button size="sm" variant="solid" tone="neutral" permission="approve" disabled={blocked || Boolean(busy)} loading={busy === "keep"} onClick={() => go("keep")}>
               Keep the limit
             </Button>
-            <Button size="sm" variant="solid" tone="ok" permission="approve" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={blocked || Boolean(busy) || !toOk || !hoursOk} loading={busy === "raise"} onClick={() => go("raise")}>
               Raise
             </Button>
           </span>

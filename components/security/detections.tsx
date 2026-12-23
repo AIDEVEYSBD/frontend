@@ -6,7 +6,11 @@ import {
   NO_FILTERS,
   PLACES,
   PLACE_LABEL,
+  MODE_LABEL,
   actionLook,
+  detectionFamily,
+  detectionLook,
+  letThrough,
   detectionPageOf,
   emptyLine,
   familyLabel,
@@ -32,6 +36,7 @@ import { Button, Mono, Status, Tag } from "../ui";
 import { Pick } from "../select";
 import { DrillModal } from "../drill";
 import { FailureLine, LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
+import { RefusedCallsButton } from "./refused-calls";
 import { useWorkloads } from "./use-workloads";
 
 /**
@@ -113,7 +118,7 @@ export function Detections() {
 
   return (
     <SecurityPage>
-      <SecurityHeader page="detections" actions={<Button size="sm" variant="solid" tone="neutral" onClick={first.reload}>Refresh</Button>}>
+      <SecurityHeader page="detections" actions={<><RefusedCallsButton /><Button size="sm" variant="solid" tone="neutral" onClick={first.reload}>Refresh</Button></>}>
         Every screening verdict, tool refusal and denied call on record, in both modes.
       </SecurityHeader>
 
@@ -126,10 +131,10 @@ export function Detections() {
             <Pick size="sm" aria-label="Place" value={filters.place} onChange={(v) => set("place", v)} options={[{ value: "", label: "Any place" }, ...PLACES.map((p) => ({ value: p, label: PLACE_LABEL[p] }))]} />
           </Filter>
           <Filter label="Action">
-            <Pick size="sm" aria-label="Action" value={filters.action} onChange={(v) => set("action", v)} options={[{ value: "", label: "Any action" }, ...ACTIONS.map((a) => ({ value: a, label: a }))]} />
+            <Pick size="sm" aria-label="Action" value={filters.action} onChange={(v) => set("action", v)} options={[{ value: "", label: "Any action" }, ...ACTIONS.map((a) => ({ value: a, label: actionLook(a).label }))]} />
           </Filter>
           <Filter label="Mode">
-            <Pick size="sm" aria-label="Mode" value={filters.mode} onChange={(v) => set("mode", v)} options={[{ value: "", label: "Any mode" }, { value: "enforce", label: "Enforce" }, { value: "monitor", label: "Monitor" }]} />
+            <Pick size="sm" aria-label="Mode" value={filters.mode} onChange={(v) => set("mode", v)} options={[{ value: "", label: "Any mode" }, { value: "enforce", label: "Enforce" }, { value: "monitor", label: MODE_LABEL.monitor }]} />
           </Filter>
           <Filter label="Workload">
             <Pick size="sm" aria-label="Workload" value={filters.workload} onChange={(v) => set("workload", v)} options={[{ value: "", label: "Any workload" }, ...workloadOptions.map((w) => ({ value: w, label: w }))]} />
@@ -232,13 +237,13 @@ export function DetectionTable({ rows, onOpen }: { rows: Detection[]; onOpen: (d
               <td className="px-3 py-2 text-dim">{placeShown(d.place)}</td>
               <td className="px-3 py-2">
                 <span className="flex flex-col">
-                  <span className="text-fg">{d.action === "refused" && d.reasons[0] ? d.reasons[0][0].toUpperCase() + d.reasons[0].slice(1) : familyLabel(d.family)}</span>
+                  <span className="text-fg">{d.action === "refused" && d.reasons[0] ? d.reasons[0][0].toUpperCase() + d.reasons[0].slice(1) : detectionFamily(d)}</span>
                   <Mono className="text-[10.5px] break-all text-faint">{d.control}</Mono>
                 </span>
               </td>
               <td className="px-3 py-2">
-                <Tag tone={actionLook(d.action).tone}>{actionLook(d.action).label}</Tag>
-                {d.softened && <span className="ml-1.5 text-[10.5px] text-faint">softened</span>}
+                <Tag tone={detectionLook(d).tone}>{detectionLook(d).label}</Tag>
+                {d.softened && !letThrough(d) && <span className="ml-1.5 text-[10.5px] text-faint">softened</span>}
               </td>
               <td className="px-3 py-2 text-dim">{d.mode ? MODE_SHOWN[d.mode] ?? d.mode : <span className="text-faint" title="Mode not recorded: a row recorded before the mode was kept">—</span>}</td>
             </tr>
@@ -255,7 +260,7 @@ function placeShown(place: string): string {
   return label ? label[0].toUpperCase() + label.slice(1) : "—";
 }
 
-const MODE_SHOWN: Record<string, string> = { enforce: "Enforce", monitor: "Monitor" };
+const MODE_SHOWN: Record<string, string> = MODE_LABEL;
 
 /** Clearing the filters only narrows nothing again: a solid neutral button, never the red of cancel or delete. */
 export function ClearFilters({ n, onClear }: { n: number; onClear: () => void }) {
@@ -278,19 +283,19 @@ function Filter({ label, children }: { label: string; children: ReactNode }) {
 
 /** One detection, as the service recorded it. */
 export function DetectionModal({ d, onClose }: { d: Detection; onClose: () => void }) {
-  const look = actionLook(d.action);
+  const look = detectionLook(d);
   return (
     <DrillModal
       title={d.control}
-      subtitle={`${familyLabel(d.family)} · ${PLACE_LABEL[d.place] ?? d.place} · ${stamp(d.at) || "time not recorded"}`}
+      subtitle={`${detectionFamily(d)} · ${PLACE_LABEL[d.place] ?? d.place} · ${stamp(d.at) || "time not recorded"}`}
       href={d.run ? `/runs?id=${encodeURIComponent(d.run)}` : undefined}
       size="lg"
       onClose={onClose}
       actions={
         <>
           <Tag tone={look.tone}>{look.label}</Tag>
-          {d.mode ? <Status tone={d.mode === "monitor" ? "queue" : "neutral"}>{d.mode} mode</Status> : <Status tone="neutral">mode not recorded</Status>}
-          {d.softened && <Status tone="warn">softened by the screening profile</Status>}
+          {d.mode ? <Status tone={d.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[d.mode]}</Status> : <Status tone="neutral">mode not recorded</Status>}
+          {d.softened && !letThrough(d) && <Status tone="warn">softened by the screening profile</Status>}
         </>
       }
     >
@@ -304,6 +309,11 @@ export function DetectionFacts({ d }: { d: Detection }) {
   const detail = Object.entries(d.detail).filter(([k]) => k !== "reasons");
   return (
     <>
+      {letThrough(d) && (
+        <p className="border-b border-line px-4 py-2.5 text-[12.5px] text-fg" data-let-through>
+          {d.family === "screener_unavailable" ? "The call went through without being screened. In Enforce it would have been refused." : "The call went through unchanged. In Enforce this would have stopped, held or masked it."}
+        </p>
+      )}
       <dl className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2">
         <Cell k="Workload" v={detectionWhom(d.workload)} />
         <Cell k="Run" v={d.run ? <Mono className="text-[11px]">{d.run}</Mono> : "None: a call outside a run"} />
@@ -312,7 +322,7 @@ export function DetectionFacts({ d }: { d: Detection }) {
         <Cell k="Detection id" v={<Mono className="text-[11px]">{d.id}</Mono>} />
         <Cell k="Reasons" v={d.reasons.length ? d.reasons.join("; ") : "none recorded"} />
         {d.policyRef && <Cell k="Policy or rule" v={<Mono className="text-[11px]">{d.policyRef}</Mono>} />}
-        {d.enforcementPoint && <Cell k="Enforced at" v={d.enforcementPoint} />}
+        {d.enforcementPoint && <Cell k={letThrough(d) ? "Seen at" : "Enforced at"} v={d.enforcementPoint} />}
       </dl>
       {detail.length > 0 && (
         <div className="border-t border-line px-4 py-3">

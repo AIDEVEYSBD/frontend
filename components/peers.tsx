@@ -1,5 +1,7 @@
 "use client";
 import { useDoorOff } from "@/lib/use-doors";
+import { useMayApprove } from "@/lib/may-answer";
+import { Named } from "./named";
 import { Failure } from "./pending";
 import { notBuiltDoorOf } from "@/lib/api/client";
 
@@ -287,7 +289,8 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
   };
   // An unsigned card is pinned and shown, and cannot be approved: nothing the peer sent could be verified.
   const unsigned = Boolean(p.card) && p.signed_by === null;
-  const access = unsigned ? { ok: false, reason: "its card is not signed, so it cannot be approved" } : approvePeerAccess(p, me, twoPerson);
+  const barredFrom = useMayApprove("peer", (p.status === "pending" || p.status === "changed") && Boolean(p.card), p);
+  const access = unsigned ? { ok: false, reason: "its card is not signed, so it cannot be approved" } : approvePeerAccess(p, barredFrom(p.id));
   const skills = skillsOf(p.card);
   const change = cardChange(p);
   const title = cardTitle(p.card);
@@ -434,7 +437,7 @@ export function PeerRow({ peer: p, twoPerson, me, onChanged }: { peer: PeerWithK
         </Fact>
         <Fact k="Calls in as">
           {/* The agent name this platform gives when it calls the peer, per peer (`agent`). */}
-          {p.agent ? <Mono className="text-[10.5px] text-fg">{p.agent}</Mono> : <span className="text-ghost">not said</span>}
+          {p.agent ? <Mono className="text-[10.5px] text-fg"><Named id={p.agent} /></Mono> : <span className="text-ghost">not said</span>}
         </Fact>
         <Fact k={p.status === "changed" ? "New card signed by" : "Card signed by"}>
           {p.signed_by ? (
@@ -669,7 +672,7 @@ export function OfferedSkills() {
       {read && read.skills.length === 0 && <span className="text-[11.5px] text-dim">No agent is offered to peers yet.</span>}
       {read?.skills.map((s) => (
         <div key={s.agent} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Mono className="text-[11px] text-fg">{s.agent}</Mono>
+          <Mono className="text-[11px] text-fg"><Named id={s.agent} /></Mono>
           {s.name !== s.agent && <span className="text-[11px] text-dim">{s.name}</span>}
           {s.ready ? <Tag tone="ok">Takes tasks</Tag> : <Tag tone="err">Cannot take a task</Tag>}
           {/* While the door is closed its one line above says why; a skill repeats no reason of its own. */}

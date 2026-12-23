@@ -1,6 +1,7 @@
 "use client";
 
 import { controlPackHref } from "@/lib/evidence";
+import { Named } from "./named";
 import { FailureOrUnserved, failureText, isNotServed } from "./observability-shared";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -147,7 +148,7 @@ function AgentCard({ a }: { a: FrameworkAgent }) {
     <div className="overflow-hidden rounded-md border border-line">
       <div className="flex flex-wrap items-baseline gap-2 border-b border-line bg-raise/40 px-3 py-2">
         <AgentRef id={a.agent} className="focusable rounded-sm text-[12.5px] font-semibold text-fg hover:underline">
-          {a.agent}
+          <Named id={a.agent} />
         </AgentRef>
         {a.deployed && <Tag>Deployed version {a.deployed.version}</Tag>}
         <span className="grow" />

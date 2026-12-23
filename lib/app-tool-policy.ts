@@ -63,13 +63,31 @@ export function limitWords(l: ArgumentLimit): string {
   return `${l.tool}, ${l.arg}: ${bounds.join(", ")}`;
 }
 
-/** The policy as its record reads it. */
-export function toolPolicyRows(p: ToolPolicy): [string, string][] {
+/** How the application's rules apply (`enforcement.mode`): null while nobody chose. */
+export type Mode = "monitor" | "enforce" | null;
+export const modeOf = (enforcement: unknown): Mode => {
+  const m = rec(enforcement).mode;
+  return m === "monitor" || m === "enforce" ? m : null;
+};
+
+/** The policy as its record reads it, under the mode: Monitor and alert holds nothing, and while nobody chose only its own gate holds. */
+export function toolPolicyRows(p: ToolPolicy, mode: Mode): [string, string][] {
+  if (mode !== "enforce") {
+    const off = mode === "monitor" ? "recorded, not held" : "not applied until Enforce is chosen";
+    return [
+      ["Tools it may call", p.grants.join(", ") || "None"],
+      ["Waits for a person", p.gate_at ? `Every call rated ${p.gate_at} or above${mode === "monitor" ? `: ${off}` : ""}` : "No"],
+      ["Review before sending", p.review_before_sinks ? `On: ${off}` : "Off"],
+      ["After outside content", mode === "monitor" ? "A call that sends or changes something outside is recorded, not held" : "Not applied until Enforce is chosen"],
+      ["Repeated calls", `Past ${p.mass_action ?? DEFAULT_MASS_ACTION} an hour: ${off}`],
+      ["Argument limits", p.argument_limits.map(limitWords).join("; ") || "None"],
+    ];
+  }
   return [
     ["Tools it may call", p.grants.join(", ") || "None"],
     ["Waits for a person", p.gate_at ? `Every call rated ${p.gate_at} or above` : "No gate of its own; the platform's rule for destructive tools applies"],
     ["Review before sending", p.review_before_sinks ? "On" : "Off"],
-    ["After outside content, when enforced", "A call that sends or changes something outside waits for one approval; fetches go on, up to 30 an hour in a conversation"],
+    ["After outside content", "A call that sends or changes something outside waits for one approval; fetches go on, up to 30 an hour in a conversation"],
     ["Repeated calls", `Past ${p.mass_action ?? DEFAULT_MASS_ACTION} calls of one outside-acting tool an hour, each waits${p.mass_action === null ? " (default)" : ""}`],
     ["Argument limits", p.argument_limits.map(limitWords).join("; ") || "None"],
   ];

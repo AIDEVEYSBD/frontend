@@ -2,7 +2,7 @@
  * The Onboard wizard, as data: what each kind of thing onboards through, the sign-in app's draft, its checks (the
  * addresses Saros will refuse are said before anything is sent) and the one set-up request it becomes. Pure.
  */
-import type { AppSetup } from "@/lib/api/access-ui";
+import { whereBody, type AppSetup, type Where } from "@/lib/api/access-ui";
 
 /** What is being onboarded. */
 export type What = "signin" | "chatbot" | "rag" | "agent";
@@ -46,8 +46,8 @@ export interface AccessPick {
   /** Who it is, as shown. */
   label: string;
   role: string;
-  /** Scope references; empty means everywhere. */
-  scopes: string[];
+  /** Where it applies: "everywhere" (picked) or scope references. */
+  where: Where;
 }
 
 export interface SigninDraft {
@@ -218,7 +218,7 @@ export function setupBody(d: SigninDraft): AppSetup {
       ...(d.owner.trim() ? { request_access: `Ask ${d.owner.trim()} for access.`.slice(0, 200) } : {}),
     },
   };
-  if (d.access.length) body.grants = d.access.map((a) => ({ principal: a.principal, role: a.role, scopes: a.scopes, granted_via: d.ticket.trim() }));
+  if (d.access.length) body.grants = d.access.map((a) => ({ principal: a.principal, role: a.role, ...whereBody(a.where), granted_via: d.ticket.trim() }));
   return body;
 }
 

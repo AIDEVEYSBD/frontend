@@ -9,13 +9,17 @@ import { Failure } from "../pending";
 import { AgentPolicyEditor } from "../attached-agents";
 import { AgentHold } from "./hold";
 import { RetireDialog } from "./retire";
-import { approveAttached, listAttached, setAttachedPolicy } from "@/lib/api/l2";
+import { approveAttached, listAttached } from "@/lib/api/l2";
 import { listScreeningControls, screeningOf, type ScreeningControls } from "@/lib/api/connections";
-import { MODE_LABEL, modeOf, type ScreeningMode } from "@/lib/api/security-ui";
+import { MODE_LABEL, MODE_SAYS, modeOf, type ScreeningMode } from "@/lib/api/security-ui";
+import { modeName, ruleModeOf } from "@/lib/rule-mode";
+import { ApproveDialog } from "./rule-mode";
 import { detectorsOf, effectiveFlags, flaggedSummary } from "@/lib/screening-detectors";
 import { LIMITS, gateLine, limitWords, modelWords } from "@/lib/agent-policy-view";
 import type { AttachedRow } from "@/lib/attached";
-import { useSession } from "@/lib/use-session";
+import { useMayApprove } from "@/lib/may-answer";
+import { waits } from "@/components/inbox/waiting";
+import { setBlock } from "@/lib/waiting";
 
 /**
  * One attached agent's policy, on its record's Policy and prompts tab: a short read of what it may do (gate, tools,
@@ -28,20 +32,19 @@ export function modeOfRow(a: AttachedRow): ScreeningMode | null {
   return modeOf((a as AttachedRow & { screening_mode?: unknown }).screening_mode);
 }
 
-const READ_LINE: Record<ScreeningMode, string> = {
-  enforce: "a detector that fires blocks the call",
-  monitor: "every detection is recorded and flagged; child safety still blocks",
-};
+/** What a gate watches, for an agent whose gate only flags. */
+const GATE_FLAGS: Record<string, string> = { read: "Every tool call", write: "Write, risky and destructive calls", risky: "Risky and destructive calls", destructive: "Destructive calls" };
 
 /** The read view's rows, from the agent and the screening controls (null while read, with `controlsError` when they failed). */
 export function policyRows(a: AttachedRow, controls: ScreeningControls | null, controlsError: string): [string, React.ReactNode][] {
   const mode = modeOfRow(a);
+  const rule = ruleModeOf(a);
   const flags = effectiveFlags(screeningOf((a as AttachedRow & { screening?: unknown }).screening), a.injection === "flag" ? "flag" : "block");
   const detectors = detectorsOf((controls?.controls ?? []).filter((c) => c.softenable));
   const { all, some } = flaggedSummary(detectors, flags);
   const flagged =
     mode === "monitor" ? (
-      "Every detector, in monitor mode"
+      "Every detector"
     ) : !mode && a.screening_off ? (
       "None: no screener is asked"
     ) : controlsError ? (
@@ -57,12 +60,14 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
       </span>
     );
   return [
-    ["Gate", gateLine(a.gate_at)],
+    ["Gate", rule?.mode === "monitor" && a.gate_at ? `${GATE_FLAGS[a.gate_at] ?? "Its gate"}: flagged, not held` : gateLine(a.gate_at)],
     ["Tools granted", a.grants.length ? <Mono className="text-[12px]">{a.grants.join(", ")}</Mono> : "None"],
     [
-      "Screening",
-      mode ? (
-        `${MODE_LABEL[mode]}: ${READ_LINE[mode]}`
+      "Content and risk rules",
+      rule && !rule.mode ? (
+        rule.line || "Not chosen yet"
+      ) : mode ? (
+        `${MODE_LABEL[mode]}: ${MODE_SAYS[mode]}`
       ) : a.screening_off ? (
         <span className="text-err">screening_off is set: this service asks no screener for this agent</span>
       ) : (
@@ -78,12 +83,11 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
 }
 
 export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name: string; retired: boolean; onChanged: () => void }) {
-  const { session } = useSession();
   const gate = useGate("configure");
   const [agent, setAgent] = useState<{ row: AttachedRow | null; error: string; read: boolean; store: string }>({ row: null, error: "", read: false, store: "" });
   const [controls, setControls] = useState<{ list: ScreeningControls | null; error: string }>({ list: null, error: "" });
   const [editing, setEditing] = useState(false);
-  const [asking, setAsking] = useState<"block" | "retire" | null>(null);
+  const [asking, setAsking] = useState<"approve" | "block" | "retire" | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
@@ -113,6 +117,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   }, [load, onChanged]);
 
   const a = agent.row;
+  const barredFrom = useMayApprove("workload", Boolean(a) && !retired && a?.approval?.state !== "approved", a);
   const rows = useMemo(() => (a ? policyRows(a, controls.list, controls.error) : []), [a, controls]);
   if (!agent.read) return <p className="m-0 text-[12.5px] text-faint">Reading its policy…</p>;
   if (agent.error) return <Failure what="Its policy could not be read" message={agent.error} />;
@@ -120,26 +125,20 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
   if (!a) return <p className="m-0 text-[12.5px] text-err">The attached-agents register has no agent {id}, so its policy cannot be shown.</p>;
 
   const awaiting = a.approval?.state !== "approved";
-  const mine = Boolean(session?.email) && (a.approval?.proposed_by ?? []).some((p) => p.toLowerCase() === session?.email.toLowerCase());
-  const approve = async () => {
-    setBusy(true);
+  const barred = barredFrom(a.id);
+  const rule = ruleModeOf(a);
+  const approve = async (mode: ScreeningMode) => {
     setSaid(null);
-    try {
-      await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "");
-      setSaid({ tone: "ok", text: "Approved: its key works from now." });
-      await changed();
-    } catch (e) {
-      setSaid({ tone: "err", text: `Not approved: ${(e as Error).message}` });
-    } finally {
-      setBusy(false);
-    }
+    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode);
+    setSaid({ tone: "ok", text: "Approved: its key works from now." });
+    await changed();
   };
   const block = async () => {
     setBusy(true);
     setSaid(null);
     try {
-      await setAttachedPolicy({ id: a.id, blocked: !a.blocked });
-      setSaid({ tone: "ok", text: a.blocked ? "Unblocked: its key works again." : "Blocked: every door refuses it." });
+      const waiting = waits(await setBlock("agent", a.id, !a.blocked));
+      setSaid(waiting ? { tone: "ok", text: "Unblocking waits for a second person. It stays blocked until then." } : { tone: "ok", text: a.blocked ? "Unblocked: its key works again." : "Blocked: every door refuses it." });
       setAsking(null);
       await changed();
     } catch (e) {
@@ -155,9 +154,9 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
       <section className="flex flex-col gap-3">
         <span className="flex flex-wrap items-center gap-2">
           <h3 className="m-0 grow text-[13px] font-semibold">Its policy</h3>
-          {a.blocked ? <Chip tone="err">Blocked</Chip> : awaiting ? <Chip tone="warn">Waiting for approval</Chip> : <Chip tone="ok">Enforced</Chip>}
+          {a.blocked ? <Chip tone="err">Blocked</Chip> : awaiting ? <Chip tone="warn">Waiting for approval</Chip> : <Chip tone={rule && rule.mode !== "enforce" ? "neutral" : "ok"}>{rule ? modeName(rule.mode) : "Approved"}</Chip>}
           {awaiting && !retired && (
-            <Button size="sm" variant="solid" tone="ok" permission="configure" loading={busy} disabled={mine} title={mine ? "You attached it or changed its policy, so someone else approves it." : undefined} onClick={() => void approve()}>
+            <Button size="sm" variant="solid" tone="ok" permission="configure" disabled={Boolean(barred)} title={barred || undefined} onClick={() => setAsking("approve")}>
               Approve
             </Button>
           )}
@@ -167,8 +166,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
             </Button>
           )}
         </span>
-        {awaiting && mine && <p className="m-0 text-[12px] text-dim">You attached it or changed its policy, so someone else approves it.</p>}
-        {awaiting && !mine && <p className="m-0 text-[12px] text-dim">Its key is refused until a second person approves it as it stands.</p>}
+        {awaiting && !retired && <p className="m-0 text-[12px] text-dim">{barred || "Its key is refused until it is approved as it stands."}</p>}
         {gate.off && !retired && <p className="m-0 text-[12px] text-dim">{gate.why}</p>}
         <section className="rounded-md border border-line bg-surface px-4 py-3">
           <ReviewRows rows={rows} />
@@ -205,6 +203,7 @@ export function AgentPolicy({ id, name, retired, onChanged }: { id: string; name
           }}
         />
       )}
+      {asking === "approve" && <ApproveDialog name={name} asked={rule?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={approve} onClose={() => setAsking(null)} />}
       {asking === "block" && (
         <ConfirmModal title={`Block ${name}?`} go="Block now" loading={busy} permission="configure" onGo={() => void block()} onClose={() => setAsking(null)}>
           <p className="m-0 text-[12.5px] text-dim">Every door refuses its key until it is unblocked.</p>

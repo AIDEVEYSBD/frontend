@@ -33,7 +33,8 @@ import { Switch, Textarea } from "../forms";
 import { DrillModal } from "../drill";
 import { DetectionModal } from "./detections";
 import { FailureLine, LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
-import type { Detection } from "@/lib/api/security-ui";
+import { detectionLook, type Detection } from "@/lib/api/security-ui";
+import { waits } from "@/components/inbox/waiting";
 
 /**
  * Alerts (GET /api/alerts) and the rules that open them (GET/PUT /api/alerts/rules). An alert opens when a family's
@@ -333,7 +334,7 @@ export function AlertBody({ a }: { a: AlertDetail }) {
                     <button type="button" onClick={() => setDetection(d)} aria-haspopup="dialog" className="focusable flex w-full flex-wrap items-baseline gap-x-2 rounded-sm bg-surface py-1 text-left text-[12px] hover:bg-raise/50">
                       <span className="tnum text-faint">{stamp(d.at) || "—"}</span>
                       <Mono className="text-[11px] text-fg">{d.control}</Mono>
-                      <span className="text-dim">{d.action}</span>
+                      <span className="text-dim">{detectionLook(d).label}</span>
                       <span className="text-faint">{detectionWhom(d.workload)}</span>
                     </button>
                   </li>
@@ -395,7 +396,7 @@ function RuleDialog({ rule, stored, onClose, onSaved }: { rule: AlertRule; store
     setThreshold(r.threshold === null ? "" : String(r.threshold));
     setWindowMin(r.windowMin === null ? "" : String(r.windowMin));
   };
-  const save = () => saving.run(body).then(onSaved, () => {});
+  const save = () => saving.run(body).then((answer) => (waits(answer), onSaved()), () => {});
   return (
     <DrillModal title={`Alert rule: ${rule.label}`} subtitle="Detections in monitor mode count the same as in enforce mode." size="md" onClose={() => !busy && onClose()}>
       <div className="flex flex-col gap-3 p-4">

@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { noAccessCopy, roleWords } from "@/components/shell/no-access-copy";
 import { giveProblems, emptyGive } from "@/components/access/give-access";
-import { withDefaults, summaryOf, DEFAULT_AUTONOMY, defaultModel } from "@/components/onboard/defaults";
+import { withDefaults, summaryOf, defaultModel, gateFor } from "@/components/onboard/defaults";
 import { emptyDraft, type CatalogueModel } from "@/components/onboarding/logic";
 import { onboardOf, signinApps } from "@/components/onboarding/register";
-import { descendants, roleKey, valueKey } from "@/components/access/roles-page";
-import type { App, ScopeValue } from "@/lib/api/access-ui";
+import type { App } from "@/lib/api/access-ui";
 
 describe("the no-access screen says what the service answered, never a fixed list", () => {
   it("names the roles that exist and who can give access", () => {
@@ -30,8 +29,8 @@ describe("Give access: each step says what it still needs", () => {
     expect(giveProblems(0, emptyGive(), now)).toEqual(["Choose who gets access."]);
     expect(giveProblems(1, emptyGive("user:u1"), now)).toEqual(["Choose the app.", "Choose the role."]);
     expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor" }, now)).toEqual(["Choose Everywhere, or pick where it applies."]);
-    expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor", scopes: [] }, now)).toEqual([]);
-    expect(giveProblems(3, { ...emptyGive("user:u1", "saros"), role: "auditor", scopes: [], ends: "2026-01-01" }, now)).toEqual(["The end date must be in the future.", "Give the ticket that asked for this access."]);
+    expect(giveProblems(2, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere" }, now)).toEqual([]);
+    expect(giveProblems(3, { ...emptyGive("user:u1", "saros"), role: "auditor", where: "everywhere", ends: "2026-01-01" }, now)).toEqual(["The end date must be in the future.", "Give the ticket that asked for this access."]);
   });
 });
 
@@ -41,19 +40,19 @@ describe("the AI paths start from defaults", () => {
     { id: "public-only", label: "P", cleared_for: ["public"], price_in: 1, price_out: 1, withdrawn: "" },
     { id: "ok-model", label: "OK", cleared_for: ["public", "internal"], price_in: 1, price_out: 1, withdrawn: "" },
   ];
-  it("picks a served model cleared for the data, and a level for the kind", () => {
+  it("picks a served model cleared for the data, and never a level: nobody chose one", () => {
     expect(defaultModel(models, "internal")).toBe("ok-model");
     const app = withDefaults(emptyDraft("application", "o"), models);
     expect(app.models).toEqual(["ok-model"]);
-    expect(app.autonomy).toBe(DEFAULT_AUTONOMY.application);
+    expect(app.autonomy).toBe("");
     expect(app.gateAt).toBe("");
   });
-  it("keeps an agent's level true: at the default level a person approves anything destructive first", () => {
+  it("leaves an agent's level Not set until a person picks one, and then pre-sets only a gate that level accepts (item 92)", () => {
     const agent = withDefaults(emptyDraft("agent", "o"), models);
-    expect(agent.autonomy).toBe("L1");
-    expect(agent.gateAt).toBe("destructive");
-    expect(summaryOf("tools", agent, "agent")).toMatch(/a person approves destructive actions first/);
-    expect(summaryOf("usecase", agent, "agent")).toMatch(/a person approves anything destructive first/);
+    expect([agent.autonomy, agent.gateAt]).toEqual(["", ""]);
+    expect(summaryOf("usecase", agent, "agent")).toMatch(/autonomy level not set/);
+    // Each level also asks for what the ones below it do: from L3 every write waits for a person.
+    expect(["", "L0", "L1", "L2", "L3", "L4", "L5"].map(gateFor)).toEqual(["", "", "destructive", "risky", "write", "write", "write"]);
   });
   it("keeps what the person set", () => {
     const set = withDefaults({ ...emptyDraft("agent", "o"), autonomy: "L3", models: ["mine"] }, models);
@@ -71,17 +70,6 @@ describe("Apps and agents", () => {
     expect(onboardOf(new URLSearchParams("onboard=1"))).toEqual({ open: true, start: undefined });
     expect(onboardOf(new URLSearchParams("onboard=1&kind=application&edit=app-1"))).toEqual({ open: true, start: "chatbot", edit: { id: "app-1", kind: "application" } });
     expect(onboardOf(new URLSearchParams("tab=agent")).open).toBe(false);
-  });
-});
-
-describe("Roles and permissions", () => {
-  it("makes short names from the words typed", () => {
-    expect(roleKey("Case reviewer")).toBe("case_reviewer");
-    expect(valueKey(" Germany (DE) ")).toBe("Germany DE");
-  });
-  it("never offers a value, or anything beneath it, as its own new parent", () => {
-    const v = (id: string, parentId: string | null): ScopeValue => ({ id, type: "t", value: id, label: null, parentId, ref: `t:${id}` });
-    expect([...descendants("a", [v("a", null), v("b", "a"), v("c", "b"), v("d", null)])].sort()).toEqual(["b", "c"]);
   });
 });
 

@@ -10,6 +10,10 @@ import { fmtUsd } from "@/lib/run-tree";
 import { tooSmallUsd } from "@/lib/api/security-ui";
 import { useRunTree } from "./run-tree";
 import { notBuilt, readRunRowsNotBuilt } from "@/lib/not-built";
+import type { StartedByValue } from "./started-by";
+import type { RunScope, ScopeCheck } from "./scope-chips";
+import { useResource } from "./shell/resource";
+import { boundMost, boundScope, boundThen, boundTitle, boundUsed, boundsNotes, noOwnBound, ownBound, reachedCount, runBoundsOf, type Bound, type BoundsRead, type RunBounds } from "@/lib/run-bounds";
 
 /**
  * What a run was held to, and what it spent against it.
@@ -21,6 +25,12 @@ import { notBuilt, readRunRowsNotBuilt } from "@/lib/not-built";
  * it came from. The spec is the record's own copy when the record holds one;
  * otherwise the agent's spec as it is today, with the two digests compared,
  * because a limit shown for a run it did not govern is worse than none.
+ *
+ * Beside them, every other bound that applies to the run, with how it stands
+ * now (`GET /api/runs/{id}/limits`): the agent's policy, the limits table, the
+ * guardian and the deployment's caps. An external agent's definition carries
+ * no budget and none of the engine's defaults, so for its runs these are all
+ * there is, and "no limit" is said only once they were read.
  *
  * A run that reaches a cost budget (its own, the deployment's period budget
  * or its use case's) pauses until a person decides on the Approvals page.
@@ -48,6 +58,19 @@ export interface LimitEntry {
   data?: Rec;
 }
 
+/** Another run of the agent that took this run's untrusted content on, and the entry that says so (`carried_to`). */
+export interface CarriedTo {
+  run: string;
+  entry: string;
+}
+
+/** `carried_to` of a run record; empty when it names none. */
+export function carriedToOf(v: unknown): CarriedTo[] {
+  return arr(v)
+    .map(obj)
+    .flatMap((x) => (str(x.run) ? [{ run: str(x.run), entry: str(x.entry) }] : []));
+}
+
 /** What the run record says beside its journal. Every member may be empty: an older record holds none of it. */
 export interface RunFacts {
   /** The spec document stored with the run, when the record holds one. */
@@ -67,6 +90,17 @@ export interface RunFacts {
   dataClass: string;
   startedAt: string;
   finishedAt: string;
+  /** Who started it and whose word that is (`started_by`); absent when no record was read. */
+  startedBy?: StartedByValue | null;
+  /** `{depth, most, over}` of a sub-run, as its record holds it. */
+  depth?: unknown;
+  /** The scope values its app reported and what the check of them found; absent when no record was read. */
+  scopes?: RunScope[];
+  scopeCheck?: ScopeCheck | null;
+  /** The agent's other runs that carried this run's untrusted content on (`carried_to`); absent when no record was read. */
+  carriedTo?: CarriedTo[];
+  /** More runs took it on than `carriedTo` names. */
+  carriedToMore?: boolean;
 }
 
 /**
@@ -129,6 +163,11 @@ export function useRunSpec(recordSpec: unknown, system: string, runDigest: strin
 }
 
 const short = (d: string) => d.slice(0, 8);
+
+/** Whether the run is an external agent's: its definition is one node Saros does not carry out, and the engine's defaults do not bind it. */
+export function isAttached(spec: Rec | null): boolean {
+  return arr(spec?.nodes).some((n) => obj(n).harness === "attached");
+}
 
 /** Where the limits shown came from, and whether they are the run's own. */
 export function specLine(s: RunSpec): { tone: Tone; text: string } {
@@ -302,6 +341,7 @@ export function spendRows(
    * What the run tree said of `cost`: `priced` (a figure), `unpriced` (the ledger has a call with no price set, and
    * these models are the ones named), or `unread` (the tree was not read, so `cost` is not known either way).
    */ costFrom: { state: "priced" | "unread" } | { state: "unpriced"; models: string[] } = { state: cost === null ? "unread" : "priced" },
+  /** The bounds that apply to the run beside its definition's budget; null when the page has no run to ask about. */ read: BoundsRead | null = null,
 ): SpendRow[] {
   const budget = obj(obj(spec?.policy).budget);
   const metered = (k: string) => num(facts.spent[k]);
@@ -315,12 +355,18 @@ export function spendRows(
   const finished = Date.parse(facts.finishedAt);
   const clocked = !Number.isNaN(started) && !Number.isNaN(finished) && finished >= started ? (finished - started) / 1000 : null;
   const journalClock = entries.length ? entries[entries.length - 1].t / 1000 : null;
-  const ceiling = (k: SpendRow["key"]) => num(budget[k]);
-  const none = spec ? "no ceiling set" : "ceiling not known: no spec";
+  const attached = isAttached(spec);
+  const own = (k: SpendRow["key"]): Bound | null => (read?.state === "read" ? ownBound(read.bounds, k === "wall_clock_s" ? "duration_s" : k) : null);
+  /** The definition's own ceiling, or a tighter one set on the run elsewhere. */
+  const ceiling = (k: SpendRow["key"]) => {
+    const [inSpec, set] = [num(budget[k]), own(k)?.amount ?? null];
+    return inSpec === null ? set : set === null ? inSpec : Math.min(inSpec, set);
+  };
+  const none = (k: SpendRow["key"]) => (read ? noOwnBound(read, k === "wall_clock_s" ? "duration_s" : k) : spec ? "no ceiling set" : "ceiling not known: no spec");
 
   const calls = metered("tool_calls");
   const toolCallsInJournal = entries.filter((e) => e.kind === "tool.call").length;
-  const callCeiling = ceiling("tool_calls") ?? (spec ? RUNTIME_DEFAULT.tool_calls : null);
+  const callCeiling = ceiling("tool_calls") ?? (spec && !attached ? RUNTIME_DEFAULT.tool_calls : null);
   const tok = metered("tokens");
   const usd = metered("cost_usd") ?? cost;
   // The models a call used with no price set (`spent.unpriced`): while any is named, the run has no cost figure.
@@ -336,18 +382,26 @@ export function spendRows(
     used: calls ?? toolCallsInJournal,
     usedText: (calls ?? toolCallsInJournal).toLocaleString("en-GB"),
     ceiling: callCeiling,
-    ceilingText: callCeiling === null ? none : ceiling("tool_calls") === null ? `${callCeiling.toLocaleString("en-GB")}, the runtime default` : callCeiling.toLocaleString("en-GB"),
+    ceilingText: callCeiling === null ? none("tool_calls") : ceiling("tool_calls") === null ? `${callCeiling.toLocaleString("en-GB")}, the runtime default` : callCeiling.toLocaleString("en-GB"),
     basis: calls !== null ? "counted by the runtime (spent.tool_calls)" : "the journal's recorded calls; a call refused before it was recorded is not among them",
     stopped: stopped?.kind === "tool_calls",
   };
-  return [
+  /* A limit of the limits table for one run counts the run's whole tree (its parent's calls and its children's), so the figure drawn
+     against it is the limit's own, never this run's alone: a child of a run that used everything has nothing left. */
+  const treeUsed = (row: SpendRow): SpendRow => {
+    const b = own(row.key);
+    if (!b || b.source !== "limits" || row.ceiling !== b.amount || row.key === "wall_clock_s") return row;
+    if (b.used === row.used) return row;
+    return { ...row, used: b.used, usedText: b.used === null ? boundUsed(b) : `${boundUsed(b)} in its run tree`, basis: `counted by the limit over the run's whole tree; this run's own: ${row.usedText}` };
+  };
+  const rows: SpendRow[] = [
     {
       key: "tokens",
       label: "Tokens",
       used: tok ?? tokens,
       usedText: (tok ?? tokens).toLocaleString("en-GB"),
       ceiling: ceiling("tokens"),
-      ceilingText: ceiling("tokens") === null ? none : (ceiling("tokens") as number).toLocaleString("en-GB"),
+      ceilingText: ceiling("tokens") === null ? none("tokens") : (ceiling("tokens") as number).toLocaleString("en-GB"),
       basis: tok !== null ? "counted by the runtime, checked after each model reply" : "in and out, summed from the journal's model calls",
       stopped: stopped?.kind === "tokens",
     },
@@ -366,7 +420,7 @@ export function spendRows(
                 : "not priced"
           : fmtUsd(usd),
       ceiling: raisedCost ?? ceiling("cost_usd"),
-      ceilingText: raisedCost !== null ? `${fmtUsd(raisedCost)}, raised on a budget decision` : ceiling("cost_usd") === null ? none : fmtUsd(ceiling("cost_usd") as number),
+      ceilingText: raisedCost !== null ? `${fmtUsd(raisedCost)}, raised on a budget decision` : ceiling("cost_usd") === null ? none("cost_usd") : fmtUsd(ceiling("cost_usd") as number),
       basis: unpriced.length
         ? "a model call used a model with no price set on the Models tab, so the platform keeps no cost figure for this run"
         : metered("cost_usd") !== null
@@ -386,12 +440,13 @@ export function spendRows(
       used: wall,
       usedText: wall === null ? "not recorded" : dur(wall),
       ceiling: ceiling("wall_clock_s"),
-      ceilingText: ceiling("wall_clock_s") === null ? none : dur(ceiling("wall_clock_s") as number),
+      ceilingText: ceiling("wall_clock_s") === null ? none("wall_clock_s") : dur(ceiling("wall_clock_s") as number),
       basis: metered("wall_clock_s") !== null ? "counted by the runtime, checked between steps" : clocked !== null ? "from the record's start and finish" : "the journal's clock, which restarts when a run resumes",
       stopped: stopped?.kind === "wall_clock_s",
     },
     ...(toolCalls ? [callRow] : []),
   ];
+  return rows.map(treeUsed);
 }
 
 /* ═══════════════════ budget pauses ═══════════════════ */
@@ -665,6 +720,60 @@ export function BoundsView({ spec, steps, stopped, visits }: { spec: Rec | null;
   );
 }
 
+const BOUND_MARK: Partial<Record<Bound["state"], { tone: Tone; text: string }>> = { reached: { tone: "err", text: "Reached" }, near: { tone: "warn", text: "Near" } };
+
+/** Every other bound that applies to the run, the run's own first, each with what is counted against it now. Presentational. */
+export function AppliesView({ read }: { read: BoundsRead }) {
+  if (read.state === "reading") return <p className="px-4 py-2 text-[11.5px] text-faint">Reading the limits that apply…</p>;
+  if (read.state === "failed") return <p className="px-4 py-2 text-[11.5px] text-err" role="alert">The limits that apply could not be read: {read.why}</p>;
+  const { bounds, acted } = read.bounds;
+  return (
+    <>
+      {boundsNotes(read.bounds).map((n) => (
+        <p key={n.text} className={`border-b border-line/70 px-4 py-1.5 text-[11px] leading-[1.5] ${n.tone === "warn" ? "text-warn" : "text-faint"}`}>{n.text}</p>
+      ))}
+      {acted.map((a) => (
+        <p key={`${a.limit}:${a.at}`} className="border-b border-line/70 px-4 py-1.5 text-[11.5px] leading-[1.5] text-warn">
+          Guardian: {a.why}
+        </p>
+      ))}
+      {bounds.length === 0 && <p className="px-4 py-2 text-[11.5px] text-faint">No limit is set that applies to this run.</p>}
+      <ul className="flex min-w-0 flex-col" data-bounds={bounds.length}>
+        {bounds.map((b) => {
+          const mark = BOUND_MARK[b.state];
+          const most = Math.max(b.amount, b.raisedTo ?? 0);
+          return (
+            <li key={b.key} className={`flex flex-col gap-1 border-b border-line/70 px-4 py-2 last:border-b-0 ${b.state === "reached" ? "bg-err-bg/60" : ""}`}>
+              <span className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-[11.5px] font-medium text-fg [overflow-wrap:anywhere]">{boundTitle(b)}</span>
+                {mark && <Tag tone={mark.tone}>{mark.text}</Tag>}
+                <span className="grow" />
+                <span className="tnum text-[12px] text-dim">
+                  {boundUsed(b) && <span className={b.used === null ? "text-faint" : "font-semibold text-fg"}>{boundUsed(b)}</span>}
+                  {boundUsed(b) ? " of " : "at most "}
+                  {boundMost(b)}
+                </span>
+              </span>
+              {b.used !== null && <Meter value={Math.min(1, b.used / most)} tone={b.state === "reached" ? "err" : b.state === "near" ? "warn" : "run"} />}
+              <span className="text-[10.5px] text-faint [overflow-wrap:anywhere]">
+                {boundScope(b, read.bounds.run)} · {boundThen(b)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** The bounds that apply to a run, read with the page and again every 15 s while it is in flight. */
+function useRunBounds(runId: string | undefined, live: boolean): BoundsRead | null {
+  const got = useResource<RunBounds>(runId ? `/api/runs/${encodeURIComponent(runId)}/limits` : null, runBoundsOf, live ? { pollMs: 15_000 } : {});
+  if (!runId) return null;
+  if (got.data) return { state: "read", bounds: got.data };
+  return got.error ? { state: "failed", why: got.error.text } : { state: "reading" };
+}
+
 /** Used of allowed, with a meter where there is a ceiling. Presentational. */
 export function SpendView({ rows }: { rows: SpendRow[] }) {
   return (
@@ -748,7 +857,10 @@ export function RunLimitsPanel({
   const budgetStop = errorText.match(/stopped at its budget by .+$/)?.[0] ?? "";
   const stoppedAtBudget = Boolean(budgetStop);
   const raised = [...pauses].reverse().find((p) => p.scope === "run" && p.decided?.raise_to != null)?.decided?.raise_to ?? null;
-  const rows = spendRows(spec.body, facts, entries, cost, stopped, !toolCallsUnbuilt, raised, costFrom);
+  const bounds = useRunBounds(runId, live);
+  const attached = isAttached(spec.body);
+  const reached = bounds?.state === "read" ? reachedCount(bounds.bounds) : 0;
+  const rows = spendRows(spec.body, facts, entries, cost, stopped, !toolCallsUnbuilt, raised, costFrom, bounds);
   // Left to itself, the strip opens when a limit ended the run, or while it waits on a decision on its budget.
   const open = asked ?? chosen ?? (Boolean(stopped) || waitingOnBudget);
   const steps = stepBounds(spec.body, entries, facts.visits);
@@ -771,7 +883,7 @@ export function RunLimitsPanel({
           {live ? " · so far" : ""}
         </>
       }
-      mark={stopped ? <Status tone="err">stopped by its {STOP_WORD[stopped.kind]}</Status> : waitingOnBudget ? <Status tone="warn">waiting on a decision on its budget</Status> : stoppedAtBudget ? <Status tone="err">stopped on a budget decision</Status> : undefined}
+      mark={stopped ? <Status tone="err">stopped by its {STOP_WORD[stopped.kind]}</Status> : waitingOnBudget ? <Status tone="warn">waiting on a decision on its budget</Status> : stoppedAtBudget ? <Status tone="err">stopped on a budget decision</Status> : reached ? <Status tone="warn">{reached} limit{reached === 1 ? "" : "s"} reached</Status> : undefined}
     >
       <div className="max-h-[320px] overflow-y-auto border-t border-line">
         {from.text && <p className={`border-b border-line px-4 py-1.5 text-[11px] leading-[1.5] ${from.tone === "warn" ? "text-warn" : "text-faint"}`}>{from.text}</p>}
@@ -789,8 +901,19 @@ export function RunLimitsPanel({
         )}
         <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="min-w-0 bg-surface" aria-label="Bounds">
-            <h3 className="border-b border-line px-3 py-1.5 text-[11px] font-semibold text-dim">Bounds this run was under</h3>
-            <BoundsView spec={spec.body} steps={steps} stopped={stopped} visits={facts.visits} />
+            {/* The steps and the engine's caps are a native run's; Saros does not carry out an external agent's steps. */}
+            {!attached && (
+              <>
+                <h3 className="border-b border-line px-3 py-1.5 text-[11px] font-semibold text-dim">Bounds this run was under</h3>
+                <BoundsView spec={spec.body} steps={steps} stopped={stopped} visits={facts.visits} />
+              </>
+            )}
+            {bounds && (
+              <>
+                <h3 className={`border-b border-line px-4 py-1.5 text-[11px] font-semibold text-dim ${attached ? "" : "border-t"}`}>Limits that apply{live ? " · now" : ""}</h3>
+                <AppliesView read={bounds} />
+              </>
+            )}
           </section>
           <section className="min-w-0 bg-surface" aria-label="Spend against ceiling">
             <h3 className="border-b border-line px-4 py-1.5 text-[11px] font-semibold text-dim">

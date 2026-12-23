@@ -72,7 +72,7 @@ describe("event words", () => {
 });
 
 describe("the person modal has an Activity section with its own read", () => {
-  const src = readFileSync(join(__dirname, "..", "..", "components/access/person-modal.tsx"), "utf8");
+  const src = readFileSync(join(__dirname, "..", "..", "components/access/person-facts.tsx"), "utf8");
   it("reads the users door and derives the state with activityOf", () => {
     expect(src).toContain("<h3 className=\"m-0 text-[13px] font-semibold\">Activity</h3>");
     expect(src).toMatch(/readSignInRegister\(\)\.then\(/);

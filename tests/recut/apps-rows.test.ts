@@ -41,10 +41,10 @@ describe("Apps and agents: every onboarded thing once, joined by id", () => {
   it("shows only the tabs that apply to each kind", () => {
     const rows = joinRows({ rows: [reg("bot", "application"), reg("helper", "agent"), reg("sast", "declared")] }, { rows: [app("bot", "chatbot")] }, { rows: [att("helper")] }, { rows: [authz("case-desk", null)] }, null);
     const tabs = Object.fromEntries(rows.map((r) => [r.id, tabsFor(r)]));
-    expect(tabs.bot).toEqual(["overview", "policy", "access", "keys", "approvals"]);
-    expect(tabs.helper).toEqual(["overview", "policy", "access", "keys", "approvals"]);
+    expect(tabs.bot).toEqual(["overview", "policy", "connect", "access", "keys", "approvals"]);
+    expect(tabs.helper).toEqual(["overview", "policy", "connect", "access", "keys", "approvals"]);
     expect(tabs.sast).toEqual(["overview", "access", "approvals"]);
-    expect(tabs["app:case-desk"]).toEqual(["overview", "access"]);
+    expect(tabs["app:case-desk"]).toEqual(["overview", "connect", "access"]);
   });
   it("reads the filter from ?tab=, older plural words included, and keeps the rest of the address", () => {
     expect(filterOf("acceptance")).toBe("acceptance");

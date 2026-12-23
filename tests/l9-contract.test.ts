@@ -25,7 +25,11 @@ import * as l5 from "@/lib/api/l5";
 import * as l7 from "@/lib/api/l7";
 import * as l8 from "@/lib/api/l8";
 import * as l9 from "@/lib/api/l9";
-import { attachedSplit, byIdLine, changeLine, changeSummary, diffCells, diffOf, draftOf, effectiveAt, effectiveProblem, fieldsOf, movesOf, parseProposal, patchOf, proposedField, proposedLine, signedBy, simWindowOf, simulationGaps, simulationLine, targetLine, targetQuery } from "@/lib/policy";
+/** The service's own answer on whether this person may approve (GET /api/inbox), set per test. */
+const inbox = vi.hoisted(() => ({ barred: "" }));
+vi.mock("@/lib/may-answer", () => ({ useMayApprove: () => () => inbox.barred }));
+
+import { attachedSplit, byIdLine, changeLine, changeSummary, diffCells, diffOf, draftOf, effectiveAt, effectiveProblem, fieldsOf, movesOf, signedBy, parseProposal, patchOf, proposedField, proposedLine, simWindowOf, simulationGaps, simulationLine, targetLine, targetQuery } from "@/lib/policy";
 import { CHAIN_META, ledgerHeadline, ledgerNotes, packChainLine, verifyLine } from "@/lib/chain";
 import { decisionEntry, hasProvenance, provenanceOf } from "@/lib/provenance";
 import { requirementState, tierLine, tierTag } from "@/lib/autonomy";
@@ -113,6 +117,7 @@ async function refused(p: Promise<unknown>): Promise<l5.DoorError> {
 }
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
+const PROPOSED = "You proposed policy change pc-1, so someone other than you approves it.";
 const ADA = { name: "Ada", email: "ada@example.com" };
 const BEN = { name: "Ben", email: "ben@example.com" };
 const admin = { name: "Ben", email: "ben@example.com", sub: "iap|ben@example.com", sso: true, roles: [], groups: [], appRoles: ["administrator"], permissions: ["view", "run", "approve", "deploy", "configure", "iam"] };
@@ -371,10 +376,10 @@ describe("the changes", () => {
     expect(undone.rolled_back_at).toBeTruthy();
     const row = l9.policyChangeOf(body("change.rollback_row"));
     expect(row.note).toBe("emergency rollback: no second person");
-    const out = html(createElement(ChangeDetail, { change: back, who: ADA }));
+    const out = html(createElement(ChangeDetail, { change: back }));
     expect(out).toContain("emergency");
     expect(out).toContain(`/policy?change=${back.rollback_of}`);
-    expect(html(createElement(ChangeDetail, { change: undone, who: ADA }))).toContain(`/policy?change=${back.id}`);
+    expect(html(createElement(ChangeDetail, { change: undone }))).toContain(`/policy?change=${back.id}`);
   });
 
   it("says why a change failed when it fell due", () => {
@@ -389,15 +394,15 @@ describe("the changes", () => {
     expect(signedBy(pending.proposed_by, ADA)).toBe(true);
     expect(signedBy(pending.proposed_by, BEN)).toBe(false);
     expect(signedBy(pending.proposed_by, null)).toBe(false);
-    expect(movesOf(pending, ADA).approve).toEqual({ open: false, why: "You proposed it; another administrator approves" });
-    expect(movesOf(pending, BEN).approve.open).toBe(true);
-    expect(movesOf(pending, BEN).rollback.open).toBe(false);
+    expect(movesOf(pending, PROPOSED).approve).toEqual({ open: false, why: PROPOSED });
+    expect(movesOf(pending, "").approve.open).toBe(true);
+    expect(movesOf(pending, "").rollback.open).toBe(false);
     const applied = l9.policyChangeOf(body("approve.applied"));
-    expect(movesOf(applied, BEN).rollback.open).toBe(true);
-    expect(movesOf(applied, BEN).approve.open).toBe(false);
-    expect(movesOf(applied, BEN).reject.open).toBe(false);
+    expect(movesOf(applied, "").rollback.open).toBe(true);
+    expect(movesOf(applied, "").approve.open).toBe(false);
+    expect(movesOf(applied, "").reject.open).toBe(false);
     const held = l9.policyChangeOf(body("approve.scheduled"));
-    expect(movesOf(held, BEN).reject.open).toBe(true);
+    expect(movesOf(held, "").reject.open).toBe(true);
   });
 
   it("renders a viewer's moves disabled, and an administrator's enabled", () => {
@@ -406,22 +411,24 @@ describe("the changes", () => {
     // Off with a reason (W-shell-39): aria-disabled, still focusable, the reason as title and description.
     const off = 'aria-disabled="true"';
     me.session = viewer;
-    const asViewer = html(createElement(ChangeDetail, { change: pending, who: { name: "Owen", email: "owen@example.com" } }));
+    const asViewer = html(createElement(ChangeDetail, { change: pending }));
     expect(button(asViewer, "Approve")).toContain(off);
-    expect(button(asViewer, "Approve")).toContain('Needs the &quot;configure&quot; permission');
+    expect(button(asViewer, "Approve")).toContain('Needs the &quot;approve&quot; permission');
     expect(button(asViewer, "Reject")).toContain(off);
     me.session = admin;
-    const asAdmin = html(createElement(ChangeDetail, { change: pending, who: BEN }));
+    const asAdmin = html(createElement(ChangeDetail, { change: pending }));
     expect(button(asAdmin, "Approve")).not.toContain(off);
     expect(button(asAdmin, "Reject")).not.toContain(off);
-    const asProposer = html(createElement(ChangeDetail, { change: pending, who: ADA }));
+    inbox.barred = PROPOSED;
+    const asProposer = html(createElement(ChangeDetail, { change: pending }));
     // The proposer's Approve is off with no reason handed to the Button (the reason is the line beside it), so it is a
     // plain disabled button; a Button given its reason turns aria-disabled (W-shell-39).
     expect(button(asProposer, "Approve")).toContain(' disabled=""');
-    expect(asProposer).toContain("You proposed it; another administrator approves");
-    const applied = html(createElement(ChangeDetail, { change: l9.policyChangeOf(body("approve.applied")), who: BEN }));
-    expect(button(applied, "Emergency rollback")).toContain("bg-err");
-    expect(button(applied, "Emergency rollback")).toContain("text-on-solid");
+    expect(asProposer).toContain(PROPOSED);
+    inbox.barred = "";
+    const applied = html(createElement(ChangeDetail, { change: l9.policyChangeOf(body("approve.applied")) }));
+    expect(button(applied, "Roll back")).toContain("bg-err");
+    expect(button(applied, "Roll back")).toContain("text-on-solid");
   });
 
   it("takes an effective time in the person's zone and refuses one that has passed", () => {
@@ -1446,14 +1453,12 @@ describe("the pages of this phase", () => {
     expect(src("components/section.tsx")).toMatch(/className="[^"]*\bfont-semibold\b[^"]*\btext-fg\b[^"]*">\{x\.v\}/);
   });
 
-  // The map lives in components/shell/nav.ts (chrome.tsx re-exports the frame). /bom is a CONTRACTS §2.17 keep-list
-  // page outside the ABB navigation until its owner's external half is built (OUTSIDE), still reachable by address.
+  // The map lives in components/shell/nav.ts (chrome.tsx re-exports the frame). /bom is under Apps and agents.
   it("are reached from the navigation", () => {
     const nav = src("components/shell/nav.ts");
-    for (const p of ["/policy", "/evidence", "/attestations", "/frameworks"]) expect(nav).toContain(`href: "${p}"`);
+    for (const p of ["/policy", "/evidence", "/attestations", "/frameworks", "/bom", "/dependencies"]) expect(nav).toContain(`href: "${p}"`);
     // The ledger is the Check the record tab of Evidence since the console re-cut; its address lands there.
     expect(nav).toContain(`{ path: "/ledger", to: "/evidence?tab=record" }`);
-    expect(nav).toContain(`{ path: "/bom", label: "Bill of materials" }`);
   });
 });
 

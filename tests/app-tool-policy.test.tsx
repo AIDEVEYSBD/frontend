@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TOOL_FIELDS, changeOff, changedFields, draftOfLimit, limitsOf, needsReview, toolPolicyOf, toolPolicyRows } from "@/lib/app-tool-policy";
+import { TOOL_FIELDS, changeOff, changedFields, draftOfLimit, limitsOf, modeOf, needsReview, toolPolicyOf, toolPolicyRows } from "@/lib/app-tool-policy";
 import { ServerListControl, isServerList, serverListWords } from "@/components/security/server-list-control";
 
 const stored = { grants: ["notify.send", "web.fetch"], gate_at: "write", review_before_sinks: true, argument_limits: [{ tool: "notify.send", arg: "amount", max: 100 }], mass_action: { max: 3 } };
@@ -10,12 +10,20 @@ describe("an application's tool policy", () => {
     const p = toolPolicyOf(stored);
     expect(p).toEqual({ ...stored, mass_action: 3 });
     expect(toolPolicyOf({})).toEqual({ grants: [], gate_at: null, review_before_sinks: false, argument_limits: [], mass_action: null });
-    const rows = Object.fromEntries(toolPolicyRows(toolPolicyOf({})));
+    const rows = Object.fromEntries(toolPolicyRows(toolPolicyOf({}), "enforce"));
     expect(rows["Tools it may call"]).toBe("None");
-    expect(rows["After outside content, when enforced"]).toContain("waits for one approval");
+    expect(rows["After outside content"]).toContain("waits for one approval");
     expect(rows["Repeated calls"]).toContain("10");
     expect(rows["Repeated calls"]).toContain("(default)");
-    expect(Object.fromEntries(toolPolicyRows(p))["Argument limits"]).toBe("notify.send, amount: at most 100");
+    expect(Object.fromEntries(toolPolicyRows(p, "enforce"))["Argument limits"]).toBe("notify.send, amount: at most 100");
+  });
+
+  it("says nothing waits in Monitor and alert, and only its own gate while nobody chose", () => {
+    const p = toolPolicyOf(stored);
+    const said = (mode: unknown) => Object.fromEntries(toolPolicyRows(p, modeOf({ mode })));
+    for (const row of ["Waits for a person", "Review before sending", "After outside content", "Repeated calls"]) expect(said("monitor")[row]).toContain("recorded, not held");
+    expect(said(null)["Waits for a person"]).toBe("Every call rated write or above");
+    expect(said(null)["Repeated calls"]).toContain("not applied until Enforce is chosen");
   });
 
   it("sends only what changed", () => {

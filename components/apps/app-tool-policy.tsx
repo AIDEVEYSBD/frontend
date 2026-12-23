@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { RegistryTool } from "@/lib/api/l2";
 import { proposePolicyChange, targetKindsOf } from "@/lib/api/l9";
 import { ApiError, sendJson } from "@/lib/api/shell";
-import { DEFAULT_MASS_ACTION, RISKS, changeOff, changedFields, draftOfLimit, limitsOf, needsReview, toolPolicyOf, toolPolicyRows, type LimitDraft, type Risk, type ToolPolicy } from "@/lib/app-tool-policy";
+import { DEFAULT_MASS_ACTION, RISKS, changeOff, changedFields, draftOfLimit, limitsOf, modeOf, needsReview, toolPolicyOf, toolPolicyRows, type LimitDraft, type Mode, type Risk, type ToolPolicy } from "@/lib/app-tool-policy";
 import { useResource } from "@/components/shell/resource";
 import { Input, Select, Switch, Textarea } from "../forms";
 import { DrillModal } from "../drill";
@@ -22,12 +22,13 @@ import { Button } from "../ui";
 interface Read {
   policy: ToolPolicy;
   approved: boolean;
+  mode: Mode;
 }
 
 function readOf(body: unknown): Read {
-  const o = (body ?? {}) as { policy?: unknown; approval?: { state?: string } | null };
+  const o = (body ?? {}) as { policy?: unknown; enforcement?: unknown; approval?: { state?: string } | null };
   if (!o.policy) throw new Error("the application was answered without its policy");
-  return { policy: toolPolicyOf(o.policy), approved: o.approval?.state === "approved" };
+  return { policy: toolPolicyOf(o.policy), approved: o.approval?.state === "approved", mode: modeOf(o.enforcement) };
 }
 
 export function AppToolPolicy({ id, name, removed, onChanged }: { id: string; name: string; removed: boolean; onChanged?: () => void }) {
@@ -51,7 +52,7 @@ export function AppToolPolicy({ id, name, removed, onChanged }: { id: string; na
         )}
       </span>
       <div className="rounded-md border border-line bg-surface px-4 py-3">
-        {read.data ? <ReviewRows rows={toolPolicyRows(read.data.policy)} /> : read.error ? <Failure inline what="Its tool policy could not be read" message={read.error.text} /> : <span className="text-[11.5px] text-faint">Reading&hellip;</span>}
+        {read.data ? <ReviewRows rows={toolPolicyRows(read.data.policy, read.data.mode)} /> : read.error ? <Failure inline what="Its tool policy could not be read" message={read.error.text} /> : <span className="text-[11.5px] text-faint">Reading&hellip;</span>}
       </div>
       {editing && read.data && (
         <ToolPolicyWizard
@@ -197,7 +198,7 @@ function ToolPolicyWizard({ id, name, now, onClose, onDone }: { id: string; name
       )}
       {last && (
         <>
-          <ReviewRows rows={toolPolicyRows(after)} />
+          <ReviewRows rows={toolPolicyRows(after, now.mode)} />
           {now.approved && (
             <Part label="Why">
               <Textarea value={reason} onChange={setReason} rows={2} aria-label="Why" />

@@ -1,5 +1,6 @@
 "use client";
 import { FailureOrUnserved, failureText, isNotServed } from "./observability-shared";
+import { Named } from "./named";
 import { Failure } from "./pending";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -98,7 +99,7 @@ function LedgerEntry({ row, breaks }: { row: LedgerRow; breaks: LedgerBreak[] })
         <dt className="text-faint">Place in the walk</dt>
         <dd className="tnum text-fg">{row.seq}</dd>
         <dt className="text-faint">Agent</dt>
-        <dd className="text-fg">{row.agent || "—"}</dd>
+        <dd className="text-fg">{row.agent ? <Named id={row.agent} /> : "—"}</dd>
         <dt className="text-faint">Run</dt>
         <dd>
           <RunLink run={row.run} />
@@ -190,7 +191,7 @@ export function LedgerWalk({ ledger }: { ledger: LedgerVerification }) {
             >
               <td data-label="#" className="tnum px-3 py-1.5 text-right text-dim">{r.seq}</td>
               <td data-label="" className="px-3 py-1.5">
-                <span className="block text-fg">{r.agent}</span>
+                <span className="block text-fg"><Named id={r.agent} /></span>
                 <RunLink run={r.run} />
               </td>
               <td data-label="State" className="px-3 py-1.5 text-dim">{r.state}</td>

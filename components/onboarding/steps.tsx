@@ -1,5 +1,6 @@
 "use client";
 
+import { MODE_ALWAYS, MODE_LABEL, MODE_SAYS } from "@/lib/api/security-ui";
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Checkbox, Field, Input, Textarea } from "../forms";
@@ -15,7 +16,7 @@ import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attache
 import { scopesOf, agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, RUN_ACTIONS, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
 import type { BundleSupport, Preset, Read, Tool, WorkloadIssuer } from "@/lib/api/onboarding";
 import type { CatalogueModel, GateAtSupport, UseCaseChoice } from "@/components/onboarding/logic";
-import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, KEPT_LINE, type KeptField } from "./resubmit";
+import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, gatesFromWire, KEPT_LINE, type KeptField } from "./resubmit";
 
 /** Everything the steps offer, each read on its own: null while it is being read. */
 export interface Choices {
@@ -106,7 +107,7 @@ function RadioCards<T extends string>({ label, value, onPick, cards, readOnly = 
             type="button"
             role="radio"
             aria-checked={on}
-            tabIndex={on ? 0 : -1}
+            tabIndex={on || (i === 0 && !cards.some((x) => x.value === value)) ? 0 : -1}
             disabled={readOnly || c.disabled}
             title={c.why}
             onClick={() => onPick(c.value)}
@@ -362,8 +363,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
           </Field>
           {ceiling}
           <div className="md:col-span-2">
-            <Field label="How much it may do on its own" hint="For an agent, where a person approves its actions follows the level.">
-              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
+            <Field label="How much it may do on its own" hint="Its approval is refused while a control the level asks for is missing.">
+              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
             </Field>
           </div>
         </div>
@@ -386,7 +387,7 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
               disabled={readOnly}
               onChange={(v) => {
                 const u = cases.find((c) => c.id === v);
-                set({ useCase: v, ...(u ? { ceiling: ceilingOf(u.data_classes) ?? draft.ceiling, autonomy: u.autonomy } : {}) });
+                set({ useCase: v, ...(u ? { ceiling: ceilingOf(u.data_classes) ?? draft.ceiling, autonomy: u.autonomy, gates: gatesFromWire(u.gates) } : draft.useCase !== v ? { autonomy: "", gates: [] } : {}) });
               }}
               options={[
                 { value: NEW_USE_CASE, label: "Create a new use case" },
@@ -406,8 +407,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
               <Pick<DataClass> size="md" aria-label="Most sensitive data it handles" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={readOnly} />
             </Field>
             <div className="md:col-span-2">
-              <Field label="How much it may do on its own" hint="For an agent, where a person approves its actions follows the level.">
-                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
+              <Field label="How much it may do on its own" hint="Its approval is refused while a control the level asks for is missing.">
+                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
               </Field>
             </div>
           </div>
@@ -590,7 +591,6 @@ export function PromptStep({ draft, set, choices, readOnly = false, editing = fa
  * refusal of `policy.screening_mode` is shown here in its words), not a separate check per change.
  */
 export function ScreeningStep({ draft, set, choices, readOnly = false }: StepProps) {
-  const pick = (screeningMode: ScreeningMode) => set({ screeningMode });
   return (
     <div className="flex flex-col gap-4">
       {draft.kind === "agent" ? (
@@ -604,17 +604,14 @@ export function ScreeningStep({ draft, set, choices, readOnly = false }: StepPro
       ) : (
         <p className="text-[12px] text-dim">Presets soften an agent&apos;s controls; an application is screened by the deployment&apos;s controls.</p>
       )}
-      <RadioCards<ScreeningMode>
+      <RadioCards<ScreeningMode | "">
         readOnly={readOnly}
-        label="Screening mode"
+        label="How Saros applies its content and risk rules"
         value={draft.screeningMode}
-        onPick={pick}
-        cards={[
-          { value: "enforce", title: "Enforce", line: "A verdict that blocks stops the call." },
-          { value: "monitor", title: "Monitor", line: "Blocks become flags; the call goes on." },
-        ]}
+        onPick={(screeningMode) => set({ screeningMode })}
+        cards={(["monitor", "enforce"] as const).map((m) => ({ value: m, title: MODE_LABEL[m], line: MODE_SAYS[m] }))}
       />
-      <p className="text-[12px] text-dim">Monitor never stops detection: every verdict is still screened, logged and alerted, and child safety still blocks.</p>
+      <p className="text-[12px] text-dim">This is what you ask for; you can leave it open. The person who approves it chooses. {MODE_ALWAYS}</p>
       {draft.kind === "application" && <AppGateAt support={choices.appGateAt} value={draft.gateAt} onChange={(v) => set({ gateAt: v })} readOnly={readOnly} />}
     </div>
   );

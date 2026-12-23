@@ -1,0 +1,136 @@
+/**
+ * Connect's screens from the service's answer: every value with where it came from or who sets it, one set of addresses at a time,
+ * no link for a team member, and a new key drawn only where it is shown once.
+ */
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => {} }) }));
+
+import type { ConnectKey, ConnectPage } from "@/lib/api/connect";
+import { ConnectBody } from "@/components/connect/connect";
+import { localTimes, refOf, stopsText } from "@/components/connect/words";
+import { stopped } from "@/components/connect/secrets";
+import { whoText } from "@/components/connect/parts";
+
+const value = (key: string, group: "address" | "identity", v: string | null, more: object = {}) => ({ key, group, label: key, what: "What it is.", value: v, source: "the register", unset: v ? null : "Not set. DevOps sets IT.", note: null, ...more });
+
+const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
+  app: { ref: "one", id: "one", name: "One", sort: "agent", kind: "Agent", retired: false },
+  via: "team",
+  may: { key: true, secret: true, test: true, env: true, team: false },
+  values: [value("address_cluster", "address", "http://saros.inside.svc", { where: "cluster" }), value("address_outside", "address", null, { where: "outside" }), value("app_id", "identity", "one")],
+  addresses: { cluster: { address: "http://saros.inside.svc", note: "" }, outside: { address: null, note: "Not set." } },
+  env_file: "saros-one.env",
+  own_side: [
+    { id: "network", do: "Let your namespace send traffic to Saros", detail: "Ask your Saros admin to confirm it.", value: "inside", unset: null },
+    { id: "address", do: "Point your app at it", detail: "", value: null, unset: "Not known. DevOps sets IT." },
+  ],
+  models: { allowed: Array.from({ length: 7 }, (_, i) => ({ id: `model-${i}`, label: "", location: null, kind: "chat" })), default: "model-0" },
+  granted: { tools: [], datasets: [], stores: [] },
+  keys: [{ id: "k1", prefix: "afatt_abcdefgh", state: "live", created_at: "2026-12-01T00:00:00Z", created_by: "a@example.com", expires_at: null, last_used_at: null }],
+  signin: null,
+  signin_unread: false,
+  access_admins: { role: "Access admin", people: ["Ana Rao", "Ben Osei", "Chidi Nwosu", "Dana Weiss"], link: null },
+  approval: null,
+  owed: [{ id: "approval", what: "Approval", state: "waiting", detail: "Its key does not work until then.", who: { role: "A second platform admin", people: ["A", "B", "C", "D"], link: null }, action: "Approve it", for_owner: true }],
+  notices: [],
+  channels: { on: [], says: "Shown in Saros only: no email or webhook is configured on this deployment." },
+  ...over,
+});
+const draw = (p: ConnectPage) => renderToStaticMarkup(h(ConnectBody, { page: p, onChanged: () => {} }));
+
+describe("the Connect page", () => {
+  it("shows the chosen place's address, its source, and what the team does on its side", () => {
+    const html = draw(page());
+    expect(html).toContain("http://saros.inside.svc");
+    expect(html).toContain("From the register.");
+    expect(html).not.toContain('data-value="address_outside"');
+    expect(html).toContain("On your side");
+    expect(html).toContain("Not known. DevOps sets IT.");
+  });
+  it("lists each sign-in secret that works with its own time, and stops one or all", () => {
+    const secret = (which: "current" | "old", id: string | null, stops_at: string | null) => ({ which, id, created_at: "2026-12-01T00:00:00Z", last_used_at: null, last_used_from: null, stops_at, unused: false });
+    const client = { client_id: "sso_1", name: "Desk", state: "active", secret: true, last_sign_in_at: null, secrets: [secret("current", null, null), secret("old", "os-1", "2026-12-24T00:00:00Z"), secret("old", "os-2", "2026-12-30T00:00:00Z")] };
+    const html = draw(page({ signin: { app: "desk", clients: [client] } }));
+    expect(html.match(/data-secret-fact="old"/g)).toHaveLength(2);
+    expect(html).toContain("Stop all old ones now");
+    expect(html).toContain("Replace the secret");
+    expect(html).toContain("If you do not have it, replace it.");
+    expect(html).toContain("Only an access admin can run Test sign-in.");
+    expect(html).toContain("Ana Rao, Ben Osei, Chidi Nwosu, Dana Weiss");
+    expect(html).not.toMatch(/<button[^>]*>Test sign-in/);
+  });
+  it("tells a team with no sign-in who registers it, by name, and what to send", () => {
+    const html = draw(page({ signin: { app: "desk", clients: [] } }));
+    for (const said of ["Only an access admin can register it.", "Return address", "Sign-out address", "Ana Rao, Ben Osei, Chidi Nwosu, Dana Weiss"]) expect(html).toContain(said);
+    expect(draw(page({ signin: { app: "desk", clients: [] }, access_admins: { role: "Access admin", people: [], link: null } }))).toContain("Nobody is an access admin on this Saros now.");
+    expect(draw(page({ signin: { app: "desk", clients: [], saml: {} } }))).not.toContain("is not registered");
+    expect(draw(page())).not.toContain("data-sign-in");
+  });
+  it("says who sets a value it does not have, and shows no copy button for it", () => {
+    const html = draw(page({ addresses: { cluster: { address: null, note: "" }, outside: { address: "https://x.example.com", note: "" } } }));
+    expect(html).toContain('data-value="address_outside"');
+    expect(html).toContain("Not set. DevOps sets IT.");
+    expect(html).not.toContain('aria-label="Copy address_outside"');
+    expect(html).not.toContain("On your side");
+  });
+  it("names who acts, and gives a team member no link", () => {
+    const html = draw(page());
+    expect(html).toContain("Approve it. A second platform admin: A, B, C and 1 more");
+    expect(html).not.toContain("href=");
+  });
+  it("shows five models and puts the rest behind More", () => {
+    const html = draw(page());
+    expect(html).toContain("model-4");
+    expect(html).not.toContain("model-5");
+    expect(html).toContain("More models (2)");
+  });
+  it("has one primary button, and cannot revoke the only key", () => {
+    const html = draw(page());
+    expect(html.match(/data-v="primary"/g)).toHaveLength(1);
+    expect(html).not.toContain("Revoke");
+  });
+  it("never says a message was sent", () => {
+    const html = draw(page({ notices: [{ event: "key_made", what: "A new key was made.", by: "a@example.com", at: "2026-12-01T00:00:00Z", old_stops_at: "2026-12-02T00:00:00Z", queued: ["email"] }] }));
+    expect(html).toContain("Queued for email.");
+    expect(html.toLowerCase()).not.toMatch(/\bsent\b/);
+  });
+  it("retired: says so, and offers no action", () => {
+    const html = draw(page({ app: { ...page().app, retired: true }, may: { key: false, secret: false, test: false, env: false, team: false } }));
+    expect(html).toContain("This app is retired");
+    expect(html).not.toContain("Replace the key");
+  });
+});
+
+describe("its words", () => {
+  it("an old secret stops at once, an old key later", () => {
+    expect(stopsText("2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")).toBe("The old one stopped at once.");
+    expect(stopsText("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z")).toMatch(/^The old one stops /);
+    expect(stopsText("2026-12-01T00:00:00Z", null)).toBe("");
+  });
+  it("a role with nobody in it is still named", () => expect(whoText({ role: "DevOps", people: [] })).toBe("DevOps"));
+});
+
+describe("a broken address", () => {
+  it("is kept as it stands, and never throws", () => {
+    expect(refOf("app%3Adesk")).toBe("app:desk");
+    for (const bad of ["%E0%A4%A", "%", "%zz"]) expect(refOf(bad)).toBe(bad);
+  });
+});
+
+describe("times and keys", () => {
+  it("writes each time in a service's sentence as the reader's own clock shows it", () => {
+    const said = localTimes("It waits for approval since 2026-12-22T21:14:35.215Z. Another 2026-12-22T21:14:35+00:00.");
+    expect(said).not.toMatch(/T21:14|Z\./);
+    expect(said).toMatch(/^It waits for approval since .*2026.*\. Another .*2026.*\.$/);
+    expect(localTimes("No time in it: 2026-12-22")).toBe("No time in it: 2026-12-22");
+  });
+  it("says so when a key just made was replaced by somebody else at the same moment", () => {
+    const k = (id: string, state: ConnectKey["state"]): ConnectKey => ({ id, prefix: "x", state, created_at: "", created_by: "", expires_at: null, last_used_at: null });
+    expect(stopped([k("mine", "expired"), k("theirs", "live")], "mine")).toBe(true);
+    expect(stopped([k("mine", "overlap")], "mine")).toBe(false);
+    expect(stopped([k("old", "live")], "mine"), "the list was read before it was made").toBe(false);
+  });
+});

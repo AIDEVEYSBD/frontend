@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { CONTROLS } from "@/lib/guardrails";
 import { enforcementOf, inForceGroups, useControlsResource, type ControlStatus, type ControlsRead, type InForceGroup } from "@/lib/controls-status";
 import { Button, Mono, Status, Tag } from "../ui";
@@ -8,6 +9,7 @@ import { Chevron } from "../kit/primitives";
 import { DrillModal } from "../drill";
 import { AnswerFailure } from "../pending";
 import { LIST_POLL_MS, SecurityHeader, SecurityPage } from "./area";
+import { useWorkloads } from "./use-workloads";
 
 /**
  * Which controls this deployment enforces now, read only from the service (GET /api/controls): a control is shown as
@@ -21,6 +23,7 @@ export function InForce() {
   // A service that answers "not built" is not asked again on the clock (useResource stops); Refresh still asks.
   const { read, reload: refresh } = useControlsResource(LIST_POLL_MS);
   const [open, setOpen] = useState<string | null>(null);
+  const monitored = useWorkloads().all.filter((w) => !w.retired && !w.unchosen && w.mode === "monitor").length;
   const ok = read?.state === "ok" ? read : null;
   const groups = ok ? inForceGroups(ok.byId, CONTROLS.map((c) => c.id)) : null;
   const titleOf = (id: string) => (read?.state === "ok" ? read.byId.get(id)?.title : "") || CONTROLS.find((c) => c.id === id)?.title || "";
@@ -37,6 +40,14 @@ export function InForce() {
       >
         What this deployment enforces now, read from its own state every 30 seconds.
       </SecurityHeader>
+      {monitored > 0 && (
+        <p className="m-0 text-[12.5px] text-dim" data-monitored-apps>
+          {monitored} agent{monitored === 1 ? " or app is" : "s and apps are"} on Monitor and alert: for {monitored === 1 ? "it" : "them"}, content and risk rules flag a call and let it through, whatever is enforced here.{" "}
+          <Link href="/guardrails/screening" className="focusable rounded-sm font-medium text-fg underline underline-offset-2">
+            See which
+          </Link>
+        </p>
+      )}
       {!read && <p className="text-[12px] text-faint">Reading the controls…</p>}
       {read && read.state !== "ok" && <AnswerFailure answer={read} compact={false} what="Whether each control is enforced could not be read" />}
       {ok && groups && (

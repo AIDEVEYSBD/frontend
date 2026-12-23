@@ -16,8 +16,10 @@ const label = (href: string) => AREAS.flatMap((a) => a.pages).find((p) => p.href
 describe("W3-access-ui-10: page titles match the navigation", () => {
   it("W3-access-ui-10: each Identity and access page draws the navigation's label as a literal the shell's check reads", () => {
     for (const [href, file] of [
-      ["/access/users", "components/access/people.tsx"],
+      ["/access/users", "components/access/manage/people-page.tsx"],
+      ["/access/scopes", "components/access/manage/scopes-page.tsx"],
       ["/access/machines", "components/access/machines-page.tsx"],
+      ["/access/apps", "components/access/apps/page.tsx"],
       ["/access/roles", "components/access/roles-page.tsx"],
       ["/access/sign-in", "components/access/sso-page.tsx"],
     ]) {

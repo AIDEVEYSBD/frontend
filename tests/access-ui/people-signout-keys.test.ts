@@ -62,13 +62,12 @@ describe("withRevoked: keys revoked one by one after the sign-out", () => {
   });
 });
 
-describe("the person modal's sign-out sends the key option", () => {
-  const src = readFileSync(join(__dirname, "..", "..", "components/access/person-modal.tsx"), "utf8");
-  it("passes the tick to the sign-out door and reads the answer", () => {
-    expect(src).toMatch(/keysAfterSignOut\(await signOutUser\(sub, revoke\)\)/);
-    // The line in the dialog and the one sent on close count keys revoked in the dialog.
-    expect(src).toContain("const line = signOutLine(who, revoke, withRevoked(result.keys, gone));");
-    expect(src).toContain('<p className="m-0 text-[12.5px] text-fg">{line}</p>');
-    expect(src).toContain("Also revoke their API keys");
+describe("disabling a person can revoke the API keys they made", () => {
+  const src = readFileSync(join(__dirname, "..", "..", "components/access/manage/drawer.tsx"), "utf8");
+  it("asks for the keys only when ticked, and never says they are gone unless the answer lists none left", () => {
+    expect(src).toContain("if (r.state !== \"ok\" || !sub || !keys) return r;");
+    expect(src).toContain("keysAfterSignOut(await signOutUser(sub, true))");
+    expect(src).toContain("if (left.stillWork?.length === 0) return r;");
+    expect(src).toContain("Any API key they made keeps working until it is revoked.");
   });
 });

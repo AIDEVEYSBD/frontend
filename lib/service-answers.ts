@@ -23,5 +23,5 @@ export interface VertexAnswer {
   checkedAt: string;
 }
 
-/** `GET /api/links`: the address of each workload's own console, by workload id (the ids the workload register answers). One not named is not live. */
-export interface ConsoleLinks { workloads: Record<string, string> }
+/** `GET /api/links`: the address of each workload's own console, by workload id (the ids the workload register answers). One not named is not live. `from_deployment`: those still as the deployment's setting gave them; every other was set in Saros. */
+export interface ConsoleLinks { workloads: Record<string, string>; from_deployment?: string[] }
