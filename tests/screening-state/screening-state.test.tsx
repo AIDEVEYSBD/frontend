@@ -9,6 +9,8 @@ import { ScreenerHealthLine } from "@/components/screener-health";
 import { ScreeningCard } from "@/components/security/screening-modes";
 import { WorkloadControlsList } from "@/components/security/workload-controls";
 import { ModeChoice } from "@/components/apps/rule-mode";
+import { ChildSafetyMissing } from "@/components/screening-state";
+import { CHECKING, stillChecking } from "@/lib/use-again";
 
 const text = (e: ReactElement) => renderToStaticMarkup(e).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const say = (status: string, data: unknown) => Object.assign(held, { status, data });
@@ -95,5 +97,32 @@ describe("screening is said as it is in this environment", () => {
       expect(s).toMatch(/not verified/i);
       expect(s).not.toMatch(/not checked|always enforce|Child safety always blocks, in/i);
     }
+  });
+
+  it("a check that has not ended: checking, and nothing claimed", () => {
+    say("ready", { ok: null, implementation: "model_armor", fail_closed: true, detail: { checking: true, detail: CHECKING } });
+    for (const s of screens()) {
+      expect(s).toContain("Screening: checking whether it works.");
+      expect(s).not.toMatch(/always blocks|always enforce|not checked|not verified|not working/i);
+    }
+  });
+
+  it("the last known answer stands with its time while it is checked again", () => {
+    say("ready", { ...DOWN, detail: { checking: true, checked_at: "2026-12-23T10:04:00Z" } });
+    for (const s of screens()) expect(s).toMatch(/Screening: not working in this environment\..* Checked at \d\d:\d\d:\d\d\./);
+  });
+
+  it("an app whose own template has no child-safety filter is warned about on its page", () => {
+    const line = () => text(createElement(ChildSafetyMissing));
+    say("ready", { ...UP, detail: { child_safety: false, own_template: true } });
+    expect(line()).toContain("Child safety: not checked for this app. Its own Model Armor template has no child-safety filter.");
+    say("ready", { ...UP, detail: { child_safety: true, own_template: true } });
+    expect(line()).toBe("");
+  });
+
+  it("an answer is read again while the check's words stand in it", () => {
+    expect(stillChecking({ policy: { platform: [{ why: `x; ${CHECKING}` }] } })).toBe(true);
+    expect(stillChecking({ why: "it answers (checked at 2026-12-23T10:04:00Z)" })).toBe(false);
+    expect(stillChecking(null)).toBe(false);
   });
 });

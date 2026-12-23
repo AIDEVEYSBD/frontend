@@ -14,6 +14,7 @@ import { GroupHeader } from "./page-tabs";
 import { DrillLink, DrillModal, useDrill } from "./drill";
 import { EvidencePackPanel } from "./evidence";
 import { soon } from "@/lib/soon";
+import { stillChecking, useAgainWhile } from "@/lib/use-again";
 import { AgentRef } from "./agent-ref";
 import { AgentPick } from "./access/agent-pick";
 import { OBLIGATION_STATUSES, getFrameworkView, listFrameworks, type AgentObligation, type FrameworkAgent, type FrameworkInfo, type ObligationControl, type RegulatoryView } from "@/lib/api/assurance";
@@ -221,6 +222,7 @@ function FrameworksPage() {
       .finally(() => setBusy(false));
   }, [name, agent, from, to]);
   useEffect(() => soon(load), [load]);
+  useAgainWhile(stillChecking(view), load);
   useEffect(() => {
     listFrameworks()
       .then(setFrameworks)

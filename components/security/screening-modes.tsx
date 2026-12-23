@@ -33,6 +33,7 @@ import { useWorkloads } from "./use-workloads";
 import { useDetectionCounts } from "./watch";
 import { WorkloadControls } from "./workload-controls";
 import { ModeChoice } from "../apps/rule-mode";
+import { ScreenedWorkload } from "../screener-health";
 import { childSafetyUnsure } from "@/lib/screening-state";
 import { ChildSafetyLine, ScreeningDown, useScreeningState } from "../screening-state";
 import { modeOutcome, whoApproves, type ModeOutcome } from "@/lib/rule-mode";
@@ -163,13 +164,17 @@ function WorkloadModal({ w, blocked, onClose, onChange }: { w: WorkloadMode; blo
         </Button>
       }
     >
-      <ScreeningCard w={w} />
+      <ScreenedWorkload.Provider value={w.id}>
+        <ScreeningCard w={w} />
+      </ScreenedWorkload.Provider>
       <div className="pb-2">
         <AlertRuleOverrides workload={w.id} kind={w.kind} />
       </div>
       <div className="border-t border-line">
         <span className="block px-4 pt-3 text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Controls in force for this workload</span>
-        <WorkloadControls id={w.id} />
+        <ScreenedWorkload.Provider value={w.id}>
+          <WorkloadControls id={w.id} />
+        </ScreenedWorkload.Provider>
       </div>
     </DrillModal>
   );
