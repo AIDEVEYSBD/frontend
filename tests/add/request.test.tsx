@@ -11,7 +11,7 @@ import { NO_RIGHT_LINE, addLabel, mayAdd } from "@/lib/may-add";
 import { batchCheck, kindLabel, serviceItems } from "@/components/inbox/model";
 import type { AddRequest } from "@/lib/api/add-requests";
 import type { SessionInfo } from "@/lib/use-session";
-import { request, webWire } from "./world";
+import { request, webWire, wire } from "./world";
 
 const none = () => {};
 const view = (r: AddRequest) => renderToStaticMarkup(<RequestView r={r} onClose={none} onEdit={none} onAgain={none} onNow={none} />);
@@ -25,7 +25,13 @@ describe("the approver's screen", () => {
     expect(buttons(html).filter((b) => b.startsWith("Approve"))).toEqual(["Approve"]);
   });
   it("waits for the mode, and says so", () => {
-    expect(view(request({ you: approver }))).toContain("Choose Monitor and alert or Enforce first.");
+    expect(view(request({ you: approver, shows: { ...(wire().shows as object), screening_mode: "enforce" } }))).toContain("Choose Monitor and alert or Enforce first.");
+  });
+  it("starts a security testing tool in Monitor and alert, with no other choice", () => {
+    const html = view(request({ you: approver }));
+    expect(html).toContain("so it starts in Monitor and alert");
+    expect(html).not.toContain("data-mode-choice");
+    expect(html).not.toContain("Choose Monitor and alert or Enforce first.");
   });
   it("shows a web app's people, their role and where, and asks no mode", () => {
     const html = view(request(webWire({ you: approver })));
@@ -55,6 +61,11 @@ describe("what the approval covers", () => {
     const r = request();
     expect(modelWords({ ...r, shows: { ...r.shows, models: ["a", "b"], default_model: "b", fallbacks: ["a"] } })).toBe("b, a. If the first fails: a");
     expect(modelWords({ ...r, shows: { ...r.shows, models: [] } })).toBe("Any model offered");
+  });
+  it("says what an agent can't do for want of a tool", () => {
+    const line = "It can't file findings until you add that tool.";
+    const html = view(request({ you: approver, shows: { ...(wire().shows as object), tools: [], cannot: line } }));
+    expect(html).toContain("It can&#x27;t file findings until you add that tool.");
   });
   it("says what a web app's owner gets", () => {
     const with_ = (owner_gets: unknown) => view(request(webWire({ you: approver, shows: { ...(webWire().shows as object), owner_gets } })));

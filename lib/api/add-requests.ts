@@ -52,6 +52,8 @@ export interface Start {
   daily_limit_usd: number | null;
   models: { id: string; label: string }[];
   tools: ToolOffer[];
+  /** The tools an agent starts with: of a listed use case (by its short name where it has its own), or a security testing tool. */
+  default_tools: { listed: string[]; security_testing: string[]; by_listed: Record<string, string[]> };
   places: Place[];
   can_approve: Record<AddKind, { name: string; email: string }[]>;
   two_person: boolean;
@@ -69,6 +71,8 @@ export interface Shows {
   /** The approval rules: from which risk a person approves first. `gate_at`: the same as one word, where there is no list. */
   gates: { at_or_above: string }[];
   gate_at: string;
+  /** What it can't do for want of a tool, in the service's words; "" when nothing. */
+  cannot: string;
   data_class: string;
   /** The use case this approval approves too; "" when its use case is approved already. Undefined when the service did not say. */
   approves_use_case?: string;
@@ -131,6 +135,7 @@ export function startOf(b: unknown): Start {
     daily_limit_usd: typeof o.daily_limit_usd === "number" && o.daily_limit_usd > 0 ? o.daily_limit_usd : null,
     models: list(o.models).map((m) => ({ id: str(m.id), label: str(m.label) || str(m.id) })),
     tools: list(o.tools).map((t) => ({ name: str(t.name), label: str(t.label) || str(t.name), description: str(t.description), risk: str(t.risk) })),
+    default_tools: { listed: strs(obj(o.default_tools).listed), security_testing: strs(obj(o.default_tools).security_testing), by_listed: Object.fromEntries(Object.entries(obj(obj(o.default_tools).by_listed)).map(([k, v]) => [k, strs(v)])) },
     places: list(o.places).map((p) => ({ ref: str(p.ref), type: str(p.type), label: str(p.label) || str(p.ref) })),
     can_approve: { agent: list(by.agent).map(named), webapp: list(by.webapp).map(named) },
     two_person: o.two_person !== false,
@@ -155,6 +160,7 @@ function showsOf(v: unknown): Shows {
     subagents: list(o.subagents).map((t) => ({ name: str(t.name), title: str(t.title) })),
     gates: list(o.gates).map((g) => ({ at_or_above: str(g.at_or_above) })),
     gate_at: str(o.gate_at),
+    cannot: str(o.cannot),
     data_class: str(o.data_class),
     ...("approves_use_case" in o ? { approves_use_case: str(o.approves_use_case) } : {}),
     use_case: u ? { name: str(u.name), autonomy: str(u.autonomy), gates: list(u.gates).map((g) => ({ name: str(g.name) })) } : null,
@@ -219,12 +225,12 @@ const problemOf = (p: Obj): Problem => {
   return { field: str(p.field), error: str(p.error), ...(str(l.short_name) ? { listed: { id: str(l.id), name: str(l.name), short_name: str(l.short_name) } } : {}) };
 };
 
-/** Everything wrong with a request as it stands, nothing written; [] when it would be taken. */
-export const checkRequest = (body: Obj): Promise<Problem[]> =>
+/** What the service says of a request as it stands, nothing written: everything wrong (none when it would be taken), and what is worth knowing. */
+export const checkRequest = (body: Obj): Promise<{ problems: Problem[]; notes: string[] }> =>
   sendJson<unknown>("POST", ADD_REQUESTS, { ...body, dry_run: true }).then((b) => {
     const found = obj(b).problems;
     if (!Array.isArray(found)) throw new Error("the check was not answered");
-    return list(found).map(problemOf);
+    return { problems: list(found).map(problemOf), notes: strs(obj(b).notes) };
   });
 
 export const sendRequest = (body: Obj): Promise<AddRequest> => sendJson<unknown>("POST", ADD_REQUESTS, body).then(answered);

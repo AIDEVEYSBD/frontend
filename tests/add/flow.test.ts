@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_SAYS, answerOf, anyOf, approversLine, bodyOf, draftOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
+import { ANSWER_SAYS, answerOf, anyOf, approversLine, bodyOf, draftOf, nameBody, nameProblem, needsOf, newDraft, noModelLine, partOf, partsOf, withModel, withTools, SECURITY_NEED, type AddDraft, type FlowContext, type ListedCase } from "@/components/add/flow";
 import { catalogueOf, listedCasesOf } from "@/lib/api/onboarding";
 import { MODE_SAYS } from "@/lib/api/security-ui";
 import { emptyDraft } from "@/components/onboarding/logic";
@@ -61,6 +61,23 @@ describe("Is this a security testing tool?", () => {
   });
 });
 
+describe("the tools it starts with", () => {
+  const FIRE: ListedCase = { id: "firewall", name: "Firewall rule review", line: "", security: true, open: true, kept: false };
+  const grants = (d: AddDraft, listed: ListedCase[] = []) => policy(withTools(d, listed, start), listed).grants ?? [];
+  it("follow the use case and the answer until a person chooses", () => {
+    expect(grants(agent())).toEqual([]);
+    expect(grants(agent({ security: "yes" }))).toEqual(["finding.record"]);
+    expect(grants(agent({ listed: "help" }), [HELP])).toEqual(["finding.record"]);
+    expect(grants(agent({ listed: "firewall" }), [FIRE])).toEqual(["finding.record", "document.write"]);
+    const back = withTools({ ...withTools(agent({ security: "yes" }), [], start), security: "no" }, [], start);
+    expect(back.ai.grants).toEqual([]);
+  });
+  it("stay as a person left them, taken out included, and as a waiting request sent them", () => {
+    expect(grants(agent({ security: "yes", toolsPicked: true }))).toEqual([]);
+    expect(draftOf(request(), start).toolsPicked).toBe(true);
+  });
+});
+
 describe("no model to pick", () => {
   it("says so and whom to ask", () => {
     expect(noModelLine(ctx({ models: [] }), "internal")).toBe("Saros offers no model yet, so an agent can't be added. Ask Pat Admin to offer one.");
@@ -91,7 +108,7 @@ describe("a web app", () => {
   const owners = (d: AddDraft) => [partsOf(d, ME.user_id, ctx()).find((p) => p.id === "ownerAccess")!, (bodyOf(d, []).webapp as { owner_role: unknown }).owner_role] as const;
   it("gives its owner the role with the most actions, and follows the roles", () => {
     const d = newDraft("webapp", start, "Case Desk");
-    expect(owners(d)).toMatchObject([{ value: "Editor, everywhere", need: "", warn: "" }, "editor"]);
+    expect(owners(d)).toMatchObject([{ value: "Approver, everywhere", need: "", warn: "" }, "approver"]);
     const fuller = { ...d, web: { ...d.web, roles: [...d.web.roles, { name: "lead", label: "Lead", actions: ["view", "edit", "approve"] }] } };
     expect(owners(fuller)).toMatchObject([{ value: "Lead, everywhere" }, "lead"]);
     expect(owners({ ...fuller, ownerRole: "viewer" })).toMatchObject([{ value: "Viewer, everywhere" }, "viewer"]);

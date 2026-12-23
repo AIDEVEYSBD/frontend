@@ -16,7 +16,7 @@ import { checkRequest, editRequest, refusalOf, sendAgain, sendRequest, type AddK
 import { PeopleSearch, TeamStep } from "./people";
 import { nextLine } from "./request-view";
 import { ReviewLine, SecurityQuestion } from "./parts";
-import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, KIND_NAME, listedOf, namesListed, nameBody, nameProblem, needsOf, newDraft, noModelLine, ownerRoleOf, OWNER_SHUT_OUT, partOf, partsOf, scopesOfPlaces, withModel, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
+import { STEPS, answerOf, approversLine, bodyOf, draftOf, joinListed, KIND_NAME, listedOf, namesListed, nameBody, nameProblem, needsOf, newDraft, noModelLine, ownerRoleOf, OWNER_SHUT_OUT, partOf, partsOf, scopesOfPlaces, withModel, withTools, type AddDraft, type FlowContext, type ListedCase, type PartId } from "./flow";
 
 const KIND_OF: Partial<Record<What, AddKind>> = { agent: "agent", signin: "webapp" };
 const WHAT_OF: Record<AddKind, What> = { agent: "agent", webapp: "signin" };
@@ -54,7 +54,10 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
   // What this person left unsent on this page earlier, unless they came for something else.
   const [left] = useState(() => (!edit && !under && unsent?.me === me && (!asked || asked === unsent.what) ? unsent : null));
   const [what, setWhat] = useState<What | "">(edit ? WHAT_OF[edit.kind === "webapp" ? "webapp" : "agent"] : (left?.what ?? asked ?? ""));
-  const [d, setD] = useState<AddDraft>(() => (edit ? draftOf(edit, start) : (left?.d ?? newDraft((asked && KIND_OF[asked]) || "agent", start, under))));
+  const [raw, setD] = useState<AddDraft>(() => (edit ? draftOf(edit, start) : (left?.d ?? newDraft((asked && KIND_OF[asked]) || "agent", start, under))));
+  const [cases, setCases] = useState<{ list: ListedCase[]; error: string } | null>(null);
+  const listed = useMemo(() => cases?.list ?? [], [cases]);
+  const d = useMemo(() => withTools(raw, listed, start), [raw, listed, start]);
   const [at, setAt] = useState(edit ? 2 : 0);
   const [open, setOpen] = useState<PartId[]>([]);
   const [adding, setAdding] = useState<Adding | null>(d.web.access.length ? null : NOBODY_YET);
@@ -77,7 +80,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
     setTried([]);
     setRefused(null);
   };
-  const setAi = (p: Partial<Draft>) => patch({ ai: { ...d.ai, ...p } });
+  const setAi = (p: Partial<Draft>) => patch({ ai: { ...d.ai, ...p }, ...(p.grants ? { toolsPicked: true } : {}) });
   const setWeb = (p: Partial<SigninDraft>) => patch({ web: { ...d.web, ...p } });
 
   const offered = useModels();
@@ -87,7 +90,6 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
     setFilled(true);
     setD((x) => withModel(x, models));
   }
-  const [cases, setCases] = useState<{ list: ListedCase[]; error: string } | null>(null);
   useEffect(() => {
     let live = true;
     readListedCases().then(
@@ -98,7 +100,6 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
       live = false;
     };
   }, []);
-  const listed = useMemo(() => cases?.list ?? [], [cases]);
   const scopes = useMemo(() => scopesOfPlaces(start.places), [start.places]);
   // Opened from a listed use case's own page: that one is chosen already.
   const [came, setCame] = useState(!under);
@@ -123,7 +124,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
     const known = asking.current.get(key);
     if (known) return known;
     const p = checkRequest(JSON.parse(key) as Record<string, unknown>).then(
-      (problems) => {
+      ({ problems }) => {
         const wrong = problems.find((x) => partOf(d.kind, x.field) === "name");
         const l = wrong?.listed;
         const known = l && listed.find((c) => c.id === l.short_name || c.id === l.id);
@@ -156,14 +157,14 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
   /* The whole request, checked by the service while the review is open and nothing is missing. */
   const body = JSON.stringify(bodyOf(d, listed));
   const whole = at === 2 && !needs.length;
-  const [checked, setChecked] = useState<{ body: string; problems: Problem[]; unread: string } | null>(null);
+  const [checked, setChecked] = useState<{ body: string; problems: Problem[]; notes: string[]; unread: string } | null>(null);
   useEffect(() => {
     if (!whole) return;
     let live = true;
     const t = setTimeout(() => {
       checkRequest({ ...(JSON.parse(body) as Record<string, unknown>), ...(edit ? { id: edit.id } : {}) }).then(
-        (problems) => live && setChecked({ body, problems, unread: "" }),
-        (e: unknown) => live && setChecked({ body, problems: [], unread: refusalOf(e).error }),
+        ({ problems, notes }) => live && setChecked({ body, problems, notes, unread: "" }),
+        (e: unknown) => live && setChecked({ body, problems: [], notes: [], unread: refusalOf(e).error }),
       );
     }, 400);
     return () => {
@@ -398,7 +399,7 @@ export function AddWizard({ start, what: asked, name: under = "", edit, configur
           </p>
           <div style={{ border: "1px solid var(--ar-line)", borderRadius: 8, overflow: "hidden", marginTop: -2 }} data-review="">
             {parts.map((p) => (
-              <ReviewLine key={p.id} id={p.id} label={p.label} value={p.value} need={p.need || problemAt(p.id)} warn={p.warn} open={open.includes(p.id)} onToggle={() => flip(p.id)}>
+              <ReviewLine key={p.id} id={p.id} label={p.label} value={p.value} need={p.need || problemAt(p.id)} warn={p.warn || (p.id === "tools" ? verdict?.notes.join(" ") : "")} open={open.includes(p.id)} onToggle={() => flip(p.id)}>
                 {bodyOfPart(p.id)}
               </ReviewLine>
             ))}
