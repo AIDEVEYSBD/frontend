@@ -177,6 +177,12 @@ describe("the page", () => {
     expect(out).toContain("More than the database allows would stop Saros.");
     expect(out).toMatch(/As shipped Fixed\s*$/);
   });
+  it("a record that is never deleted says so, and a subject links to the page its other numbers live on", () => {
+    const kept = settingsOf({ ...BODY, groups: [{ id: "kept", label: "Kept" }], limits: [row({ key: "kept:runs", name: "Uploads no run used", group: "kept", unit: "days", value: 0, start: 0, off: "Kept, never deleted", at: "Nothing is deleted", editable: false, may_edit: false, fixed: "Set at deploy." })] });
+    expect(text(createElement(LimitRows, { limits: kept.limits, onEdit: () => {} }))).toMatch(/Kept, never deleted Nothing is deleted/);
+    const links = (id: string) => renderToStaticMarkup(createElement(GroupCard, { group: { id, label: id, limits: [] }, open: false, onToggle: () => {}, onEdit: () => {} })).match(/href="([^"]+)"/)?.[1];
+    expect(["alerts", "runs", "calls", "sizes"].map(links)).toEqual(["/guardrails/alerts", "/evals", "/finops/catalogue", undefined]);
+  });
   it("offers no Edit where the service says this person may not", () => {
     const out = renderToStaticMarkup(createElement(LimitRows, { limits: settingsOf({ ...BODY, limits: [row({ may_edit: false })] }).limits, onEdit: () => {} }));
     expect(out).not.toContain("<button");

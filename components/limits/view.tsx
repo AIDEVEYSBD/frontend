@@ -191,6 +191,13 @@ function Defaults({ resource, query, only, group }: { resource: Resource<Setting
   );
 }
 
+/** Numbers that stop nothing stay on the page that uses them; the subject they belong to links there. */
+const ELSEWHERE: Record<string, { href: string; label: string }> = {
+  alerts: { href: "/guardrails/alerts", label: "Alert rules" },
+  runs: { href: "/evals", label: "Evaluations" },
+  calls: { href: "/finops/catalogue", label: "Model recommendations" },
+};
+
 /** One subject: its name and how many limits it holds; its rows once it is open. `onToggle` undefined: held open by a search or a filter. */
 export function GroupCard({ group: g, open, onToggle, onEdit }: { group: Group; open: boolean; onToggle?: () => void; onEdit: (l: Limit) => void }) {
   const note = g.limits.length > 0 && g.limits.every((l) => l.atAdd) ? "Changing these doesn't change apps already added." : "";
@@ -204,9 +211,9 @@ export function GroupCard({ group: g, open, onToggle, onEdit }: { group: Group; 
             {note && <span style={{ ...HINT, display: "block" }}>{note}</span>}
           </span>
         </button>
-        {g.id === "alerts" && (
-          <Link href="/guardrails/alerts" className="focusable rounded-sm text-[12.5px] text-dim underline">
-            Alert rules
+        {ELSEWHERE[g.id] && (
+          <Link href={ELSEWHERE[g.id].href} className="focusable rounded-sm text-[12.5px] text-dim underline">
+            {ELSEWHERE[g.id].label}
           </Link>
         )}
         <span style={{ ...HINT, fontVariantNumeric: "tabular-nums" }} data-count={g.limits.length}>
