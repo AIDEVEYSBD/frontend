@@ -9,7 +9,7 @@ import { TermsPanel } from "../onboarding/terms";
 import { RollbackButton } from "./rollback";
 import { readVersions, type Version } from "@/lib/api/workload-ceremony";
 import type { Read } from "@/lib/api/access-ui";
-import { NOT_KEPT, firstPair, personText, policyDiff, versionChoices, versionsLine, viewOf, whenText } from "@/lib/workload-ceremony";
+import { NOT_KEPT, fieldWords, firstPair, personText, policyDiff, versionChoices, versionsLine, viewOf, whenText } from "@/lib/workload-ceremony";
 
 /**
  * A workload's approved versions (GET /api/workloads/register/{id}/versions), and Compare: two versions picked, their
@@ -99,7 +99,7 @@ function CompareDialog({ name, versions, onClose }: { name: string; versions: Ve
               <tbody>
                 {diff.rows.map((r) => (
                   <tr key={r.path} className="border-b border-line align-top last:border-b-0">
-                    <td className="px-2 py-1.5 font-mono text-[11.5px] break-all text-fg">{r.path}</td>
+                    <td className="px-2 py-1.5 text-fg" title={r.path}>{fieldWords(r.path)}</td>
                     <td className="px-2 py-1.5 font-mono text-[11.5px] break-all text-dim">{r.change === "added" ? <span className="text-faint">not set</span> : r.before}</td>
                     <td className="px-2 py-1.5 font-mono text-[11.5px] break-all text-fg">
                       {r.change === "removed" ? <span className="text-faint">not set</span> : r.after}

@@ -577,7 +577,7 @@ export function AddServerDialog({
                             <span className="text-[11.5px] leading-[1.5] text-faint">
                               {vault !== null && vault.length === 0 ? "No secret yet: store one under" : "Referenced by name; stored under"}{" "}
                               <a href="/configuration#credentials" target="_blank" rel="noreferrer" className="focusable underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-                                Configuration, Credentials
+                                Identity and access, Agents and API keys
                               </a>
                               .
                             </span>

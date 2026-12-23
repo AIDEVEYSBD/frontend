@@ -69,6 +69,9 @@ function UseCaseRow({ a }: { a: RunAuthority }) {
   );
 }
 
+/** Who started a run, by the kind the platform records, with its article: "an attached agent", "a person". */
+export const starterKind = (kind: string): string => (kind === "attached" ? "an attached agent" : `${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind.replace(/_/g, " ")}`);
+
 export function RunAuthorityView({ a }: { a: RunAuthority }) {
   const grants = Array.isArray(a.grants) ? a.grants : [];
   const narrowed = Array.isArray(a.narrowed) ? a.narrowed : [];
@@ -118,7 +121,7 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
               <span className="text-faint">Permissions</span>
               {held.permissions.length ? held.permissions.map((p) => <Tag key={p}>{p}</Tag>) : <span className="text-faint">none</span>}
             </span>
-            {(held.via || held.kind) && <span className="text-faint">{[held.kind ? `a ${held.kind}` : "", held.via ? (VIA[held.via] ?? `by ${held.via}`) : ""].filter(Boolean).join(", ")}</span>}
+            {(held.via || held.kind) && <span className="text-faint">{[held.kind ? starterKind(held.kind) : "", held.via ? (VIA[held.via] ?? `by ${held.via}`) : ""].filter(Boolean).join(", ")}</span>}
           </span>
         ) : (
           <span className="text-[11px] text-faint">Not recorded.</span>

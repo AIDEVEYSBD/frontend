@@ -155,7 +155,7 @@ export const BASELINE: BaselinePolicy[] = [
       { name: "Email addresses, phone numbers, payment card numbers, national identity numbers", value: "redacted from internal data upwards" },
       { name: "Content with no data class", value: "read as internal" },
       { name: "Vault values in a record", value: "masked, always" },
-      { name: "Redaction", value: "on by default; Configuration, Deployment, Controls" },
+      { name: "Redaction", value: "on by default; Settings, Controls" },
     ],
     changes: "control",
     controls: ["AF-ID-02", "AF-DP-06"],
@@ -468,6 +468,6 @@ export const CHANGES_LABEL: Record<BaselinePolicy["changes"], string> = {
   "policy change": "A policy change: proposed by one person, approved by another.",
   "agent version": "The agent's own definition: a new version and its review.",
   "deployment setting": "A deployment setting, made where the platform is deployed.",
-  control: "A control under Configuration, Deployment: a platform admin sets it, applied at once and audited.",
+  control: "A control under Settings: a platform admin sets it, applied at once and audited.",
   "cannot be changed": "It is part of the platform and has no setting.",
 };

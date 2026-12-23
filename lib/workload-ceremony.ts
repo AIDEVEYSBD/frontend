@@ -274,6 +274,18 @@ function walk(path: string, x: unknown, y: unknown, out: DiffRow[]): void {
   out.push(row);
 }
 
+const FIELD_WORDS: Record<string, string> = {
+  "limits.requests_per_minute": "Requests a minute",
+  "limits.tokens_per_day": "Tokens a day",
+  "limits.cost_per_day_usd": "Dollars a day",
+};
+/** A policy field's path in words: "limits.cost_per_day_usd" is "Dollars a day", "screening_modes.injection" is "Screening modes: injection". */
+export function fieldWords(path: string): string {
+  if (FIELD_WORDS[path]) return FIELD_WORDS[path];
+  const [first, ...rest] = path.split(".").map((p) => p.replace(/_usd$/, " (US dollars)").replace(/_/g, " "));
+  return `${first[0]?.toUpperCase() ?? ""}${first.slice(1)}${rest.length ? `: ${rest.join(", ")}` : ""}`;
+}
+
 /** Field by field, from `from` to `to`. */
 export function policyDiff(from: Version, to: Version): PolicyDiff {
   const missing = [from, to].filter((v) => v.policy === null).map((v) => v.number);

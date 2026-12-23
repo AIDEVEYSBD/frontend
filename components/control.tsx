@@ -1678,7 +1678,7 @@ export function Control() {
           {/* No peer list in the answer: the platform's own reason when it names one, else that the list is missing. */}
           {data && data.peers === null && (
             <p className="px-3 py-4 text-[12px] leading-[1.55] text-faint">
-              {data.not_built.peers ? "Not built" : "Not in the answer; see Configuration, Peers."}
+              {data.not_built.peers ? "Not built" : "Not in the answer; see Tools, Sources and peers."}
             </p>
           )}
           {(data?.peers ?? []).map((p) => {
@@ -1706,7 +1706,7 @@ export function Control() {
             );
           })}
           {data && !regOff && data.peers !== null && data.peers.length === 0 && (
-            <p className="px-3 py-4 text-[12px] leading-[1.55] text-faint">No peers yet; register one on Configuration, under Peers.</p>
+            <p className="px-3 py-4 text-[12px] leading-[1.55] text-faint">No peers yet; register one on Tools, Sources and peers.</p>
           )}
         </section>
 

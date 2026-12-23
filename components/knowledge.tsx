@@ -117,7 +117,7 @@ interface Staged {
   digest: string;
   fetched_at: string;
   excerpt: string;
-  /** What screening found when the copy was staged (Configuration, Deployment, Controls: Knowledge screening); null when it was not screened. */
+  /** What screening found when the copy was staged (Settings, Controls: Knowledge screening); null when it was not screened. */
   screening?: Screening | null;
 }
 
@@ -1127,6 +1127,9 @@ interface Doc {
   removed?: { at: string | null; by: string; email: string; how: "removal" | "rollback" | "" } | null;
   /** The copy a rollback of this one (the copy in use) would put back; null when there is none. */
   rollback_to?: { id: string; version: number } | null;
+  /** Who holds the source, and the uploaded file the text was read from (its own checksum: `digest` is the text's). */
+  owner?: { sub: string; email: string } | null;
+  file?: { name: string; type: string; bytes: number; checksum: string } | null;
   /** Set for a copy a connector read from a bucket: what the bucket holds decides it, so it is never rolled back by hand. */
   connector?: Record<string, unknown> | null;
   sections: { ordinal: number; heading: string; bytes: number; chunks: string }[];
@@ -1299,7 +1302,7 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                   { k: "Text", v: kb(doc.bytes) },
                   { k: "Sections", v: String(doc.sections.length) },
                   { k: "Chunks", v: doc.status === "removed" ? "0 held" : String(doc.chunks) },
-                  { k: "Digest", v: doc.digest.slice(0, 12), mono: true },
+                  { k: "Digest of the text", v: doc.digest.slice(0, 12), mono: true },
                   { k: "Licence", v: doc.licence === "unstated" || !doc.licence ? "Not stated" : doc.licence },
                 ].map((x) => (
                   <div key={x.k} className="flex flex-col bg-surface px-3 py-2">
@@ -1308,6 +1311,13 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                   </div>
                 ))}
               </div>
+              {(doc.owner?.email || doc.file) && (
+                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2 text-[11px] text-faint" data-provenance>
+                  {doc.owner?.email && <span>Owner <span className="text-fg">{doc.owner.email}</span></span>}
+                  {doc.version ? <span>Version <span className="tnum text-fg">{doc.version}</span></span> : null}
+                  {doc.file && <span className="min-w-0 [overflow-wrap:anywhere]">File <span className="text-fg">{doc.file.name}</span>{doc.file.checksum ? <> · SHA-256 of the file <code className="font-mono text-[10.5px]">{doc.file.checksum}</code></> : null}</span>}
+                </div>
+              )}
               {refs.length > 0 && (
                 <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line px-4 py-2">
                   <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Identifiers found</span>

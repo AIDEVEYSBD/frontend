@@ -17,7 +17,7 @@ export function ClearanceHint({ className = "" }: { className?: string }) {
     <span className={`text-[11px] leading-[1.5] text-faint ${className}`}>
       Clear a model for this data under{" "}
       <Link href="/configuration?tab=models#models" className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-        Configuration, Models
+        Models and cost, Models
       </Link>
       .
     </span>

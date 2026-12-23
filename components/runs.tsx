@@ -1290,7 +1290,7 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
                   </span>
                 )}
                 {!modelsError && modelsRead && models.length === 0 && (
-                  <span className="block pt-1 text-[11px] leading-[1.45] text-faint">No model is offered on this deployment (Configuration, Models).</span>
+                  <span className="block pt-1 text-[11px] leading-[1.45] text-faint">No model is offered on this deployment (Models and cost, Models).</span>
                 )}
               </div>
               <Button tone="ink" variant="solid" permission="run" onClick={start} disabled={!retry.ready || unsupported.length > 0} title={unsupported.length ? unsupportedReason(unsupported) : undefined} className="shrink-0 px-5">
