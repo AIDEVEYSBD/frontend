@@ -40,6 +40,6 @@ export const toolsRead = (c: ToolChanges | null): { tools_digest?: string } => (
 export function toolChangeRows(c: ToolChanges | null): { k: string; lines: string[]; warn: boolean }[] {
   if (!c) return [];
   const since = c.state === "first" ? [] : [{ k: "Since the last approval", lines: c.state === "changed" ? c.changes : [c.note, ...c.changes], warn: c.state !== "same" }];
-  const tools = c.tools.length ? [{ k: "Its tools now", lines: c.tools.map((t) => `${t.name}: ${t.risk}${t.sends_outside ? ", sends data outside" : ""} (${t.address})`), warn: false }] : [];
+  const tools = c.tools.length ? [{ k: "Its tools now", lines: c.tools.map((t) => (t.address ? `${t.name}: ${t.risk}${t.sends_outside ? ", sends data outside" : ""} (${t.address})` : `${t.name}: its tool server is not registered`)), warn: c.tools.some((t) => !t.address) }] : [];
   return [...since, ...tools];
 }

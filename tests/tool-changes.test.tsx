@@ -21,6 +21,10 @@ describe("what changed since the last approval", () => {
     expect(old).toContain("was not kept");
     expect(old).not.toContain("Nothing changed");
   });
+  it("says a tool's server is not registered", () => {
+    const shown = html({ state: "same", note: "n", digest: "d", tools: [{ name: "desk.close_ticket", risk: "not registered", sends_outside: false, address: "" }] });
+    expect(shown).toContain("desk.close_ticket: its tool server is not registered");
+  });
   it("sends what was read with an approval of an agent, and with nothing else", () => {
     const item = { kind: "workload", id: "a", keeps_note: [], detail: { digest: "p", tool_changes: { state: "same", digest: "t" } } } as unknown as InboxItem;
     expect(serviceBody(item, "approve", { mode: "enforce" })).toMatchObject({ digest: "p", tools_digest: "t" });
