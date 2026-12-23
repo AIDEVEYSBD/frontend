@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ComeBackActions } from "./come-back";
 import { DrillModal } from "../drill";
 import { Button, ButtonLink, Chip } from "../kit/primitives";
@@ -59,6 +59,8 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
   const tabs = tabsFor(row);
   const shown = tabs.includes(tab) ? tab : tabs[0];
   const reg = row.register;
+  // Whatever changed it (disconnected, blocked, a new key), the list is read again or `tick` moves: never the state from before beside it.
+  const version = useMemo(() => ({ reg, app: row.app, tick }), [reg, row.app, tick]);
   return (
     <div className="flex flex-col">
       {reg && (reg.kind === "agent" || reg.kind === "application") && !reg.retired && (
@@ -83,7 +85,7 @@ export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }:
       </div>
       <div className="flex flex-col gap-4 px-[22px] py-4" role="tabpanel">
         {shown === "overview" && <ComeBackActions row={row.register} onChanged={onChanged} />}
-        {shown === "overview" && <Overview row={row} onChanged={soft} onConnect={() => onTab("connect")} />}
+        {shown === "overview" && <Overview row={row} version={version} onChanged={soft} onConnect={() => onTab("connect")} />}
         {shown === "overview" && row.register && <OwnConsoleAndRunner id={row.id} onChanged={soft} />}
         {shown === "policy" && row.application && <ApplicationDashboard id={row.id} inRecord="policy" onChanged={soft} />}
         {shown === "policy" && !row.application && row.attached && <AgentPolicy id={row.id} name={row.name} retired={Boolean(row.register?.retired)} onChanged={soft} />}
@@ -134,7 +136,7 @@ function ListedEntry({ entry, onChanged }: { entry: AppRow; onChanged: () => voi
   );
 }
 
-function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () => void; onConnect: () => void }) {
+function Overview({ row, version, onChanged, onConnect }: { row: AppRow; /** Another value after each change: its connection is read again. */ version: unknown; onChanged: () => void; onConnect: () => void }) {
   const reference = connectRef(row);
   const connectable = tabsFor(row).includes("connect");
   const line = halfLine(row);
@@ -146,7 +148,7 @@ function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () =>
         <span className="flex flex-wrap items-center gap-2">
           <MadeOfActions row={row} />
         </span>
-        {connectable && <ConnectState reference={reference} onConnect={onConnect} />}
+        {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
         <ApplicationDashboard id={row.id} inRecord="activity" onChanged={onChanged} />
         <OverviewSections row={row} onChanged={onChanged} />
       </>
@@ -171,7 +173,7 @@ function Overview({ row, onChanged, onConnect }: { row: AppRow; onChanged: () =>
       </span>
       {row.entry && <ListedEntry entry={row.entry} onChanged={onChanged} />}
       {row.kind === "declared" && row.register && !row.register.retired && (row.register.runner || !row.shownWith) && <CardNextStep row={row.register} />}
-      {connectable && <ConnectState reference={reference} onConnect={onConnect} />}
+      {connectable && <ConnectState reference={reference} version={version} onConnect={onConnect} />}
       {row.register && (
         <section className="flex flex-col rounded-md border border-line bg-surface px-4 py-2">
           <RecordRows w={row.register} />
@@ -404,7 +406,7 @@ function Approvals({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
   const r = row.register;
   const a = r?.approval;
   const waits = waitingApproval(row) && a?.state !== "rejected";
-  const { page } = useConnectPage(waits ? row.id : null);
+  const { page } = useConnectPage(waits ? row.id : null, r);
   return (
     <>
       <section className="flex flex-col gap-2">

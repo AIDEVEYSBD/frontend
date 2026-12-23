@@ -18,9 +18,9 @@ export function standingWords(s: Standing, signin: boolean): { tone: ChipTone; w
   return { tone: "neutral", word: "Not connected", said: s.state === "ready" ? READY : left || "Saros has answered no call of it yet." };
 }
 
-/** One line on an app's record: whether it is connected, and the way to its Connect tab. */
-export function ConnectState({ reference, onConnect }: { reference: string; onConnect: () => void }) {
-  const { page, error } = useConnectPage(reference);
+/** One line on an app's record: whether it is connected, and the way to its Connect tab. `version`: see useConnectPage. */
+export function ConnectState({ reference, version, onConnect }: { reference: string; version?: unknown; onConnect: () => void }) {
+  const { page, error } = useConnectPage(reference, version);
   if (error) return <p className="m-0 text-[12.5px] text-err">Whether it is connected could not be read. {error}</p>;
   const w = page && standingWords(page.standing, page.app.sort === "signin");
   if (!w) return null;
