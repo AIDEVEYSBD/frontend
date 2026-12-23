@@ -66,6 +66,7 @@ import {
   simulationGaps,
   simulationLine,
   targetLabel,
+  changeTitle,
   targetLine,
   targetQuery,
   type Draft,
@@ -168,7 +169,7 @@ export function ChangeDetail({ change, onMoved }: { change: PolicyChange; onMove
   return (
     <div className="flex flex-col gap-3">
       <span className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] font-semibold text-fg">{targetLine(c.target)}</span>
+        <span className="text-[13px] font-semibold text-fg">{changeTitle(c)}</span>
         <ChangeStatus state={c.state} />
         {c.emergency && <Tag tone="err">emergency</Tag>}
         <span className="grow" />
@@ -364,17 +365,17 @@ export function ChangesListView({ list, selected, onSelect, onTarget, filtered =
                 <button
                   type="button"
                   aria-haspopup="dialog"
-                  title={`The rules ${targetLine(c.target)} holds now`}
+                  title={`The rules ${changeTitle(c)} holds now`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onTarget(c);
                   }}
                   className="focusable relative cursor-pointer rounded-sm text-[12.5px] font-semibold text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:-inset-y-[7px] max-sm:before:content-['']"
                 >
-                  {capital(targetLine(c.target))}
+                  {capital(changeTitle(c))}
                 </button>
               ) : (
-                <span className="text-[12.5px] font-semibold text-fg">{capital(targetLine(c.target))}</span>
+                <span className="text-[12.5px] font-semibold text-fg">{capital(changeTitle(c))}</span>
               )}
               <ChangeStatus state={c.state} />
               {c.emergency && <Tag tone="err">emergency</Tag>}
@@ -441,7 +442,7 @@ function OpenChangeLink({ change: c, onMoved }: { change: PolicyChange; onMoved:
   return (
     <DrillLink
       href={href}
-      title={targetLine(c.target)}
+      title={changeTitle(c)}
       subtitle={`${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}`}
       size="lg"
       goTo={pathname === "/policy" ? null : href}
@@ -963,7 +964,7 @@ function TargetView({ target, targets, onPropose }: { target: PolicyTarget; targ
 }
 
 /** A change's modal title and its one quiet line. */
-const changeHead = (c: PolicyChange) => ({ id: c.id, title: targetLine(c.target), subtitle: `${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}` });
+const changeHead = (c: PolicyChange) => ({ id: c.id, title: changeTitle(c), subtitle: `${c.id} · proposed by ${c.proposed_by || "—"}, ${whenText(c.proposed_at)}` });
 
 /** Whether the policy page reads the agents: only for the simulator's or the proposal dialog's pickers. */
 export function agentsWanted(simulatorOpen: boolean, proposing: boolean): boolean {

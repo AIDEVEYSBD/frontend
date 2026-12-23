@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { appsOf, policyField, type AppLimit, type AppLimits, type Apps } from "@/lib/limits-page";
+import { appsOf, limitFor, policyField, type AppLimit, type AppLimits, type Apps } from "@/lib/limits-page";
 import { limitsOf } from "@/lib/api/security-ui";
 import { getJson } from "@/lib/api/shell";
 import { readSessionLimits, sentenceOf, type SessionLimits } from "@/lib/api/access-ui";
@@ -44,8 +44,7 @@ export function EditAppLimit({ app, limitKey, onDone }: { app: AppLimits | null;
   const { can } = useSession();
   const { show } = useToast();
   const [open, setOpen] = useState(false);
-  // A daily limit kept under Run limits is that row, not a second one in the policy.
-  const limit = app?.limits.find((l) => l.key === limitKey) ?? (limitKey === "usd_per_day" ? app?.limits.find((l) => l.metric === "cost_usd" && l.setIn === "run_limits") : undefined);
+  const limit = app ? limitFor(app, limitKey) : undefined;
   if (!app || !limit || !mayChange(app, limit, can("iam"))) return null;
   return (
     <>
@@ -99,7 +98,7 @@ export function AppLimitEdit({ app, limit, onClose, onDone }: { app: AppLimits; 
           return found;
         }}
       >
-        {(row) => <LimitEditModal limit={row} onClose={onClose} onSaved={() => onDone("")} />}
+        {(row) => <LimitEditModal limit={row} title={`${limit.name} for ${app.name}`} onClose={onClose} onSaved={() => onDone("")} />}
       </OpenFirst>
     );
   if (limit.setIn === "depth")

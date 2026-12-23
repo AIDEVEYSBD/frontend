@@ -171,7 +171,9 @@ export async function saveLimit(l: LimitView, draft: { amount: string; action: s
 }
 
 /** The edit, in the shell's modal. */
-export function LimitEditModal({ limit: opened, onClose, onSaved }: { limit: LimitView; onClose: () => void; onSaved: () => void }) {
+const ACTION_WORDS: Record<string, string> = { refuse: "Refuse", hold: "Hold for a person", stop: "Stop the run" };
+
+export function LimitEditModal({ limit: opened, title, onClose, onSaved }: { limit: LimitView; /** The limit and its app by name, where the caller knows them. */ title?: string; onClose: () => void; onSaved: () => void }) {
   /** The limit as read; its amount moves when a save was refused because somebody else changed it. */
   const [limit, setLimit] = useState(opened);
   const [draft, setDraft] = useState({ amount: limit.amount === null ? "" : String(limit.amount), action: limit.action, disabled: limit.disabled });
@@ -197,13 +199,13 @@ export function LimitEditModal({ limit: opened, onClose, onSaved }: { limit: Lim
     }
   };
   return (
-    <DrillModal title="Edit the limit" subtitle={`${LIMIT_METRIC_LABEL[limit.metric] ?? limit.metric}${limit.tool ? ` of ${limit.tool}` : ""} for ${limitScope(limit)}`} size="md" onClose={busy ? () => {} : onClose}>
+    <DrillModal title={title ?? "Edit the limit"} subtitle={title ? undefined : `${LIMIT_METRIC_LABEL[limit.metric] ?? limit.metric}${limit.tool ? ` of ${limit.tool}` : ""} for ${limitScope(limit)}`} size="md" onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3 px-4 py-4">
         <Field label="Limit">
           <Input type="number" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} aria-label="Limit" disabled={busy} />
         </Field>
         {limit.action !== "alert" && <Field label="At the limit">
-          <Pick value={draft.action as (typeof LIMIT_ACTIONS)[number]} onChange={(v) => setDraft((d) => ({ ...d, action: v }))} options={LIMIT_ACTIONS.map((a) => ({ value: a, label: a }))} aria-label="At the limit" disabled={busy} />
+          <Pick value={draft.action as (typeof LIMIT_ACTIONS)[number]} onChange={(v) => setDraft((d) => ({ ...d, action: v }))} options={LIMIT_ACTIONS.map((a) => ({ value: a, label: ACTION_WORDS[a] ?? a }))} aria-label="At the limit" disabled={busy} />
         </Field>}
         <Checkbox label="Turned off" checked={draft.disabled} onChange={(v) => setDraft((d) => ({ ...d, disabled: v }))} />
         <p className="m-0 text-[11.5px] text-faint">{loosens === false ? "Saved changes apply at once." : `Tightening applies at once. Loosening ${waitsWords(loosens)}.`}</p>

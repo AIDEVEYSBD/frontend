@@ -68,6 +68,12 @@ const isEstate = (id: string) => !id || id === "estate";
 /** A target as a line: `Rate limits, tiny`, or `Guardian` for the estate's. */
 export const targetLine = (t: PolicyTarget): string => (isEstate(t.id) ? targetLabel(t.kind) : `${targetLabel(t.kind)}, ${t.id}`);
 
+/** What a change is about: a default limit by its own name, as the Limits page calls it; anything else by its target. */
+export const changeTitle = (c: Pick<PolicyChange, "target" | "diff">): string => {
+  const about = c.diff?.about;
+  return c.target.kind === "limit_default" && about ? `${targetLabel(c.target.kind)}: ${about}` : targetLine(c.target);
+};
+
 /** `?target=` for the history door: a kind, or `kind:id`. */
 export const targetQuery = (t: PolicyTarget): string => (isEstate(t.id) ? t.kind : `${t.kind}:${t.id}`);
 

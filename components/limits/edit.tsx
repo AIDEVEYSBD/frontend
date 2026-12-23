@@ -155,7 +155,7 @@ export function AppPolicyDialog({ app, limit, reload, onClose, onDone }: { app: 
     <TaskDialog
       // "Calls a minute, per running copy" is the default's; one of its own counts all its calls.
       title={`${limit.name.split(",")[0]} for ${app.name}`}
-      sub={!app.approved ? "Waiting for approval: saves at once." : `A saved change ${waitsWords(waits)}.`}
+      sub={!app.approved ? "Waiting for approval: saves at once." : waits === false ? "Applies at once." : `A lower number applies at once; a higher one ${waitsWords(waits)}.`}
       go="Save"
       busy={busy}
       off={same}

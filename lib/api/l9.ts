@@ -102,6 +102,8 @@ export interface PolicyDiff {
   changes: DiffChange[];
   /** One line per change, in the target's vocabulary. */
   summary: string[];
+  /** What it is about in plain words, where the service names it (a default limit's name). */
+  about?: string;
 }
 
 export interface HistoryStep {
@@ -204,7 +206,7 @@ function diffChangeOf(v: unknown): DiffChange {
 
 export function policyDiffOf(v: unknown): PolicyDiff {
   const o = obj(v);
-  return { target: targetOf(o.target), same: o.same === true, changes: objs(o.changes).map(diffChangeOf), summary: strs(o.summary) };
+  return { target: targetOf(o.target), same: o.same === true, changes: objs(o.changes).map(diffChangeOf), summary: strs(o.summary), ...(str(o.about) ? { about: str(o.about) } : {}) };
 }
 
 const stepOf = (v: unknown): HistoryStep => {

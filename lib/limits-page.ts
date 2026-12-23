@@ -237,6 +237,8 @@ const SCALES: Record<string, Scale[]> = {
     { id: "GiB", label: "GiB", by: 1024 ** 3 },
     { id: "MiB", label: "MiB", by: 1024 ** 2 },
     { id: "KiB", label: "KiB", by: 1024 },
+    // For a number that is round only in thousands: 25,000,000 bytes is 25 MB, said and typed exactly.
+    { id: "MB", label: "MB", by: 1_000_000 },
     { id: "bytes", label: "bytes", by: 1 },
   ],
   seconds: [
@@ -275,6 +277,12 @@ export const fromTyped = (text: string, s: Scale): number => tidy(Number(text.tr
 
 const ONE: Record<string, string> = { entries: "entry", tries: "try", searches: "search", addresses: "address", people: "person", "pieces of 12,000 characters": "piece of 12,000 characters" };
 
+/** The unit a size is said in: MB where it is round in that alone, else the largest it holds. */
+const bytesScale = (value: number): Scale => {
+  const round = scaleFor("bytes", value);
+  return round.id === "MB" ? round : (SCALES.bytes.find((s) => s.id !== "MB" && value >= s.by) ?? SCALES.bytes[SCALES.bytes.length - 1]);
+};
+
 /** A limit's number as a person reads it: $16,000, 8 MiB, 5 minutes, 30 a minute, 80%. */
 export function numberWords(value: number | null, unit: string): string {
   if (value === null) return "not known";
@@ -290,7 +298,7 @@ export function numberWords(value: number | null, unit: string): string {
     case "share":
       return `${figure(tidy(value * 100), 2)}%`;
     case "bytes": {
-      const s = SCALES.bytes.find((x) => value >= x.by) ?? SCALES.bytes[3];
+      const s = bytesScale(value);
       return s.id === "bytes" ? many(value, "byte") : `${figure(value / s.by, 1)} ${s.label}`;
     }
     case "seconds":
@@ -308,8 +316,8 @@ export function numberWords(value: number | null, unit: string): string {
   }
 }
 
-/** The exact number where the words round it (25,000,000 bytes reads 23.8 MiB); "" otherwise. */
-export const exactWords = (value: number | null, unit: string): string => (unit === "bytes" && value !== null && !Number.isInteger(tidy((value / (SCALES.bytes.find((x) => value >= x.by)?.by ?? 1)) * 10)) ? `${figure(value)} bytes` : "");
+/** The exact number where the words round it (1,300,000 bytes reads 1.2 MiB); "" otherwise. */
+export const exactWords = (value: number | null, unit: string): string => (unit === "bytes" && value !== null && !Number.isInteger(tidy((value / (bytesScale(value).by)) * 10)) ? `${figure(value)} bytes` : "");
 
 /** The number in force, or what 0 means where 0 switches the limit off. */
 export const inForceWords = (l: Pick<Limit, "value" | "unit" | "off">): string => (l.value === 0 && l.off ? l.off : numberWords(l.value, l.unit));
@@ -334,7 +342,9 @@ export function sourceWords(l: Pick<Limit, "source" | "setBy">): string {
 }
 
 /** What a waiting change asks for: the number, and the act when it moves. */
-export function waitingWords(w: Waiting, unit: string, act = "", off = "", at = ""): string {
+export function waitingWords(w: Waiting, unit: string, act = "", off = "", at = "", now: number | null = null): string {
+  // The number stays and only what happens at it goes back (a rate that refuses goes back to an alert).
+  if (w.value !== null && w.value === now && (!w.act || w.act === act)) return "Waiting: back to the starting value";
   const parts = [w.value === null ? "" : w.value === 0 && off ? off : numberWords(w.value, unit), w.act && w.act !== act ? actWords(w.act, at) : ""].filter(Boolean);
   return `Waiting: ${parts.join(", ") || "back to the default"}`;
 }
@@ -396,10 +406,13 @@ export const nowInForce = (l: Pick<AppLimit, "value" | "raisedTo">): number | nu
 /** What holds for an app without a number of its own: "$16,000 by default, alert only". Never "no limit": there is always one. */
 export const defaultWords = (l: Pick<AppLimit, "value" | "unit" | "at">): string => `${numberWords(l.value, l.unit)} by default${l.at === "Alert only" ? ", alert only" : ""}`;
 
+/** An app's limit by its key. A daily limit kept under Run limits is that row, not a second one in the policy. */
+export const limitFor = (a: AppLimits, key: string): AppLimit | undefined => a.limits.find((l) => l.key === key) ?? (key === "usd_per_day" ? a.limits.find((l) => l.metric === "cost_usd" && l.setIn === "run_limits") : undefined);
+
 /** One of an app's limits that its policy does not set: the default that holds for it now, or that it has none of its own while that is not read. */
 export function unsetWords(a: AppLimits | null, key: string): string {
-  const l = a?.limits.find((x) => x.key === key);
-  return !l ? "None of its own" : l.own ? numberWords(nowInForce(l), l.unit) : defaultWords(l);
+  const l = a && limitFor(a, key);
+  return !l ? "None of its own" : l.own ? `${numberWords(nowInForce(l), l.unit)}${l.unit === "USD" && l.window ? ` a ${l.window}` : ""}` : defaultWords(l);
 }
 
 /** "$12.50 of $100 used", or "" when nothing is counted for it. */

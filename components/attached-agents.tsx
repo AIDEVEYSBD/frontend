@@ -344,7 +344,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
     if (!moved) return setPolicyError((e as Error).message);
     const limit = LIMITS.find(({ name }) => moved.field.endsWith(name));
     const now = nowOf(moved.now).value;
-    setPolicyError(`Someone changed this policy's limits since you opened it.${limit ? ` ${limit.label} is now ${now === null ? "not limited" : limitWords(limit.name, now)}.` : ""} Your numbers are kept: save again to replace them.`);
+    setPolicyError(`Someone changed this policy's limits since you opened it.${limit ? ` ${limit.label} is now ${now === null ? "the default" : limitWords(limit.name, now)}.` : ""} Your numbers are kept: save again to replace them.`);
     await onSaved();
   };
 
@@ -373,7 +373,13 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
         await onSaved();
       }
       if (!reviewing) return onClose();
-      setProposed(await proposePolicyChange({ target: { kind: "attached", id: agent.id }, proposed: proposal, effective_at: effectiveAt(effective), reason: reason.trim(), ...("limits" in proposal ? { read: limitsRead(agent.limits as Record<string, unknown> | undefined) } : {}) }));
+      const made = await proposePolicyChange({ target: { kind: "attached", id: agent.id }, proposed: proposal, effective_at: effectiveAt(effective), reason: reason.trim(), ...("limits" in proposal ? { read: limitsRead(agent.limits as Record<string, unknown> | undefined) } : {}) });
+      if (made.state === "applied") {
+        // In force already: the record is read again and shows it.
+        await onSaved();
+        return onClose();
+      }
+      setProposed(made);
       // Proposed is not applied: the editor goes back to the rules as they stand, and the proposal waits above it.
       setDraft(draftOf(agent));
       setLimitText(limitTextOf(agent.limits));

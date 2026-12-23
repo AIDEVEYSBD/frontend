@@ -244,7 +244,7 @@ export function LimitRows({ limits, onEdit }: { limits: Limit[]; onEdit: (l: Lim
                   <span style={NUMBER} title={exactWords(l.value, l.unit) || undefined}>
                     {inForceWords(l)}
                   </span>
-                  {l.waiting && <WaitingChip waiting={l.waiting} words={waitingWords(l.waiting, l.unit, l.act, l.off, l.at)} />}
+                  {l.waiting && <WaitingChip waiting={l.waiting} words={waitingWords(l.waiting, l.unit, l.act, l.off, l.at, l.value)} />}
                 </span>
               ),
             },
@@ -326,7 +326,7 @@ function EachApp({ resource, query, only, app, barred }: { resource: Resource<Ap
 /** What is used, what is left, and, once it is reached, when there is room again. */
 function Used({ l }: { l: AppLimit }) {
   const more = [
-    l.reached ? (l.roomAt ? `Room again ${stamp(l.roomAt)}` : "") : l.left !== null && l.metric ? `${numberWords(Math.max(l.left, 0), l.unit)} left` : "",
+    l.reached ? (l.roomAt ? `Room again ${stamp(l.roomAt)}` : "") : l.left !== null && l.metric ? `${numberWords(Math.max(l.left, 0), l.unit).replace(/ a minute$/, "")} left` : "",
     l.uncounted > 0 ? `${l.uncounted.toLocaleString("en-GB")} with no price, not counted` : "",
   ].filter(Boolean);
   return (

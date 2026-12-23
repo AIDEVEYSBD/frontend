@@ -63,13 +63,14 @@ afterEach(() => {
 describe("a limit's number in words", () => {
   it.each([
     [16000, "USD", "$16,000"], [100, "dollars a day", "$100 a day"], [30, "a minute", "30 a minute"], [0.8, "share", "80%"], [50, "%", "50%"],
-    [8388608, "bytes", "8 MiB"], [65536, "bytes", "64 KiB"], [25_000_000, "bytes", "23.8 MiB"], [1, "bytes", "1 byte"],
+    [8388608, "bytes", "8 MiB"], [65536, "bytes", "64 KiB"], [25_000_000, "bytes", "25 MB"], [1_300_000, "bytes", "1.2 MiB"], [1, "bytes", "1 byte"],
     [300, "seconds", "5 minutes"], [86400, "seconds", "24 hours"], [2592000, "seconds", "30 days"], [1440, "minutes", "24 hours"], [3000, "milliseconds", "3 seconds"], [1, "searches", "1 search"], [45, "seconds", "45 seconds"], [90, "seconds", "90 seconds"], [60, "minutes", "1 hour"], [6, "hours", "6 hours"], [1, "days", "1 day"],
     [1, "tries", "1 try"], [100, "entries", "100 entries"], [1, "runs", "1 run"], [null, "runs", "not known"],
   ])("%s %s reads %s", (value, unit, words) => expect(numberWords(value, unit)).toBe(words));
 
   it("says the exact bytes only where the words round them", () => {
-    expect(exactWords(25_000_000, "bytes")).toBe("25,000,000 bytes");
+    expect(exactWords(1_300_000, "bytes")).toBe("1,300,000 bytes");
+    expect(exactWords(25_000_000, "bytes")).toBe("");
     expect(exactWords(8388608, "bytes")).toBe("");
   });
   it("0 is said as what it means where it switches the limit off, and as 0 elsewhere", () => {
@@ -78,7 +79,7 @@ describe("a limit's number in words", () => {
   });
   it("is typed in the unit it is round in, and sent back exactly", () => {
     expect(typedIn(8388608, scaleFor("bytes", 8388608))).toBe("8");
-    expect(scaleFor("bytes", 25_000_000).id).toBe("bytes");
+    expect(scaleFor("bytes", 25_000_000).id).toBe("MB");
     expect(scaleFor("seconds", 0).id).toBe("seconds");
     const share = scalesOf("share")[0];
     for (const v of [0.8, 0.29, 0.07]) expect(fromTyped(typedIn(v, share), share)).toBe(v);
@@ -106,6 +107,8 @@ describe("where a number comes from, and what waits", () => {
     expect(startsRefusing({ at: "Alert only, until someone sets a number", source: "built_in", acts: [] })).toBe(true);
     expect(startsRefusing({ at: "Refused", source: "set", acts: [] })).toBe(false);
     expect(startsRefusing(l)).toBe(false);
+    // Same number, so what goes back is what happens at it.
+    expect(waitingWords({ change: "c", by: "", value: 30, act: "", request: false }, "a minute", "", "", "", 30)).toBe("Waiting: back to the starting value");
     expect(waitingHref(l.waiting!)).toBe("/policy?change=pc-1");
     expect(waitingHref({ ...l.waiting!, request: true })).toBe("/approvals");
   });
