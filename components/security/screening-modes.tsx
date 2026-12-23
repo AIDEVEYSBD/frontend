@@ -70,7 +70,7 @@ export function ScreeningModes() {
   return (
     <SecurityPage>
       <SecurityHeader page="screening">
-        {MONITOR_RULE} <ChildSafetyLine />
+        {MONITOR_RULE} <ChildSafetyLine every />
       </SecurityHeader>
       <ScreeningDown child={false} />
 
@@ -136,15 +136,17 @@ export function ScreeningModes() {
 
       {opened && <WorkloadModal w={opened} blocked={changeBlocked(opened, applicationDoor)} onClose={() => setOpened(null)} onChange={() => (setOpened(null), setChanging(opened))} />}
       {changing && (
-        <ModeDialog
-          w={changing}
-          applicationDoor={applicationDoor}
-          onClose={() => setChanging(null)}
-          onDone={() => {
-            setChanging(null);
-            w.register.reload();
-          }}
-        />
+        <ScreenedWorkload.Provider value={changing.id}>
+          <ModeDialog
+            w={changing}
+            applicationDoor={applicationDoor}
+            onClose={() => setChanging(null)}
+            onDone={() => {
+              setChanging(null);
+              w.register.reload();
+            }}
+          />
+        </ScreenedWorkload.Provider>
       )}
     </SecurityPage>
   );
@@ -198,7 +200,7 @@ export function ScreeningCard({ w }: { w: Pick<WorkloadMode, "mode" | "modes" | 
           <li key={r.family} className="flex flex-wrap items-center gap-x-3 border-b border-line px-4 py-1.5 last:border-0" data-family={r.family}>
             <span className="min-w-0 grow text-[12px] text-fg">{r.label}</span>
             {r.fixed && !childOn ? <Status tone="warn">{screening.kind === "reading" ? "Checking" : unsure ? "Not verified" : "Not checked"}</Status> : r.mode ? <Status tone={r.mode === "monitor" ? "queue" : "neutral"}>{MODE_LABEL[r.mode]}</Status> : <Status tone="warn">not stated</Status>}
-            <span className="w-[150px] text-right text-[10.5px] text-faint">{r.fixed ? (childOn ? "always enforce" : screening.kind === "reading" ? "" : "in this environment") : r.own ? "set for this family" : "follows the workload"}</span>
+            <span className="w-[150px] text-right text-[10.5px] text-faint">{r.fixed ? (childOn ? "always enforce" : screening.kind === "reading" ? "" : screening.kind === "answering" && screening.own ? "for this app" : "in this environment") : r.own ? "set for this family" : "follows the workload"}</span>
           </li>
         ))}
       </ul>
@@ -264,14 +266,14 @@ function ModeDialog({ w, applicationDoor, onClose, onDone }: { w: WorkloadMode; 
   return (
     <DrillModal title={`Change how rules apply: ${w.name}`} subtitle={MONITOR_RULE} size="md" onClose={() => !busy && (outcome ? onDone() : onClose())}>
       <div className="flex flex-col gap-3 p-4">
-        <ModeChoice value={mode} onChange={setMode} />
+        <ModeChoice app={w.id} value={mode} onChange={setMode} />
         {w.modes !== null && mode === "enforce" && (
           <div className="flex flex-col rounded-md border border-line" aria-label="Mode per family">
             {rows.map((r) => (
               <div key={r.family} className="flex flex-wrap items-center gap-x-3 border-b border-line px-3 py-1.5 last:border-0">
                 <span className="min-w-0 grow text-[12px] text-fg">{r.label}</span>
                 {r.fixed ? (
-                  <span className="text-[11px] text-faint">{childOn ? "always enforce" : screening.kind === "reading" ? "" : unsure ? "not verified here" : "not checked in this environment"}</span>
+                  <span className="text-[11px] text-faint">{childOn ? "always enforce" : screening.kind === "reading" ? "" : unsure ? "not verified here" : screening.kind === "answering" && screening.own ? "not checked for this app" : "not checked in this environment"}</span>
                 ) : (
                   <ModeSwitch label={r.label} value={r.mode ?? mode} now={w.modes?.[r.family] ?? null} onChange={(m) => setFamilies((f) => ({ ...f, [r.family]: m }))} compact />
                 )}

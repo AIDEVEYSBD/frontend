@@ -112,7 +112,7 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
             </div>
           );
         })}
-        {own && <ModeChoice value={mode} onChange={setMode} asked={askedMode(own.detail.policy)} />}
+        {own && <ModeChoice app={own.id} value={mode} onChange={setMode} asked={askedMode(own.detail.policy)} />}
         {daily && <DailyLimitField limit={daily} typed={dailyTyped} onTyped={setDailyTyped} disabled={busy} />}
         {ran && <p role="status" className="m-0 text-[12.5px] text-dim">{turnLine(parts, states)}</p>}
       </div>

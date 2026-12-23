@@ -428,7 +428,7 @@ export function ActionBody({ state, busy, onNote, onMode = () => {}, onAct }: { 
       ) : (
         <>
           <p className="text-[12.5px] text-dim">{action.on.approveLine}</p>
-          {action.on.needsMode && <ModeChoice value={state.mode ?? ""} asked={action.on.asked} onPick={onMode} />}
+          {action.on.needsMode && <ModeChoice app={action.on.change?.id ?? ""} value={state.mode ?? ""} asked={action.on.asked} onPick={onMode} />}
         </>
       )}
       {error && (

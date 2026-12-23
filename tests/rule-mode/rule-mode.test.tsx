@@ -58,7 +58,7 @@ const stub = (status: number, body: unknown) => {
 
 describe("1. approving takes a choice", () => {
   it("offers both with the owner's lines, neither picked, what registration asked for said, and what always applies", () => {
-    const m = html(createElement(ModeChoice, { value: "", onChange: () => {}, asked: "monitor" }));
+    const m = html(createElement(ModeChoice, { app: "", value: "", onChange: () => {}, asked: "monitor" }));
     expect(checked(m)).toBe(0);
     for (const s of ["Monitor and alert", "Enforce", MODE_SAYS.monitor, MODE_SAYS.enforce, MODE_ALWAYS, "Asked for when it was registered: Monitor and alert"]) expect(text(m)).toContain(s);
   });
@@ -66,7 +66,7 @@ describe("1. approving takes a choice", () => {
     const why = approveOff("");
     const bundle = bundleView("agent", { bundle_id: "b", workload_id: "agent-1", use_case_id: null, proposed_by: {}, created_at: "", state: "awaiting", workload_state: "proposed", key_prefix: null, steps: [{ step: "workload_approval", what: "", permission: "configure", second_person: true, not: [], eligible: [], blocked_by: "", state: "awaiting", address: "POST /api/attached/agent-1/approve", body: { digest: "sha256:aa" } }] } as never, "second@example.com", {});
     const dialogs = [
-      createElement(ApproveDialog, { name: "Agent one", asked: "enforce", line: "", onApprove: async () => {}, onClose: () => {} }),
+      createElement(ApproveDialog, { app: "agent-1", name: "Agent one", asked: "enforce", line: "", onApprove: async () => {}, onClose: () => {} }),
       createElement(ActionBody, { state: openAction({ what: "approve", on: bundle.waiting[0] }), busy: false, onNote: () => {}, onAct: () => {} }),
       createElement(GovernanceDialog, { item: item(), onClose: () => {}, onAnswered: () => {}, onReload: () => {} }),
       createElement(GroupApproveDialog, { group: { key: "k", name: "Agent one", workload: "agent-1", items: [item()] }, onClose: () => {}, onAnswered: () => {}, onOpenPart: () => {} }),

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef } from "react";
 import { securityPath } from "@/lib/api/security-ui";
 import { useAgainWhile } from "@/lib/use-again";
 import { useResource, type Resource } from "@/components/shell/resource";
-import { screeningOffWords } from "@/lib/screening-state";
+import { CHILD_NOT_CHECKED, screeningOffWords } from "@/lib/screening-state";
 import { clockOf } from "./kit/format";
 import { ReadState } from "./security/area";
 import { Status } from "./ui";
@@ -94,6 +94,7 @@ export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
         </span>
       )}
       {typeof d.checked_at === "string" && <span className="text-faint">· checked {clockOf(d.checked_at)}{d.checking === true ? ", being checked again" : ""}</span>}
+      {h.ok === true && d.child_safety === false && <span className="basis-full text-[11px] text-warn" data-child-safety-missing>{typeof d.child_safety_detail === "string" ? d.child_safety_detail : CHILD_NOT_CHECKED}</span>}
       {why && h.ok !== true && h.ok !== null && <span className={`basis-full text-[11px] ${h.ok === false ? "text-err" : "text-faint"}`}>{why}</span>}
     </p>
   );
