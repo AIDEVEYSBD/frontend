@@ -3842,6 +3842,20 @@
    "not_built": []
   },
   {
+   "path": "/api/workloads/{workload_id}/spending",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/{workload_id}/spending/restart",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/docs",
    "methods": [
     "GET"
