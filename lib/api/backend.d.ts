@@ -8514,6 +8514,11 @@ export interface components {
              * @default false
              */
             stuck: boolean;
+            /** @description An outside agent on Monitor and alert has given no sign of life for longer than the run lease: since when, and when the run is closed if it stays quiet (null until a worker has noticed). Null otherwise, and again from its next sign of life. */
+            silent?: {
+                since: string;
+                closes_at: string | null;
+            } | null;
             /**
              * Suspendedat
              * @default

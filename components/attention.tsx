@@ -227,7 +227,7 @@ function AttentionDetail({ item: it }: { item: AttentionItem }) {
         <Fact k="Detail" v={it.detail ? <span className="line-clamp-2">{saidPlainly(it.detail)}</span> : "—"} />
       )}
       <Fact k="Severity" v={<span className="tnum">S{Math.round(it.severity)}/10</span>} />
-      <Fact k="Raised" v={<span className="tnum">{it.since ? `${stamp(it.since)} · ` : ""}{ago(it.age_s)} old</span>} />
+      {it.since && <Fact k="Raised" v={<span className="tnum">{`${stamp(it.since)} · ${ago(it.age_s)} old`}</span>} />}
       {it.deadline && <Fact k="Deadline" v={<span className={`tnum ${dl.overdue ? "text-err" : dl.soon ? "text-warn" : ""}`}>{dl.overdue ? dl.text : `${dl.text} left`}</span>} />}
       {it.holds && <Fact k="Stands in front of" v={<Tag tone={HOLDS_TONE[it.holds] ?? "warn"}>{HOLDS_LABEL[it.holds] ?? it.holds}</Tag>} />}
       <Fact k="Clears with" v={it.action.says || attentionVerb(it)} />
@@ -611,7 +611,7 @@ export function AttentionPanel({
               {/* On a phone: how old and how severe, beside the kind (the columns on the right are hidden there). */}
               <span className="tnum flex min-w-0 grow items-center gap-2 font-mono text-[10px] text-faint sm:hidden">
                 {it.deadline && <span className={dl.overdue ? "text-err" : dl.soon ? "text-warn" : ""}>{dl.overdue ? dl.text : `${dl.text} left`}</span>}
-                <span>{ago(it.age_s)} old</span>
+                {it.since && <span>{ago(it.age_s)} old</span>}
                 <span className="text-ghost">S{Math.round(it.severity)}/10</span>
               </span>
               <span className="order-last flex min-w-0 basis-full flex-col pl-8 sm:order-none sm:grow sm:basis-auto sm:pl-0">
@@ -646,9 +646,12 @@ export function AttentionPanel({
               <span className="hidden shrink-0 items-center gap-2 sm:flex">
                 {it.holds && <Tag tone={HOLDS_TONE[it.holds] ?? "warn"}>{HOLDS_LABEL[it.holds] ?? it.holds}</Tag>}
                 {it.deadline && <span className={`tnum font-mono text-[10px] ${dl.overdue ? "text-err" : dl.soon ? "text-warn" : "text-faint"}`}>{dl.overdue ? dl.text : `${dl.text} left`}</span>}
-                <span className="tnum font-mono text-[10px] text-faint" title={it.since ? stamp(it.since) : ""}>
-                  {ago(it.age_s)} old
-                </span>
+                {/* No start time given, no age: the service does not know since when. */}
+                {it.since && (
+                  <span className="tnum font-mono text-[10px] text-faint" title={stamp(it.since)}>
+                    {ago(it.age_s)} old
+                  </span>
+                )}
                 <span className="tnum font-mono text-[10px] text-ghost">S{Math.round(it.severity)}/10</span>
               </span>
               {/* What clears it, in the backend's words, on the one button. */}

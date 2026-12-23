@@ -14,12 +14,13 @@ import { fmtUsd } from "@/lib/run-tree";
 import { DrillModal } from "../drill";
 import { FINDING_STATUS_META, FindingStatusMark, SEVERITY_META, SeverityTag, bySeverityThenRecent } from "../finding-marks";
 import { FindingView, RowMarks } from "../findings";
-import { useViewport } from "../kit/hooks";
+import { useNow, useViewport } from "../kit/hooks";
 import { KeyValue, RelTime, StatTiles } from "../kit/meta";
 import { Pagination, pageOf } from "../kit/Pagination";
 import { Bone, Button, Callout, Card, CardHead, MONO, SearchField, Segmented, Sparkbars, TableHead, TableRow } from "../kit/primitives";
 import { RunTreeBody } from "../run-tree";
 import { InsideView } from "../run-subagents";
+import { silenceLine } from "@/lib/silent-run";
 import { Pick } from "../select";
 import { OwnOnlyLine } from "../own-only";
 import { StartedBy, startedByOf } from "../started-by";
@@ -238,6 +239,7 @@ const STEPS = 100;
 /** One run: its figures, the agents and sub-runs in it, what it filed, and its steps. */
 export function RunRecord({ run, onFinding }: { run: AppRunRecord; onFinding: (id: string) => void }) {
   const [all, setAll] = useState(false);
+  const now = useNow(Boolean(run.silent), 30_000);
   const steps = all ? run.entries : run.entries.slice(0, STEPS);
   const started = startedByOf(run.startedBy);
   return (
@@ -254,6 +256,7 @@ export function RunRecord({ run, onFinding }: { run: AppRunRecord; onFinding: (i
             ...(run.model ? [{ label: "Model", value: run.model }] : []),
             ...(started ? [{ label: "Started by", value: <StartedBy value={started} /> }] : []),
             ...(run.waitingOn ? [{ label: "Waiting on", value: run.waitingOn }] : []),
+            ...(run.silent ? [{ label: "Agent", value: <span suppressHydrationWarning>{silenceLine(run.silent, now)}</span> }] : []),
           ]}
         />
         {!run.contentShown && <Callout>Prompts, replies and error text are hidden. They need a role that can read run content.</Callout>}
