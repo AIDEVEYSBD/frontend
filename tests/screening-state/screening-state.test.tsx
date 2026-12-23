@@ -66,7 +66,7 @@ describe("screening is said as it is in this environment", () => {
     expect(line).toContain("Content screening is off on this sandbox.");
     expect(line).not.toMatch(/Not answering|outage/);
     say("ready", DOWN);
-    expect(text(createElement(ScreenerHealthLine))).toContain("Not answering");
+    expect(text(createElement(ScreenerHealthLine))).toContain("Not working in this environment");
   });
 
   it("an app on Enforce is refused, not let through, unless the deployment lets an outage pass", () => {
