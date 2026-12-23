@@ -10,7 +10,8 @@ export type ScreeningState =
   | { kind: "reading"; asked?: boolean }
   /** The check could not be read, or says it does not know. */
   | { kind: "unverified" }
-  | { kind: "down"; failClosed: boolean; at?: string }
+  /** `paused`: what is not being checked for now, after an outage; the rest is. Absent: the screener does not answer at all. */
+  | { kind: "down"; failClosed: boolean; at?: string; paused?: string }
   /** No screener is set up here: off, not broken. `said`: the service's own sentence for it. */
   | { kind: "off"; failClosed: boolean; said: string }
   /** `childSafety`: whether the screener in use checks it; null when the service does not say. */
@@ -22,12 +23,21 @@ export function screeningOffWords(health: { detail?: unknown } | null | undefine
   return d.not_set_up === true ? (typeof d.detail === "string" && d.detail) || "Content screening is not configured in this environment." : "";
 }
 
+/** What the copy of Saros that answered is not sending for checking now, after an outage, and since when (`detail.paused`). */
+export function pausedChecks(health: { detail?: unknown } | null | undefined): { what: string; since: string }[] {
+  const said = ((health?.detail ?? {}) as { paused?: unknown }).paused;
+  if (!Array.isArray(said)) return [];
+  return said.flatMap((p) => (p && typeof p.what === "string" && p.what ? [{ what: p.what, since: typeof p.since === "string" ? p.since : "" }] : []));
+}
+
 export function screeningStateOf(status: "loading" | "ready" | string, health: { ok?: unknown; implementation?: unknown; fail_closed?: unknown; detail?: unknown } | null | undefined): ScreeningState {
   if (status === "loading") return { kind: "reading" };
   if (status !== "ready" || !health) return { kind: "unverified" };
   const off = screeningOffWords(health);
   if (off) return { kind: "off", failClosed: health.fail_closed !== false, said: off };
   const d = (health.detail ?? {}) as { child_safety?: unknown; checking?: unknown; checked_at?: unknown; own_template?: unknown };
+  const paused = pausedChecks(health).map((p) => p.what).join(", ");
+  if (paused) return { kind: "down", failClosed: health.fail_closed !== false, paused };
   if (health.ok !== true && health.ok !== false && d.checking === true) return { kind: "reading", asked: true };
   if (health.ok === false) return { kind: "down", failClosed: health.fail_closed !== false, ...(typeof d.checked_at === "string" ? { at: d.checked_at } : {}) };
   if (health.ok !== true) return { kind: "unverified" };
@@ -47,6 +57,7 @@ export const childSafetyUnsure = (s: ScreeningState) => s.kind === "unverified" 
 export function childSafetyWords(s: ScreeningState, on = "Child safety always blocks, in both modes."): string {
   if (s.kind === "reading") return "";
   if (childSafetyUnsure(s)) return CHILD_UNVERIFIED;
+  if (s.kind === "down" && s.paused) return `Child safety: not checked now for ${s.paused}.`;
   if (s.kind === "answering") return s.childSafety ? on : s.own ? CHILD_NOT_IN_OWN : CHILD_NOT_CHECKED;
   return CHILD_NOT_CHECKED;
 }
@@ -60,7 +71,7 @@ export function screeningDownWords(s: ScreeningState, mode: ScreeningMode | null
   const through = "Calls go through and aren't screened.";
   const refused = "Calls that need screening are refused.";
   const then = !s.failClosed || mode === "monitor" ? through : mode === "enforce" ? refused : `${MODE_LABEL.monitor}: calls go through and aren't screened. ${MODE_LABEL.enforce}: they are refused.`;
-  return `Screening: not working in this environment. ${then}`;
+  return s.paused ? `Screening: paused after an outage for ${s.paused}. ${then}` : `Screening: not working in this environment. ${then}`;
 }
 
 /** The detection families only a screener finds (backend alerts/families.py `REVIEWED`, and its own outages). */
