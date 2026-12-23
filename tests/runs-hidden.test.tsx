@@ -106,5 +106,9 @@ describe("an app whose runs the reader can't see", () => {
     const seen = { completions: 1, cost: 0, unpriced: 0, controls_fired: 3 };
     expect(totalsOf([chat(null, true)]).fired).toMatchObject({ value: "Not shown", note: "without 1 whose runs you can't see" });
     expect(totalsOf([chat(seen), chat(null, true)]).fired).toMatchObject({ value: "3", partial: true });
+    const none = { calls: 0, cost_usd: 0, unpriced_calls: 0 };
+    expect(totalsOf([chat(null, true)], undefined, none).spend.value).toBe("Not shown");
+    expect(totalsOf([chat(null, true)], undefined, { calls: 2, cost_usd: 1, unpriced_calls: 0 }).spend.note).toBe("2 model calls you can see");
+    expect(totalsOf([chat(seen)], undefined, none).spend.value).not.toBe("Not shown");
   });
 });

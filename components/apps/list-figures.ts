@@ -34,11 +34,15 @@ export interface Spend30 {
   unpriced_calls: number;
 }
 
-function spendOf(s: Spend30 | null): Figure {
+function spendOf(s: Spend30 | null, hidden: boolean): Figure {
   if (!s) return { value: "not read", partial: true, note: "not read" };
+  if (hidden && !s.calls) return { value: "Not shown", partial: true, note: "only for runs you can see" };
   const unpriced = s.unpriced_calls ? `${s.unpriced_calls.toLocaleString("en-GB")} call${s.unpriced_calls === 1 ? "" : "s"} with no price set` : "";
-  return { value: s.cost_usd === null ? "no price set" : money(s.cost_usd), partial: unpriced !== "", note: unpriced || `${s.calls.toLocaleString("en-GB")} model call${s.calls === 1 ? "" : "s"}` };
+  return { value: s.cost_usd === null ? "no price set" : money(s.cost_usd), partial: unpriced !== "" || hidden, note: unpriced || `${s.calls.toLocaleString("en-GB")} model call${s.calls === 1 ? "" : "s"}${hidden ? " you can see" : ""}` };
 }
+
+/** Whether the register says the reader does not see this app's runs. */
+export const runsHidden = (r: AppRow): boolean => Boolean(r.application?.runsHidden || r.register?.runsHidden || r.entry?.register?.runsHidden);
 
 export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD, spend: Spend30 | null = null): { blocked: Figure; fired: Figure; spend: Figure } {
   const blocked = rows.filter(isBlocked).length;
@@ -71,7 +75,8 @@ export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD, sp
       partial: appsUnknown || hidden > 0,
       note: [notRead, unseen].filter(Boolean).join(", ") || "chatbots: refusals and screening hits",
     },
-    spend: spendOf(spend),
+    // Any app whose runs the reader cannot see may have spent: the sum is then only of what they see.
+    spend: spendOf(spend, rows.some(runsHidden)),
   };
 }
 
