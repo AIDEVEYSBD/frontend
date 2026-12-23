@@ -73,16 +73,18 @@ describe("Users and access rows", () => {
 
 describe("who can approve, from live roles and grants", () => {
   const apps: App[] = [{ name: "saros", id: null, label: "Saros", workloadId: null, builtIn: true, actions: [], scopes: [], roles: [
-    { name: "platform_admin", label: null, builtIn: true, actions: ["view", "iam"] },
-    { name: "access_admin", label: null, builtIn: false, actions: ["iam"] },
+    { name: "platform_admin", label: null, builtIn: true, actions: ["view", "iam", "approve"] },
+    { name: "access_admin", label: null, builtIn: false, actions: ["view", "iam", "approve"] },
+    { name: "governance_admin", label: null, builtIn: true, actions: ["iam", "approve"] },
     { name: "auditor", label: null, builtIn: false, actions: ["view", "identity"] },
   ] }];
-  it("lists every live holder of a role that changes access, the asker left out", () => {
+  it("lists every live holder of roles that approve and open Saros, the asker left out", () => {
     const grants = [
       grant("a", { kind: "user", id: "me", label: "Me" }, "saros", "platform_admin"),
       grant("b", { kind: "user", id: "u2", label: "Admin Two" }, "saros", "platform_admin"),
       grant("c", { kind: "user", id: "u3", label: "Access Three" }, "saros", "access_admin"),
       grant("d", { kind: "user", id: "u4", label: "Auditor Four" }, "saros", "auditor"),
+      grant("f", { kind: "user", id: "u6", label: "Shut out Six" }, "saros", "governance_admin"),
       grant("e", { kind: "user", id: "u5", label: "Waiting Five" }, "saros", "platform_admin", { state: "pending" }),
     ];
     expect(approvers(apps, grants, { userId: "me" })).toEqual(["Access Three", "Admin Two"]);

@@ -25,6 +25,7 @@ export function whyText(row: Pick<Holder, "kind" | "name">, app: string, action:
   if (e.blocked) return `No. ${row.name} is ${/held/.test(e.blocked) ? "kept out" : "disabled"}, so nothing they hold applies.`;
   if (e.allowed) return e.because?.length ? "Yes, because of this access:" : `Yes. ${row.name} was made with this permission.`;
   if (/^only a key or a service/.test(e.reason ?? "")) return "No. Only a key or a service can do this, whatever a person holds.";
+  if (/never let in/.test(e.reason ?? "")) return `No. ${they} is never let in for this, whatever its role includes.`;
   if (/can never hold/.test(e.reason ?? "")) return `No. ${they} can never be given this.`;
   const gives = (g: Grant) => action === ENTER || apps?.find((a) => a.name === app)?.roles?.find((r) => r.name === g.role)?.actions.includes(action);
   if (e.holds?.some(gives)) return placed ? "No. The access that includes this applies in other places:" : "Not everywhere. The access that includes this applies only here:";

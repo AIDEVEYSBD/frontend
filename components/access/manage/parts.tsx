@@ -232,17 +232,21 @@ const words = (c: EffectCount): string =>
   ([[c.people, "person", "people"], [c.groups, "group", "groups"], [c.machines, "machine", "machines"]] as const)
     .filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(", ");
 
-/** "3 people gain access; 1 machine loses access", or that nobody's access changes. */
-export function effectLine(e: Pick<Effect, "gains" | "loses">): string {
+/** "3 people gain access; 1 machine loses access", or that nobody's access changes: never where not everything could be checked. */
+export function effectLine(e: Pick<Effect, "gains" | "loses" | "complete">): string {
   const g = words(e.gains), l = words(e.loses);
   const single = (c: EffectCount) => c.people + c.groups + c.machines === 1;
-  if (!g && !l) return "Nobody gains or loses access by this.";
-  return [g && `${g} ${single(e.gains) ? "gains" : "gain"} access`, l && `${l} ${single(e.loses) ? "loses" : "lose"} access`].filter(Boolean).join("; ") + ".";
+  const part = e.complete === false;
+  if (!g && !l) return part ? "Somebody may gain or lose access: this could not be checked in full." : "Nobody gains or loses access by this.";
+  return [g && `${g} ${single(e.gains) ? "gains" : "gain"} access`, l && `${l} ${single(e.loses) ? "loses" : "lose"} access`].filter(Boolean).join("; ") + "." + (part ? " This list is not complete." : "");
 }
+
+const PLACES_SAID = 10;
+const placesText = (where: string[]) => (where.length > PLACES_SAID ? `${where.slice(0, PLACES_SAID).join(", ")} and more places` : where.join(", "));
 
 /** What an act list says: "Run scan at Germany, France; View everywhere". */
 export function actsText(acts: EffectAct[]): string {
-  return acts.map((a) => `${(a.means || a.action).replace(/\.$/, "")} ${a.where.length === 1 && a.where[0] === "Everywhere" ? (a.action === "enter" ? "" : "everywhere") : `at ${a.where.join(", ")}`}`.trim()).join("; ");
+  return acts.map((a) => `${(a.means || a.action).replace(/\.$/, "")} ${a.where.length === 1 && a.where[0] === "Everywhere" ? (a.action === "enter" ? "" : "everywhere") : `at ${placesText(a.where)}`}`.trim()).join("; ");
 }
 
 const KIND: Record<string, string> = { user: "Person", group: "Group", machine: "Machine" };

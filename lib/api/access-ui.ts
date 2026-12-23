@@ -539,6 +539,8 @@ export interface Effect {
   /** Rows past the ones listed. */
   more: number;
   notes: string[];
+  /** False: somebody has too many places to check them all, so more may gain or lose access than is listed. */
+  complete?: boolean;
   /** The change applies with nobody to approve it: the only admin there has ever been appoints the second. */
   atOnce?: boolean;
 }
@@ -780,6 +782,7 @@ export function readEffect(body: unknown): Effect {
     rows: rows(body, "rows").map((x) => ({ principal: readPrincipal(obj(x).principal), app: need(obj(x), "effect row", "app"), appLabel: str(obj(x).app_label) ?? "", gains: acts(obj(x).gains), loses: acts(obj(x).loses) })),
     more: Number(o.more ?? 0),
     notes: strings(o.notes),
+    complete: o.complete !== false,
     atOnce: o.at_once === true,
   };
 }
