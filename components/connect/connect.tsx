@@ -349,7 +349,7 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
         <div role="status" aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: busy || got || error ? 0 : -12 }}>
           {busy && <StepLine state="next">Checking the key, approval, model, limits and screening</StepLine>}
           {error && <Failed>The test did not run. {error}</Failed>}
-          {got && !wrong.length && <p style={{ ...SMALL, color: "var(--ar-ok)" }}>Nothing is wrong on Saros&apos;s side.</p>}
+          {got && !wrong.length && <p style={{ ...SMALL, color: "var(--ar-ok)" }}>Nothing found wrong. In the last day Saros refused no call it can link to this app.</p>}
           {got && wrong.length > 0 && (
             <div style={{ margin: "0 -18px" }}>
               <Lines label="What the test found">
