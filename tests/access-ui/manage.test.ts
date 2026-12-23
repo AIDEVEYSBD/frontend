@@ -94,7 +94,7 @@ describe("how long a sign-in lasts", () => {
   });
   it("says which times each kind of app follows, and names what does not hold", () => {
     const [oidc, saml] = appsHeldLines({ oidc: ["longest", "idle"], saml: ["longest"] });
-    expect(oidc).toEqual({ held: true, text: "Apps that sign in with OpenID Connect follow both times." });
+    expect(oidc).toEqual({ held: true, text: "Apps that sign in with OpenID Connect follow both times. Idle counts only for an app that checks with Saros while it is used." });
     expect(saml.held).toBe(false);
     expect(saml.text).toContain("follow the longest time. The idle time does not reach them");
     expect(appsHeldLines({ oidc: [], saml: [] }).every((l) => l.text.includes("do not follow these times"))).toBe(true);

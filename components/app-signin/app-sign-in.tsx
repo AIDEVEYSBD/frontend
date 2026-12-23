@@ -57,7 +57,7 @@ export function AppSignIn({ app }: { app: string }) {
         <Card as="section">
           <CardHead title="Sign-in" />
           <div style={{ padding: "28px 18px", display: "grid", justifyItems: "center", gap: 12, textAlign: "center" }}>
-            <p style={{ ...BODY, maxWidth: 460 }}>This app does not sign people in through Saros yet. Set it up and Saros gives you the values for the app&apos;s team.</p>
+            <p style={{ ...BODY, maxWidth: 460 }}>No OpenID Connect sign-in is set up for this app. Set it up and Saros gives you the values for the app&apos;s team.</p>
             <Button variant="primary" disabled={gate.off} onClick={() => setSetup(true)}>
               Set up sign-in
             </Button>
