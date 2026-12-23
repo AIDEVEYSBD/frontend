@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useResource } from "@/components/shell/resource";
+import { displayIn, useNames } from "@/lib/names";
 import { stamp } from "@/lib/when";
 import { DrillModal } from "../drill";
-import { Named } from "../named";
 import { controlName } from "../observability-shared";
 import { Button, Mono } from "../ui";
 import { ReadState } from "./area";
@@ -74,6 +74,7 @@ const nameOf = (control: string) => controlName(control) || control || "No contr
 
 /** The controls that refused, each with its count (picking one lists its calls only), over the calls themselves. */
 export function RefusedList({ read, control, onPick }: { read: Refusals; control: string; onPick: (control: string) => void }) {
+  const names = useNames();
   if (!read.total && !control) return <p className="px-4 py-4 text-[12px] text-dim">No call was refused inside a run.</p>;
   return (
     <>
@@ -90,9 +91,7 @@ export function RefusedList({ read, control, onPick }: { read: Refusals; control
             <span className="tnum text-faint">{stamp(e.at) || "—"}</span>
             <span className="font-medium text-fg">{nameOf(e.control)}</span>
             <span className="min-w-0 grow text-dim">{e.title}</span>
-            <span className="text-dim">
-              <Named id={e.agent} />
-            </span>
+            <span className="text-dim">{displayIn(names, e.agent)}</span>
             {e.run && (
               <a href={`/runs?id=${encodeURIComponent(e.run)}`} className="focusable rounded-sm underline">
                 <Mono className="text-[11px]">{e.run}</Mono>

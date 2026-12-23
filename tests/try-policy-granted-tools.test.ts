@@ -39,7 +39,7 @@ describe("trying an external agent's policy", () => {
     expect(out).toContain("gate_at");
   });
   it("an agent is shown by its name, in the simulator and beside a refused call", () => {
-    holdNames([{ id: "ext-1", name: "Desk agent", label: "Desk agent", kind: "agent", state: "live" } as never]);
+    holdNames([{ id: "ext-1", name: "ext-1", title: "Desk agent", label: "ext-1", titleLabel: "Desk agent", kind: "agent", state: "live" } as never]);
     expect(textOf(html(createElement(SimulatePanel, { agents: null, attached: { "ext-1": {} }, preset: null })))).toContain("Desk agent");
     const read = { total: 1, controls: [], entries: [{ id: "1", run: null, at: "", agent: "ext-1", control: "breaker", title: "refused" }] };
     expect(textOf(html(createElement(RefusedList, { read, control: "", onPick: () => {} })))).toContain("Desk agent");
