@@ -1,5 +1,6 @@
 "use client";
 
+import { modeName } from "@/lib/rule-mode";
 import { type ReactNode } from "react";
 import { Button, Mono, Status } from "../ui";
 import { useDoor } from "../pending";
@@ -110,7 +111,7 @@ export function RecordRows({ w }: { w: RegisterRow }) {
       </Row>
       <Row k="Scopes">{w.scopes.length ? w.scopes.join(", ") : <span className="text-faint">None: only access that applies everywhere</span>}</Row>
       <Row k="Use case">{w.use_case ? `${w.use_case.name} (${w.use_case.state.replace("_", " ")})` : <Empty why="No use case names it" />}</Row>
-      <Row k="Screening mode">{w.screening_mode ?? <Empty why="Not recorded for this kind" />}</Row>
+      <Row k="Content and risk rules">{w.rule_mode ? modeName(w.rule_mode.mode) : <Empty why="Not recorded for this kind" />}</Row>
       <Row k="Version">{w.version !== null ? versionCell(w) : cap(versionCell(w))}</Row>
       <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <Mono className="text-[11px]">{w.last_run.id}</Mono></> : "No run yet"}</Row>
       <Row k="Placement">{cap(placementCell(w))}</Row>

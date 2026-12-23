@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import { DrillModal } from "../drill";
 import { Button, Chip } from "../kit/primitives";
-import { answerItem } from "@/lib/api/approvals-ui";
+import { answerItem, isWorkload } from "@/lib/api/approvals-ui";
+import type { ScreeningMode } from "@/lib/api/security-ui";
+import { approveOff, askedMode } from "@/lib/rule-mode";
+import { ModeChoice } from "../apps/rule-mode";
 import { getJson } from "@/lib/api/http";
 import { BUNDLE_PATH, bundleOf } from "@/lib/api/onboarding";
 import type { BundleRead } from "../onboarding/logic";
@@ -38,11 +41,15 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
       live = false;
     };
   }, [group.workload]);
+  const [mode, setMode] = useState<ScreeningMode | "">("");
   const parts = inTurn(group.items, bundle);
+  // The agent's or application's own part carries the choice of how its rules apply, while this person may still take it.
+  const own = parts.find((p) => isWorkload(p) && p.can_answer !== false && states[p.id]?.state !== "approved") ?? null;
+  const off = own ? approveOff(mode) : "";
   const approve = async () => {
     setBusy(true);
     const next = await approveInTurn(parts, states, bundle, async (i) => {
-      const r = await answerItem(i, "approve", {});
+      const r = await answerItem(i, "approve", isWorkload(i) && mode ? { mode } : {});
       return r.ok ? { ok: true } : { ok: false, message: r.message };
     }, (id, s) => setStates((x) => ({ ...x, [id]: s })));
     setStates(next);
@@ -59,11 +66,12 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
       onClose={() => !busy && onClose()}
       foot={
         <>
+          {off && <span className="mr-auto self-center text-[12px] text-dim">{off}</span>}
           <Button variant="secondary" h={32} disabled={busy} onClick={onClose}>
             {allDone && ran ? "Close" : "Cancel"}
           </Button>
           {!(allDone && ran) && (
-            <Button variant="primary" h={32} disabled={busy} onClick={() => void approve()}>
+            <Button variant={off ? "disabled" : "primary"} h={32} disabled={busy || Boolean(off)} title={off || undefined} onClick={() => void approve()}>
               {busy ? "Approving…" : ran ? "Approve the rest" : "Approve"}
             </Button>
           )}
@@ -94,6 +102,7 @@ export function GroupApproveDialog({ group, onClose, onAnswered, onOpenPart }: {
             </div>
           );
         })}
+        {own && <ModeChoice value={mode} onPick={setMode} asked={askedMode(own.detail.policy)} />}
         {ran && <p role="status" className="m-0 text-[12.5px] text-dim">{turnLine(parts, states)}</p>}
       </div>
     </DrillModal>
