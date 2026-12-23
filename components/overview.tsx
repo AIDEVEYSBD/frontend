@@ -103,7 +103,7 @@ function toolDrill(f: EstateFigures, win: Win) {
   };
 }
 
-const PRINCIPAL_KIND: Record<string, string> = { person: "A person", key: "An API key", service: "A service" };
+const PRINCIPAL_KIND: Record<string, string> = { person: "A person", key: "An API key", service: "A service", app: "An app, not a person" };
 
 /** A person's (or a key's, or a service's) row opens what they started and spent over the window. */
 function personDrill(f: EstateFigures, win: Win) {
@@ -384,7 +384,7 @@ function Overview() {
             action={<MeasureSwitch label="Rank people by" value={peopleMeasure} onChange={setPeopleMeasure} options={RUN_MEASURES} />}
             footer={
               <>
-                <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys and services included` : "Who started the runs and made the calls"}</FootNote>
+                <FootNote>{people.top.length ? `${people.top.length} of ${plural(people.of, "person", "people")}, keys, services and apps included` : "Who started the runs and made the calls"}</FootNote>
                 <Button size="sm" href="/access/users">
                   View all
                 </Button>
