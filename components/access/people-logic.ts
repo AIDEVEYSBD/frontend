@@ -7,6 +7,11 @@ import type { App, Grant, Reviews, ScopeValue, User } from "@/lib/api/access-ui"
 /** The app that is Saros itself (authz catalog `SAROS`): its roles are the console's roles. */
 export const SAROS_APP = "saros";
 
+/** Why a role of Saros itself is given everywhere (authz/admin.py `_saros_everywhere`); a machine never signs in, so it may have places. */
+/** Where a role of this app applies before anyone chose: a Saros role held by a person or a group is always everywhere, so it is not asked. */
+export const whereOf = (app: string, machine = false): "everywhere" | null => (app === SAROS_APP && !machine ? "everywhere" : null);
+export const SAROS_EVERYWHERE_LINE = "Saros roles apply everywhere: someone limited to some places could not sign in. To limit by place, give a role of one of the apps.";
+
 /** A person as `GET /api/iam/users` answers them: the sign-in register (team, hold, last seen, live sessions). */
 export interface SignedIn {
   sub: string;
@@ -32,7 +37,12 @@ export interface AccessRow {
   /** Live and waiting grants. */
   grants: Grant[];
   waiting: number;
+  /** A review of one of their grants is due now. */
   reviewDue: boolean;
+  /** The next review date still ahead, within the time the reviews list looks at. */
+  reviewBy?: string | null;
+  /** Flagged as a person: added beforehand and signed in for the first time since, or moved or left in the directory. */
+  toCheck?: boolean;
   held: boolean;
   /** The earliest end of a live grant, ISO; null when none ends. */
   ends: string | null;
@@ -60,9 +70,16 @@ export function signedInOf(u: Pick<User, "subject" | "googleSub" | "entraOid" | 
 /** Whether a grant ends (expires) before `now`. */
 const live = (g: Grant, now: number) => g.state !== "revoked" && !g.revokedAt && g.state !== "expired" && !(g.expiresAt && Date.parse(g.expiresAt) <= now);
 
+/** What the reviews list says of these grants: due now (its date passed, or it is flagged), or the next date still ahead. */
+export function reviewOf(grants: readonly Grant[], reviews: Reviews | null, now: number): { reviewDue: boolean; reviewBy: string | null } {
+  const flagged = new Set((reviews?.flagged ?? []).map((g) => g.id)), listed = new Set((reviews?.due ?? []).map((g) => g.id));
+  const dated = grants.filter((g) => listed.has(g.id));
+  const ahead = dated.map((g) => g.reviewDueAt).filter((d): d is string => d !== null && Date.parse(d) > now).sort();
+  return { reviewDue: grants.some((g) => flagged.has(g.id)) || dated.length > ahead.length, reviewBy: ahead[0] ?? null };
+}
+
 /** The rows: every Saros user, then every directory group that holds a live or waiting grant. */
 export function accessRows(users: readonly User[], people: readonly SignedIn[], grants: readonly Grant[], reviews: Reviews | null, now: number): AccessRow[] {
-  const due = new Set([...(reviews?.due ?? []), ...(reviews?.flagged ?? [])].map((g) => g.id));
   const held = (g: Grant[]) => g.filter((x) => live(x, now));
   const ends = (g: Grant[]) => g.filter((x) => x.state !== "pending" && x.expiresAt).map((x) => x.expiresAt as string).sort()[0] ?? null;
   const rows: AccessRow[] = users.map((u) => {
@@ -77,7 +94,8 @@ export function accessRows(users: readonly User[], people: readonly SignedIn[], 
       signedIn: s,
       grants: mine,
       waiting: mine.filter((g) => g.state === "pending").length,
-      reviewDue: mine.some((g) => due.has(g.id)) || u.reviewFlag === true,
+      ...reviewOf(mine, reviews, now),
+      toCheck: u.reviewFlag === true,
       // Held out (signed out everywhere, let back in from here); an account disabled in the access data is its own state (Enable).
       held: u.held === true || Boolean(s?.disabled_at),
       ends: ends(mine),
@@ -96,11 +114,17 @@ export function accessRows(users: readonly User[], people: readonly SignedIn[], 
       signedIn: null,
       grants: gs,
       waiting: gs.filter((g) => g.state === "pending").length,
-      reviewDue: gs.some((g) => due.has(g.id)),
+      ...reviewOf(gs, reviews, now),
       held: false,
       ends: ends(gs),
     });
   return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** When someone signed in and was turned away, while they still hold no Saros role everywhere; null otherwise. */
+export function turnedAwayAt(r: Pick<AccessRow, "grants" | "held" | "user">): string | null {
+  if (r.held || r.user?.state === "disabled") return null;
+  return r.grants.some((g) => g.app === SAROS_APP && g.state !== "pending" && g.global) ? null : (r.user?.turnedAwayAt ?? null);
 }
 
 export type RowFilter = "all" | "waiting" | "review" | "held" | "none";
@@ -108,7 +132,7 @@ export type RowFilter = "all" | "waiting" | "review" | "held" | "none";
 export const ROW_FILTERS: { value: RowFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "waiting", label: "Waiting for approval" },
-  { value: "review", label: "Review due" },
+  { value: "review", label: "To review" },
   { value: "held", label: "Held out" },
   { value: "none", label: "No access" },
 ];
@@ -117,8 +141,8 @@ export function filterRows(rows: readonly AccessRow[], f: RowFilter, query: stri
   const q = lower(query);
   return rows.filter((r) => {
     if (f === "waiting" && !r.waiting) return false;
-    if (f === "review" && !r.reviewDue) return false;
-    if (f === "held" && !r.held) return false;
+    if (f === "review" && !r.reviewDue && !r.reviewBy && !r.toCheck) return false;
+    if (f === "held" && !r.held && r.user?.state !== "disabled") return false; // a disabled account is kept out as well
     if (f === "none" && r.grants.length) return false;
     if (!q) return true;
     const hay = [r.name, r.email, r.signedIn?.team, ...r.grants.map((g) => `${g.app} ${g.role}`)].map(lower).join(" ");
@@ -149,6 +173,22 @@ export function mayText(app: Pick<App, "actions">, role: { actions: readonly str
   // Each action's own words without their closing full stop; a list whose items hold commas is split by semicolons.
   const said = role.actions.map((a) => (app.actions?.find((x) => x.name === a)?.means || words(a)).trim().replace(/\.$/, ""));
   return said.length ? said.join(said.some((x) => x.includes(",")) ? "; " : ", ") : "Nothing yet";
+}
+
+/** Whom each of Saros's own roles is for, in one line. What each may do is behind "Details". */
+const FOR: Record<string, string> = {
+  platform_admin: "For the people who run Saros and decide who has access",
+  governance_admin: "For the people who approve and manage access and settings",
+  operator: "For teams that add and run their own apps",
+  auditor: "For people who read and change nothing",
+};
+
+/** One short line for a role: whom it is for, or the first things an app's own role may do. */
+export function roleLine(app: Pick<App, "name" | "actions">, role: { name: string; actions: readonly string[] }): string {
+  const known = app.name === SAROS_APP ? FOR[role.name] : undefined;
+  if (known) return known;
+  const more = role.actions.length - 2;
+  return `May: ${mayText(app, { actions: role.actions.slice(0, 2) })}${more > 0 ? `, and ${more} more` : ""}`;
 }
 
 /** The directory's attributes on a person (`attributes.entra`), in plain words: "Department: Claims"; ids and empty values left out. */
@@ -192,9 +232,26 @@ export function approvers(apps: readonly App[] | null, grants: readonly Grant[] 
   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
 }
 
+/** Said before the only admin appoints the second: nobody could approve it, so it applies at once, and the audit trail says so. */
+export const ONLY_ADMIN_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it. From then on, a second admin approves every access change.";
+
+/** The same where second-person approval is off: no second admin follows. */
+export const ONLY_ADMIN_ALONE_LINE = "You are the only admin, so this applies at once. The audit trail records that nobody approved it.";
+
+/** Who may approve an access change: their names, null when it could not be read, or `self`: one person decides here, and the asker may. */
+export type Approvers = string[] | "self" | null;
+
+/** Said on the last step, before an access change is sent. */
+export function beforeLine(who: Approvers): string {
+  if (who === "self") return "It waits in Approvals. You can approve it yourself, unless it gives you access.";
+  if (who === null) return "A second admin approves it before it applies.";
+  return who.length ? `A second admin approves it before it applies: ${who.join(", ")}.` : "A second admin approves it before it applies, and nobody else can yet.";
+}
+
 /** What a sent access change says, from what the service answered and who may approve it. */
-export function sentLine(pending: boolean, who: string[] | null): string {
+export function sentLine(pending: boolean, who: Approvers): string {
   if (!pending) return "Done: the access is in place now.";
+  if (who === "self") return "Waiting for approval: open Approvals to approve it yourself. Nothing changes until then.";
   if (who === null) return "Waiting for a second admin to approve it. Nothing changes until then.";
   if (!who.length) return "Waiting for a second admin, but nobody else can approve access yet: give a second person the platform admin role first.";
   return `Waiting for a second admin: ${who.join(", ")}. Nothing changes until one of them approves.`;
@@ -370,3 +427,6 @@ export function eventText(e: TrailEvent): string {
   const by = actor === "env-seed" ? "the role map" : actor;
   return typeof by === "string" && by ? `${what}, by ${by}` : what;
 }
+
+/** Why a person is flagged, and what clears it. Saros flags on both, and does not keep which one it was. */
+export const TO_CHECK_LINE = "Someone added beforehand has signed in for the first time, or this person moved or left in the directory. Check it is who you meant and their access fits, then choose Mark as reviewed.";

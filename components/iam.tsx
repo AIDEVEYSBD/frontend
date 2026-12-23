@@ -1,4 +1,5 @@
 "use client";
+import { HiddenSecret } from "./kit/HiddenSecret";
 import { Failure } from "./pending";
 
 import { IapAccess } from "./iap-access";
@@ -40,6 +41,8 @@ import { IdentityRoster, NO_FILTER, keyToReview, rosterFilterOf, rosterHref, typ
 import { IdentityPage, OwnerDialog, type IamActions, type OwnerDraft } from "./identity-page";
 import { ConfirmModal, DrillModal, RecordModal } from "./drill";
 import { PageHeader } from "./section";
+import { waits } from "@/components/inbox/waiting";
+import { setBlock } from "@/lib/waiting";
 
 /** The page's name, as the shell's navigation labels it. */
 /** The page title, the same as the navigation's label. Drawn as a literal below so shell's title check (tests/nav.test.ts, W-shell-20) reads it. */
@@ -244,8 +247,8 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
     );
   const disconnectService = (i: Identity) =>
     act(`service:${i.id}`, () => disconnectIdentity("attached_agent", i.id), () => ({ tone: "warn", text: `${i.name} is disconnected.` }));
-  const blockAgent = (i: Identity, blocked: boolean) =>
-    act(`block:${i.id}`, () => setAttachedPolicy({ id: i.id, blocked }), () => ({ tone: blocked ? "warn" : "ok", text: blocked ? `${i.name} is blocked.` : `${i.name} is unblocked.` }));
+  const blockAgent = (i: Identity, blocked: boolean, reason = "") =>
+    act(`block:${i.id}`, () => setBlock("agent", i.id, blocked, reason), (waiting) => ({ tone: blocked || waits(waiting) ? "warn" : "ok", text: blocked ? `${i.name} is blocked.` : waiting ? `${i.name} stays blocked until a second person approves.` : `${i.name} is unblocked.` }));
   const gateAgent = (i: Identity) => act(`gate:${i.id}`, () => setAttachedPolicy({ id: i.id, gate_at: "write" }), () => ({ tone: "ok", text: `${i.name} now stops for a person at write and above.` }));
   const disconnectServer = (i: Identity) => act(`disconnect:${i.id}`, () => disconnectIdentity("mcp_server", i.id), () => ({ tone: "ok", text: `Disconnected ${i.name} from the registry.` }));
   const removeSecret = (i: Identity) => act(`secret:${i.id}`, () => removeVaultKey(i.id), () => ({ tone: "ok", text: `Removed \${secret:${i.id}} from the vault.` }));
@@ -373,7 +376,7 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
       </Button>
       {notice.secret && (
         <span className="flex w-full flex-wrap items-center gap-2">
-          <Mono className="min-w-0 grow rounded-sm border border-line bg-raise px-2 py-1 text-[11.5px] break-all text-fg">{notice.secret}</Mono>
+          <HiddenSecret key={notice.secret} value={notice.secret} label="the new key" />
           <Button size="sm" variant="solid" tone="ink" onClick={() => navigator.clipboard?.writeText(notice.secret ?? "")}>
             Copy
           </Button>

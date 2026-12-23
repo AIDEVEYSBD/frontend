@@ -8,6 +8,12 @@ import { policyRows } from "@/components/apps/agent-policy";
 import type { AttachedRow } from "@/lib/attached";
 import { html, textOf } from "./harness";
 
+/** The service's own check of its screener, answering: what the lines about screening and child safety are read from. */
+vi.mock("@/components/screener-health", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/screener-health")>()),
+  useScreenerHealth: () => ({ status: "ready", data: { ok: true, implementation: "model_armor", fail_closed: true } }),
+}));
+
 vi.mock("@/lib/use-session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/use-session")>()),
   useSession: () => ({ session: { email: "a@example.com", permissions: ["view", "configure"], appRoles: ["administrator"] }, loaded: true, can: (x: string) => ["view", "configure"].includes(x), signOut: async () => {} }),
@@ -156,7 +162,7 @@ describe("the screening section", () => {
       html(createElement(DetectorList, { mode, off: false, state: "read", detectors: soft, flags: [], onFlags: () => {}, opened: {}, onOpen: () => {} }));
     expect(list("monitor")).toBe("");
     expect(list("enforce").match(/data-detector=/g)).toHaveLength(soft.length);
-    expect(MODE_LINE.monitor).toBe("Every detection is recorded and flagged; child safety still blocks.");
+    expect(MODE_LINE.monitor).toBe("Saros records, flags and alerts. It never refuses, holds or changes a call because of its content.");
   });
 
   it("child safety is one detector over its five places, said in one line", () => {
@@ -230,7 +236,7 @@ describe("the record's read view of an agent's policy", () => {
     const t = text(row());
     expect(t).toContain("Gate: Write, risky and destructive calls wait for a person");
     expect(t).toContain("Tools granted: finding.record");
-    expect(t).toContain("Screening: Enforce");
+    expect(t).toContain("Content and risk rules: Enforce");
     expect(t).toContain("Instruction override (platform), Jailbreak (platform)");
     expect(t).toContain("At some places only: Deployment patterns, Prompt injection and jailbreak (Model Armor)");
     expect(t).toContain("Models it may name: stand-chat");
@@ -239,7 +245,7 @@ describe("the record's read view of an agent's policy", () => {
   });
 
   it("monitor mode reads as every detector flagged, and a failed read of the detectors says so, never \"none\"", () => {
-    expect(text(row({ screening_mode: "monitor" }))).toContain("Flags instead of blocking: Every detector, in monitor mode");
+    expect(text(row({ screening_mode: "monitor" }))).toContain("Flags instead of blocking: Every detector");
     const failed = text(row({ injection: "block" }), null, "GET /api/attached/screening-controls answered 503");
     expect(failed).toContain("could not be read");
     expect(failed).not.toContain("None: every detector blocks");

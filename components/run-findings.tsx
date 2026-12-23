@@ -19,6 +19,19 @@ import { scopedOf } from "@/lib/api/access-ui";
 
 const LIMIT = 200;
 
+/** The agent inside the app that filed a finding, and the one that started it, as the filing call named them. Shared with the Findings page. */
+export function filedByWords(finding: unknown): string {
+  const f = (finding && typeof finding === "object" ? finding : {}) as { run?: unknown; subagent?: unknown; subagent_parent?: unknown };
+  if (!f.run) return "Filed outside a run";
+  if (typeof f.subagent !== "string" || !f.subagent) return "Agent not reported";
+  const parent = typeof f.subagent_parent === "string" && f.subagent_parent ? (f.subagent_parent === "." ? "the run" : f.subagent_parent) : "";
+  return `By ${f.subagent}${parent ? `, under ${parent}` : ""}`;
+}
+
+export function FiledBy({ finding }: { finding: unknown }) {
+  return <span className="text-[11px] text-faint" data-filed-by>{filedByWords(finding)}</span>;
+}
+
 export function RunFindings({ run }: { run: string }) {
   const { answer } = useDoor<FindingList>("findings", { query: { run, limit: LIMIT }, skip: !run });
   const all = `/findings?run=${encodeURIComponent(run)}`;
@@ -73,6 +86,7 @@ export function RunFindings({ run }: { run: string }) {
                 {/* The finding opens over the run; its card's Open page goes to it on Findings. */}
                 <DrillLink href={`${all}&id=${encodeURIComponent(f.id)}`} className="focusable flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5 hover:bg-raise/50">
                   <span className="min-w-0 grow basis-[60%] text-[12px] font-medium break-words text-fg">{f.title || f.id}</span>
+                  <FiledBy finding={f} />
                   <FindingStatusMark status={f.status} />
                 </DrillLink>
               </li>

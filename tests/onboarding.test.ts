@@ -145,7 +145,7 @@ describe("the service's answers", () => {
       { id: "uc", name: "UC", state: "approved", workload: "a", owner: null, registered_by: null, approved_by: { email: "second@example.com" } },
     );
     expect(approved.map((r) => r.state)).toEqual(["done", "done", "done", "done", "done"]);
-    expect(approved[1].line).toBe("by Second · 2026-12-10 03:17 UTC");
+    expect(approved[1].line).toBe("by Second · 10 Dec 2026, 03:17 UTC");
   });
 
   it("says plainly when the use case or the workload is missing, and an application's approval waits like an agent's (W-onboarding-01)", () => {
@@ -160,7 +160,7 @@ describe("the onboarding bundle", () => {
   it("splits an agent into workload, policy and limits, with one owner and the use case without its workload", () => {
     const b = bundleBody(agent({ grants: ["finding.record"], costPerDay: "5", screeningMode: "monitor" }), PRESETS, "wizard-1", true);
     expect(b).toMatchObject({ client_key: "wizard-1", dry_run: true, owner: "owner@example.com", scopes: [] });
-    expect(b.workload).toEqual({ kind: "agent", id: "ticket-triage", name: "Ticket Triage", mode: "sdk", framework: "langgraph", language: "python", card_url: "" });
+    expect(b.workload).toEqual({ kind: "agent", id: "ticket-triage", name: "Ticket Triage", mode: "sdk", framework: "", language: "python", card_url: "" });
     expect(b.policy).toMatchObject({ grants: ["finding.record"], data_class: "internal", model: "big", screening_mode: "monitor" });
     expect(b.limits).toEqual({ cost_per_day_usd: 5 });
     expect(b.use_case).toEqual({ name: "Triage", data_classes: ["public", "internal"], autonomy: "L2", gates: [] });
@@ -319,7 +319,7 @@ describe("a bundle's progress", () => {
   it("names who took a step from the step itself when the service says, so the register is not read for it (W-onboarding-28)", () => {
     const b = bundle([step({ state: "approved", by: "Second Person", at: "2026-12-10T11:20:00Z" })]);
     expect(bundleSaysWho(b)).toBe(true);
-    expect(bundleProgress("agent", b)[1]).toMatchObject({ state: "done", line: "by Second Person · 2026-12-10 11:20 UTC" });
+    expect(bundleProgress("agent", b)[1]).toMatchObject({ state: "done", line: "by Second Person · 10 Dec 2026, 11:20 UTC" });
     const unsaid = bundle([step({ state: "approved" })]);
     expect(bundleSaysWho(unsaid)).toBe(false);
     expect(bundleProgress("agent", unsaid, { workload_approval: "by Second" })[1].line).toBe("by Second");

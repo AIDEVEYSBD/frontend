@@ -80,8 +80,10 @@ describe("the action dialogs (W-onboarding-60, W-onboarding-64)", () => {
     const view = bundleView("application", bundleAnswer(), "second@example.com", {});
     for (const what of ["approve", "changes"] as const) {
       const out = renderToStaticMarkup(createElement(ActionBody, { state: openAction({ what, on: view.waiting[0] }), busy: false, onNote: () => {}, onAct: () => {} }));
-      expect(buttons(out)).toHaveLength(1);
-      expect(buttons(out)[0].text).toBe(what === "approve" ? "Approve" : "Send back");
+      // Approving also draws the two mode choices, which are radios, not actions.
+      const own = buttons(out.replace(/<button[^>]*role="radio"[\s\S]*?<\/button>/g, ""));
+      expect(own).toHaveLength(1);
+      expect(own[0].text).toBe(what === "approve" ? "Approve" : "Send back");
     }
   });
 });
@@ -113,8 +115,8 @@ describe("Request changes follows the inbox's answer for the item (W-onboarding-
     );
     const out = screen(view, { readings: asked });
     expect(out).toContain("Changes asked");
-    expect(out).toContain("Second asked for changes at 2026-12-10 12:30 UTC");
-    expect(utc("2026-12-10T12:30:45Z")).toBe("2026-12-10 12:30 UTC");
+    expect(out).toContain("Second asked for changes at 10 Dec 2026, 12:30 UTC");
+    expect(utc("2026-12-10T12:30:45Z")).toBe("10 Dec 2026, 12:30 UTC");
   });
 });
 
@@ -157,10 +159,10 @@ describe("a machine proposer (W-onboarding-74)", () => {
 describe("the key caption on the status page (W-onboarding-42, W-onboarding-53)", () => {
   it("follows application_approval, and the result's key chip turns green only when the key works", () => {
     const view = bundleView("application", bundleAnswer(), "second@example.com", {});
-    expect(screen(view, { appApproval: "enforce" })).toContain("It is refused until the application is approved.");
+    expect(screen(view, { appApproval: "enforce" })).toContain("Its calls are refused until a platform admin approves it.");
     expect(screen(view, { appApproval: "record" })).toContain("It works now; its approval is recorded");
     expect(screen(view, { appApproval: null })).toContain("which this service does not list");
-    expect(screen(view)).toContain("A new key is minted by rotation on the workload's page.");
+    expect(screen(view)).toContain("Make a new key on its own page.");
     expect([keyWorks({ kind: "application", approvedNow: false }, "record"), keyWorks({ kind: "application", approvedNow: false }, "enforce"), keyWorks({ kind: "application", approvedNow: false }, null), keyWorks({ kind: "agent", approvedNow: false }, "record"), keyWorks({ kind: "agent", approvedNow: true }, null)]).toEqual([true, false, false, false, true]);
   });
 });

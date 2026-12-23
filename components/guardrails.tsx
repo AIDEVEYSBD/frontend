@@ -1,5 +1,6 @@
 "use client";
 import { AnswerFailure } from "./pending";
+import { Named } from "./named";
 import { firingOf } from "@/lib/guardrails-watch";
 import { ask, type Answer } from "@/lib/api/pending";
 
@@ -578,7 +579,7 @@ export function Guardrails() {
               <span className="truncate text-[11.5px] text-fg" title={e.title}>{e.title}</span>
               <span className="truncate text-[10.5px] text-faint" title={e.detail}>{e.detail}</span>
             </span>
-            <span className="text-[10.5px] break-all text-ghost max-sm:basis-full sm:shrink-0 sm:break-normal">{e.agent}{e.node ? ` · ${e.node}` : ""}</span>
+            <span className="text-[10.5px] break-all text-ghost max-sm:basis-full sm:shrink-0 sm:break-normal"><Named id={e.agent} />{e.node ? ` · ${e.node}` : ""}</span>
           </DrillLink>
         ))}
       </section>}

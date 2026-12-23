@@ -7,11 +7,13 @@ import { RadioCards } from "../../pick/wizard";
 import { createGrant, readGrants, readMachines, readUsers, sentenceOf, type App, type Scopes, type Where } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { useSession } from "@/lib/use-session";
-import { SAROS_APP, appName, groupsOffered, mayText, sentLine, words } from "../people-logic";
+import { ONLY_ADMIN_ALONE_LINE, ONLY_ADMIN_LINE, beforeLine, SAROS_APP, appName, groupsOffered, roleLine, sentLine, whereOf, words } from "../people-logic";
 import { COMBINE_LINE, SELF_LINE, scopeOptions, useScopes, whereText } from "../who-picker";
 import { useApprovers } from "../use-approvers";
+import { MachineLimit, PersonLimit } from "../apps/machine-limit";
+import { RoleDetails } from "../role-details";
 import { Choose, EffectBlock, HINT, Labelled, TaskDialog, Text, Ticket, mayGo, useEffectOf, type Option } from "./parts";
-import { GIVE_STEPS, giveBody, giveChange, machineKind, newDraft, openApps, stepProblems, type Draft, type HolderKind } from "./logic";
+import { GIVE_STEPS, giveBody, giveChange, giveSteps, machineKind, newDraft, openApps, stepProblems, type Draft, type HolderKind } from "./logic";
 
 /**
  * Give access: who (a person, a group or a machine, never mixed), which role in which app, where, until when and under which
@@ -87,14 +89,17 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
   const approvers = useApprovers(d.who.startsWith("user:") ? d.who.slice(5) : null);
   /** A group not seen here before: its object id in Entra, and the name to show for it. */
   const [fresh, setFresh] = useState("");
-  const last = at === GIVE_STEPS.length - 1;
+  const steps = giveSteps(d);
+  const step = GIVE_STEPS.indexOf(steps[at] as (typeof GIVE_STEPS)[number]);
+  const last = at === steps.length - 1;
   const effect = useEffectOf(last ? giveChange(d) : null);
+  const atOnce = effect.read?.state === "ok" && effect.read.data.atOnce === true;
   const set = (p: Partial<Draft>) => (setProblems([]), setD((x) => ({ ...x, ...p })));
   const app = apps?.find((a) => a.name === d.app);
   const role = app?.roles?.find((r) => r.name === d.role);
   const groupsOff = d.kind === "group" && !groupsOffered(session?.via);
   const next = async () => {
-    const p = groupsOff && at === 0 ? [GROUPS_OFF] : at === 0 && d.kind === "group" && fresh && !GUID.test(fresh.trim()) ? ["The group's object id is the 36-character id in Entra."] : stepProblems(at, d, now);
+    const p = groupsOff && at === 0 ? [GROUPS_OFF] : at === 0 && d.kind === "group" && fresh && !GUID.test(fresh.trim()) ? ["The group's object id is the 36-character id in Entra."] : stepProblems(step, d, now);
     setProblems(p);
     if (p.length) return;
     if (!last) return setAt(at + 1);
@@ -107,10 +112,10 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
     onDone(`${d.label}: ${role?.label || words(d.role)} in ${appName(d.app, apps)}. ${sentLine("pending" in r.data || r.data.state === "pending", approvers)}`);
   };
   return (
-    <TaskDialog title="Give access" steps={GIVE_STEPS} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} go={last ? "Send for approval" : "Next"} off={last && !mayGo(effect)} onGo={() => void next()}>
-      {at === 0 && (
+    <TaskDialog title="Give access" steps={steps} at={at} busy={busy} problems={problems} onClose={onClose} onBack={() => (setProblems([]), setAt(at - 1))} go={last ? (atOnce ? "Give access" : "Send for approval") : "Next"} off={last && !mayGo(effect)} onGo={() => void next()}>
+      {step === 0 && (
         <>
-          <Segmented label="Who is it for" value={d.kind} onChange={(k) => set({ kind: k, who: "", label: "" })} options={TO} size="filter" style={{ alignSelf: "flex-start" }} />
+          <Segmented label="Who is it for" value={d.kind} onChange={(k) => set({ kind: k, who: "", label: "", where: whereOf(d.app, k === "machine") })} options={TO} size="filter" style={{ alignSelf: "flex-start" }} />
           {groupsOff ? <Callout>{GROUPS_OFF}</Callout> : (
             <Labelled label={TO.find((t) => t.value === d.kind)?.label.replace(/^A /, "") ?? "Who"}>
               <Choose label="Who" noun={d.kind === "user" ? "people" : d.kind === "group" ? "groups" : "machines"} options={who.options} failed={who.failed} picked={d.who ? [d.who] : []} onPick={([k]) => (setFresh(""), set({ who: k, label: who.options?.find((o) => o.key === k)?.title ?? "" }))}
@@ -125,34 +130,37 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
           )}
         </>
       )}
-      {at === 1 && (
+      {step === 1 && (
         <>
           <Labelled label="App">
-            <Choose label="App" noun="apps" options={apps ? openApps(apps).map((a) => ({ key: a.name, title: appName(a.name, apps), sub: a.name === SAROS_APP ? "This console" : undefined })) : null} picked={d.app ? [d.app] : []} onPick={([k]) => set({ app: k, role: "" })} />
+            <Choose label="App" noun="apps" options={apps ? openApps(apps).map((a) => ({ key: a.name, title: appName(a.name, apps), sub: a.name === SAROS_APP ? "This console" : undefined })) : null} picked={d.app ? [d.app] : []} onPick={([k]) => set({ app: k, role: "", where: whereOf(k, d.kind === "machine") })} />
           </Labelled>
           {app && (
             <Labelled label="Role">
-              <Choose label="Role" noun="roles" options={(app.roles ?? []).filter((r) => !r.retired).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: `May: ${mayText(app, r)}` }))} picked={d.role ? [d.role] : []} onPick={([k]) => set({ role: k })} empty="This app has no roles yet." />
+              <Choose label="Role" noun="roles" options={(app.roles ?? []).filter((r) => !r.retired).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: roleLine(app, r) }))} picked={d.role ? [d.role] : []} onPick={([k]) => set({ role: k })} empty="This app has no roles yet." />
+              <RoleDetails app={app} />
             </Labelled>
           )}
+          {d.kind === "machine" ? <MachineLimit app={app} role={role} /> : <PersonLimit app={app} role={role} />}
         </>
       )}
-      {at === 2 && <WherePick scopes={scopes} failed={failed} value={d.where} onChange={(w) => set({ where: w })} />}
-      {at === 3 && (
+      {step === 2 && <WherePick scopes={scopes} failed={failed} value={d.where} onChange={(w) => set({ where: w })} />}
+      {step === 3 && (
         <>
           <Text label="Ends (optional)" hint="Blank means it lasts until someone removes it." type="date" value={d.ends} onChange={(v) => set({ ends: v })} />
           <Text label="Review by (optional)" hint="When someone checks it is still needed." type="date" value={d.review} onChange={(v) => set({ review: v })} />
-          <Ticket needed value={d.ticket} onChange={(v) => set({ ticket: v })} />
+          <Ticket access value={d.ticket} onChange={(v) => set({ ticket: v })} />
         </>
       )}
       {last && (
         <>
           <KeyValue layout="rows" items={[
             { label: "Who", value: d.label }, { label: "Role", value: `${role?.label || words(d.role)} in ${appName(d.app, apps)}` }, { label: "Where", value: whereText(d.where, scopes) },
-            { label: "Ends", value: d.ends || "When someone removes it" }, ...(d.review ? [{ label: "Review by", value: d.review }] : []), { label: "Ticket", value: d.ticket.trim() },
+            { label: "Ends", value: d.ends || "When someone removes it" }, ...(d.review ? [{ label: "Review by", value: d.review }] : []), ...(d.ticket.trim() ? [{ label: "Ticket", value: d.ticket.trim() }] : []),
           ]} />
+          {d.kind === "machine" ? <MachineLimit app={app} role={role} /> : <PersonLimit app={app} role={role} />}
           <EffectBlock of={effect} />
-          <p style={HINT}>{approvers === null ? "A second admin approves it before it applies." : approvers.length ? `A second admin approves it before it applies: ${approvers.join(", ")}.` : "A second admin approves it before it applies, and nobody else can yet."}</p>
+          <p style={HINT}>{atOnce ? (approvers === "self" ? ONLY_ADMIN_ALONE_LINE : ONLY_ADMIN_LINE) : beforeLine(approvers)}</p>
         </>
       )}
     </TaskDialog>

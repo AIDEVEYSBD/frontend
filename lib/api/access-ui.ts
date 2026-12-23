@@ -22,6 +22,7 @@
 import type { VersionView } from "@/lib/versions";
 import type { AgentSummary } from "@/lib/api/l2";
 import { ApiError, errorFor, getBlob, getJson, isAbort, sendJson, sendText, type Download } from "./http";
+import { plainPermission } from "./shell";
 import { evidencePackOf, healthOf, type EvidencePack, type EvidenceQuery, type PlatformHealth } from "./assurance";
 
 /* ═══════════════════ doors ═══════════════════ */
@@ -334,6 +335,8 @@ export interface User {
   held: boolean | null;
   createdAt: string | null;
   lastSeenAt: string | null;
+  /** When they last signed in and were turned away for holding no role (the last 30 days). */
+  turnedAwayAt?: string | null;
   /** How and when the person last signed in (contract 16 section 11.17); null when the service does not say. */
   signIn: { path: string | null; lastAt: string | null } | null;
   /** Added by email and not signed in yet: the address, who added them and when; null for anyone else. */
@@ -365,6 +368,8 @@ export interface Action {
   retired?: boolean;
   /** Only a key or a service may hold it, never a person. */
   machineOnly?: boolean;
+  /** Only a person may hold it: a machine given a role with it gets the rest of the role. */
+  peopleOnly?: boolean;
 }
 
 export interface Role {
@@ -398,6 +403,8 @@ export interface App {
   scopes: ScopeValue[] | null;
   /** Retired: nobody signs in to it through Saros, and no new access is given. */
   retired?: boolean;
+  /** Who its sign-in tells people to ask for access, when it names one. */
+  owner?: string | null;
 }
 
 export interface AppDetail extends App {
@@ -420,6 +427,8 @@ export interface Principal {
   kind: string;
   id: string;
   label: string;
+  /** A person who can do nothing now, whatever they hold: `disabled` or `held out`. Absent for everyone else. */
+  out?: string;
 }
 
 export interface Grant {
@@ -527,6 +536,8 @@ export interface Effect {
   /** Rows past the ones listed. */
   more: number;
   notes: string[];
+  /** The change applies with nobody to approve it: the only admin there has ever been appoints the second. */
+  atOnce?: boolean;
 }
 
 /* ═══════════════════ mappers ═══════════════════ */
@@ -547,6 +558,7 @@ export function readUser(x: unknown): User {
     held: bool(o.held),
     createdAt: str(o.created_at),
     lastSeenAt: str(o.last_seen_at),
+    turnedAwayAt: str(o.turned_away_at),
     signIn: o.sign_in && typeof o.sign_in === "object" ? { path: str(obj(o.sign_in).path), lastAt: str(obj(o.sign_in).last_at) } : null,
     invite: o.invite && typeof o.invite === "object" ? { email: str(obj(o.invite).email) ?? "", addedBy: str(obj(o.invite).added_by) ?? "", addedAt: str(obj(o.invite).added_at) } : null,
     entra: entraOf(o.attributes),
@@ -596,7 +608,7 @@ export function readMachine(x: unknown): Machine {
 
 function readAction(x: unknown): Action {
   const o = obj(x);
-  return { name: need(o, "action", "name"), means: str(o.means), retired: Boolean(o.retired_at), machineOnly: o.machine_only === true };
+  return { name: need(o, "action", "name"), means: str(o.means), retired: Boolean(o.retired_at), machineOnly: o.machine_only === true, peopleOnly: o.people_only === true };
 }
 
 function readRole(x: unknown): Role {
@@ -617,6 +629,7 @@ export function readApp(x: unknown): App {
     name: need(o, "app", "name"),
     id: str(o.id),
     label: str(o.label),
+    ...(str(o.owner) ? { owner: str(o.owner) } : {}),
     workloadId: str(o.workload_id),
     builtIn: o.built_in === true,
     actions: list(o.actions, readAction),
@@ -633,7 +646,7 @@ export function readAppDetail(x: unknown): AppDetail {
 function readPrincipal(x: unknown): Principal {
   const o = obj(x);
   const id = need(o, "principal", "id");
-  return { kind: str(o.kind) ?? "user", id, label: str(o.label) ?? id };
+  return { kind: str(o.kind) ?? "user", id, label: str(o.label) ?? id, ...(str(o.out) ? { out: str(o.out) as string } : {}) };
 }
 
 /** Who did it: the service writes `{sub, name}`; a bare string is kept as is. */
@@ -764,6 +777,7 @@ export function readEffect(body: unknown): Effect {
     rows: rows(body, "rows").map((x) => ({ principal: readPrincipal(obj(x).principal), app: need(obj(x), "effect row", "app"), appLabel: str(obj(x).app_label) ?? "", gains: acts(obj(x).gains), loses: acts(obj(x).loses) })),
     more: Number(o.more ?? 0),
     notes: strings(o.notes),
+    atOnce: o.at_once === true,
   };
 }
 
@@ -832,7 +846,8 @@ export interface GrantDraft {
   app: string;
   role: string;
   where: Where;
-  granted_via: string;
+  /** The ticket that asked for it, when there is one. */
+  granted_via?: string;
   expires_at?: string;
   review_due_at?: string;
   /** The ticket or RITM the change is made under, for the audit trail. */
@@ -846,7 +861,7 @@ export function withReason<T extends object>(body: T, reason: string): T & { rea
 }
 
 export function grantBody(d: GrantDraft): Record<string, unknown> {
-  const body: Record<string, unknown> = { principal: d.principal, app: d.app, role: d.role, granted_via: d.granted_via, ...whereBody(d.where) };
+  const body: Record<string, unknown> = { principal: d.principal, app: d.app, role: d.role, ...(d.granted_via?.trim() ? { granted_via: d.granted_via.trim() } : {}), ...whereBody(d.where) };
   if (d.expires_at) body.expires_at = d.expires_at;
   if (d.review_due_at) body.review_due_at = d.review_due_at;
   if (d.reason?.trim()) body.reason = d.reason.trim();
@@ -907,7 +922,8 @@ export interface SessionLimits {
   /** `oidc`: Entra signs people in and Saros keeps the session. `iap`: Google's proxy does, on every request. */
   signIn: string;
   /** Whether sign-ins to apps through Saros are held to these limits on this deployment. */
-  appsHeld: boolean;
+  /** Which of the two times (`longest`, `idle`) hold for each kind of app sign-in. */
+  appsHeld: { oidc: string[]; saml: string[] };
   apps: (Limit & { app: string; label: string })[];
 }
 const readLimit = (x: unknown): Limit => {
@@ -922,7 +938,7 @@ export const readSessionLimits = () =>
       if (typeof o[k] !== "number") throw new Error(`no ${k}`);
       return o[k] as number;
     };
-    return { overall: readLimit(o.overall), deployment: n("deployment_minutes"), idleLeast: n("idle_least"), maxLeast: n("max_least"), most: n("most"), signIn: str(o.sign_in) ?? "", appsHeld: o.apps_held === true, apps: rows(b, "apps").map((x) => ({ ...readLimit(x), app: need(obj(x), "app limit", "app"), label: str(obj(x).label) ?? "" })) };
+    return { overall: readLimit(o.overall), deployment: n("deployment_minutes"), idleLeast: n("idle_least"), maxLeast: n("max_least"), most: n("most"), signIn: str(o.sign_in) ?? "", appsHeld: { oidc: strs(obj(o.apps_held).oidc), saml: strs(obj(o.apps_held).saml) }, apps: rows(b, "apps").map((x) => ({ ...readLimit(x), app: need(obj(x), "app limit", "app"), label: str(obj(x).label) ?? "" })) };
   });
 export const readSessionsEnding = (idle: number, max: number) => call("sessionLimitsEnding", (b) => Number(obj(b).people ?? 0), { query: { idle_minutes: idle, max_minutes: max } });
 export const setSessionLimits = (body: { app?: string; idle_minutes?: number; max_minutes?: number; clear?: true }, reason = "") => call("sessionLimitsSet", done, { body: withReason(body, reason) });
@@ -930,7 +946,7 @@ export const createUser = (body: { entra_oid: string; entra_tid?: string; email?
 export const changeUser = (id: string, patch: { state?: "active" | "disabled"; name?: string; entra_oid?: string; entra_tid?: string; review_flag?: boolean }, reason = "") => 
   /** `waiting`: part of it (linking a sign-in to someone with access) waits for a second admin. */
   call("userChange", (b): User & { waiting?: true } => ({ ...readUser(b), ...(Array.isArray(obj(b).pending) && (obj(b).pending as unknown[]).length ? { waiting: true as const } : {}) }), { params: { id }, body: withReason(patch, reason) });
-export const createApp = (body: { name: string; label?: string; workload_id?: string }, reason = "") => call("appCreate", done, { body: withReason(body, reason) });
+export const createApp = (body: { name: string; label?: string; workload_id?: string; /** Take the name of a retired app. */ take_name?: boolean }, reason = "") => call("appCreate", done, { body: withReason(body, reason) });
 /** The Add an app wizard's one request (authz/held.py `propose_setup`): the app, its actions and roles and its sign-in client. */
 export interface AppSetup {
   name: string;
@@ -940,7 +956,7 @@ export interface AppSetup {
   roles: { name: string; label?: string; actions: string[] }[];
   client?: { name: string; kind: "confidential" | "public"; auth_method: string; redirect_uris: string[]; post_logout_redirect_uris?: string[]; backchannel_logout_uri?: string; home_url?: string; request_access?: string; jwks_uri?: string };
   /** Access made in the same approval as the app: a role of this set-up, everywhere or at scopes, under a ticket. */
-  grants?: { principal: string; role: string; everywhere?: true; scopes?: string[]; granted_via: string; expires_at?: string; review_due_at?: string }[];
+  grants?: { principal: string; role: string; everywhere?: true; scopes?: string[]; granted_via?: string; expires_at?: string; review_due_at?: string }[];
 }
 
 /** What the wizard's last step shows: the request it waits on, and the values the app team configures (the secret, once). */
@@ -1355,7 +1371,8 @@ export function fieldOf(r: Read<unknown>): string | null {
 export function sentenceOf(r: Read<unknown>): string {
   if (r.state === "ok") return "";
   if (r.state === "unavailable") return unavailableText(r);
-  return str(obj(r.body).error) ?? r.message;
+  const said = str(obj(r.body).error);
+  return said ? plainPermission(said) : r.message;
 }
 
 export interface RowQuery {
@@ -2289,6 +2306,10 @@ export interface SsoClient {
   request_access: string | null;
   jwks_uri: string | null;
   secret_set: boolean;
+  /** When the last replaced secret stops working; null when none works. */
+  old_secret_stops_at?: string | null;
+  /** How many replaced secrets still work. */
+  old_secrets?: number;
   state: "active" | "pending" | "retired";
   version: number;
   change_id: string | null;
@@ -2317,6 +2338,8 @@ export function ssoClientOf(v: unknown): SsoClient {
     home_url: strOrNull(o.home_url),
     request_access: strOrNull(o.request_access),
     jwks_uri: strOrNull(o.jwks_uri),
+    old_secret_stops_at: strOrNull(o.old_secret_stops_at),
+    old_secrets: (Array.isArray(o.secrets) ? (o.secrets as Obj[]) : []).filter((x) => x?.which === "old").length,
     secret_set: o.secret_set === true,
     state: o.state === "pending" || o.state === "retired" ? o.state : "active",
     version: num(o.version),
@@ -2345,6 +2368,8 @@ export function ssoClientOf(v: unknown): SsoClient {
 export interface SsoWrite {
   client: SsoClient;
   secret: string | null;
+  /** After a replacement: when the secret it replaced stops working. */
+  oldSecretStopsAt?: string;
   waiting: { id: string; summary: string } | null;
 }
 
@@ -2355,6 +2380,7 @@ export function ssoWriteOf(b: unknown): SsoWrite {
   return {
     client: ssoClientOf(raw),
     secret: typeof raw?.client_secret === "string" && raw.client_secret ? raw.client_secret : null,
+    ...(typeof raw?.old_stops_at === "string" && raw.old_stops_at ? { oldSecretStopsAt: raw.old_stops_at } : {}),
     waiting: change ? { id: txt(change.id ?? change.request_id), summary: txt(change.summary) || "Waiting for a second person" } : null,
   };
 }
@@ -2429,7 +2455,7 @@ export function retireSsoClient(app: string, c: SsoClient, reason: string): Prom
   return sendDoor("DELETE", "/api/authz/apps/{app}/sso-clients/{client_id}", `${ssoBase(app)}/${encodeURIComponent(c.client_id)}?${q.toString()}`, undefined, ssoClientOf);
 }
 
-/** `POST .../rotate-secret`: the new secret, shown once; the old one stops at once. */
+/** `POST .../rotate-secret`: the new secret, shown once; the old one works for a day more. */
 export function rotateSsoSecret(app: string, c: SsoClient, reason: string): Promise<Read<SsoWrite>> {
   return sendDoor("POST", "/api/authz/apps/{app}/sso-clients/{client_id}/rotate-secret", `${ssoBase(app)}/${encodeURIComponent(c.client_id)}/rotate-secret`, reason.trim() ? { reason: reason.trim() } : {}, ssoWriteOf);
 }

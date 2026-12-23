@@ -1,10 +1,13 @@
 "use client";
 
+import { modeName } from "@/lib/rule-mode";
 import { type ReactNode } from "react";
+import { DrillLink } from "../drill";
 import { Button, Mono, Status } from "../ui";
 import { useDoor } from "../pending";
 import { UseCases } from "../use-cases";
 import type { RegisterRow } from "@/lib/api/onboarding";
+import type { AddRequest } from "@/lib/api/add-requests";
 import type { WorkloadList } from "@/lib/api/pending";
 import { utc } from "./logic";
 import { workloadHref } from "@/lib/workloads";
@@ -20,13 +23,14 @@ import { SAROS_APP } from "../access/people-logic";
 /** The apps that only sign people in through Saros: authorized apps bound to no workload, Saros itself left out. */
 export const signinApps = (apps: readonly App[]): App[] => apps.filter((a) => !a.workloadId && !a.builtIn && a.name !== SAROS_APP);
 
-/** What the Onboard wizard opens on, from the address (`?onboard=1&kind=&edit=`, where the retired /onboarding lands). */
-export function onboardOf(params: URLSearchParams | null): { open: boolean; start?: What; edit?: { id: string; kind: "agent" | "application" } } {
+/** What the Onboard wizard opens on, from the address (`?onboard=1&kind=&edit=&name=`, where the retired /onboarding lands). */
+export function onboardOf(params: URLSearchParams | null): { open: boolean; start?: What; edit?: { id: string; kind: "agent" | "application" }; /** The name to add it under. */ name?: string } {
   if (params?.get("onboard") !== "1") return { open: false };
   const kind = params.get("kind");
   const edit = params.get("edit");
   const start: What | undefined = kind === "agent" ? "agent" : kind === "application" ? "chatbot" : kind === "signin" ? "signin" : undefined;
-  return { open: true, start, ...(edit ? { edit: { id: edit, kind: kind === "application" ? "application" : "agent" } } : {}) };
+  const name = params.get("name")?.trim();
+  return { open: true, start, ...(name ? { name } : {}), ...(edit ? { edit: { id: edit, kind: kind === "application" ? "application" : "agent" } } : {}) };
 }
 
 /** The version cell: `v<n>`, or that none is approved; unknown is said, never a zero. */
@@ -71,9 +75,9 @@ export const recordHref = (id: string): string => `/workloads/${encodeURICompone
  * (passed down, so the register is read once); only when the register could not be read do they fall back to the
  * workloads door.
  */
-export function RegisterUseCases({ rows }: { rows: RegisterRow[] | null }) {
+export function RegisterUseCases({ rows, requests, refresh, onRequest }: { rows: RegisterRow[] | null; requests?: readonly AddRequest[]; refresh?: number; onRequest?: (id: string) => void }) {
   const { answer } = useDoor<WorkloadList>("workloads", { skip: rows !== null });
-  return <UseCases workloads={rows ? null : answer} calm={!rows && answer?.state === "pending"} register={rows ?? undefined} />;
+  return <UseCases workloads={rows ? null : answer} calm={!rows && answer?.state === "pending"} register={rows ?? undefined} requests={requests} refresh={refresh} onRequest={onRequest} />;
 }
 
 export function Row({ k, children }: { k: string; children: ReactNode }) {
@@ -110,9 +114,9 @@ export function RecordRows({ w }: { w: RegisterRow }) {
       </Row>
       <Row k="Scopes">{w.scopes.length ? w.scopes.join(", ") : <span className="text-faint">None: only access that applies everywhere</span>}</Row>
       <Row k="Use case">{w.use_case ? `${w.use_case.name} (${w.use_case.state.replace("_", " ")})` : <Empty why="No use case names it" />}</Row>
-      <Row k="Screening mode">{w.screening_mode ?? <Empty why="Not recorded for this kind" />}</Row>
+      <Row k="Content and risk rules">{w.rule_mode ? modeName(w.rule_mode.mode) : <Empty why="Not recorded for this kind" />}</Row>
       <Row k="Version">{w.version !== null ? versionCell(w) : cap(versionCell(w))}</Row>
-      <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <Mono className="text-[11px]">{w.last_run.id}</Mono></> : "No run yet"}</Row>
+      <Row k="Last run">{w.last_run ? <>{lastRunCell(w)} · <DrillLink href={`/runs?id=${encodeURIComponent(w.last_run.id)}`} className="focusable rounded-sm text-fg underline"><Mono className="text-[11px]">{w.last_run.id}</Mono></DrillLink></> : "No run yet"}</Row>
       <Row k="Placement">{cap(placementCell(w))}</Row>
       <Row k="Key">{w.key ? <><Mono className="text-[11px]">{w.key.prefix}…</Mono> · {w.key.live === null ? "how many work now is not said" : `${w.key.live} live`} · environment not verified (a key carries none)</> : <Empty why="No key issued" />}</Row>
       {w.created_at && <Row k="Registered">{utc(w.created_at)}</Row>}

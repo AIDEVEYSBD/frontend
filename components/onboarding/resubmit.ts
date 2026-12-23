@@ -7,7 +7,10 @@
  * The workload's own use case, when it waits for approval too, is edited in the same pass and sent through its own
  * PATCH (`PATCH /api/use-cases/{id}`): RW-81 says "the waiting records".
  */
+import { modeOf } from "@/lib/api/security-ui";
+import { ruleModeOf } from "@/lib/rule-mode";
 import { getJson, sendJson } from "@/lib/api/client";
+import { waitingOf } from "@/lib/waiting";
 import type { Preset } from "@/lib/api/onboarding";
 import { applicationBody, attachBody, classesUpTo, emptyDraft, gateProblems, gatesBody, newUid, stepProblems, type Draft, type GateDraft, type Kind, type RunAction, type StepContext, type StepId } from "./logic";
 
@@ -93,7 +96,7 @@ export function draftFromAgent(v: unknown, owner: string): Draft {
     fallbacks: strs(a.fallbacks),
     grants: strs(a.grants),
     gateAt: (str(a.gate_at) || "") as Draft["gateAt"],
-    screeningMode: str(a.screening_mode) === "monitor" ? "monitor" : "enforce",
+    screeningMode: askedOf(a, a.screening_mode),
     rpm: num(limits.requests_per_minute),
     tokensPerDay: num(limits.tokens_per_day),
     costPerDay: num(limits.cost_per_day_usd),
@@ -102,6 +105,12 @@ export function draftFromAgent(v: unknown, owner: string): Draft {
     runCost: num(run.cost_usd),
     runAction: RUN_ACTIONS.includes(action) ? action : "refuse",
   } as Draft;
+}
+
+/** The mode a waiting record asks for: its `enforcement` says when nobody picked one; without it, the stated value. */
+function askedOf(row: Record<string, unknown>, stated: unknown): Draft["screeningMode"] {
+  const rule = ruleModeOf(row);
+  return (rule ? rule.mode : modeOf(stated)) ?? "";
 }
 
 /** A registered application (`ApplicationView`) as the wizard's draft. */
@@ -121,7 +130,7 @@ export function draftFromApplication(v: unknown, owner: string): Draft {
     systemPrompt: str(p.system_prompt),
     answers: str(p.answers) === "blocks" ? "blocks" : "text",
     stores: strs(p.knowledge_stores),
-    screeningMode: str(p.screening_mode) === "monitor" ? "monitor" : "enforce",
+    screeningMode: askedOf(a, p.screening_mode),
     gateAt: (str(p.gate_at) || "") as Draft["gateAt"],
     rpm: num(p.rate_per_minute),
     budget: num(budget.amount_usd),
@@ -159,7 +168,7 @@ export const EDIT_FIELDS: Record<Kind, { sent: (keyof Draft)[]; kept: (keyof Dra
 /** The one line the identity step and the review show while editing. */
 export const EDIT_KEPT_LINE = "Owner, scopes, placement and worker identities stay as registered: a resubmit sends the policy.";
 /** The one line the use-case step and the review show while editing, when the use case is not a waiting one of this workload's. */
-export const EDIT_USE_CASE_LINE = "The use case stays as registered; only the data-class ceiling is resubmitted.";
+export const EDIT_USE_CASE_LINE = "The use case stays as registered; only its most sensitive data can change here.";
 /** The one line they show when the workload's own use case waits for approval: it is edited here too (RW-81, V2-02). */
 export const EDIT_USE_CASE_SENT_LINE = "A change here sends the use case for approval again, with the workload.";
 /** The one line the workload's steps show when only its use case was sent back: the approved workload is not edited here. */
@@ -205,6 +214,7 @@ export function gatesFromWire(v: unknown): GateDraft[] {
       timeout: typeof minutes === "number" && Number.isFinite(minutes) ? String(minutes) : "",
       on_timeout: g.on_timeout === "stop" ? "stop" : "escalate",
       escalate_to: str(g.escalate_to),
+      ...(["read", "write", "risky", "destructive"].includes(str(g.at_or_above)) ? { at_or_above: str(g.at_or_above) as GateDraft["at_or_above"] } : {}),
     };
   });
 }
@@ -242,7 +252,6 @@ export function caseBody(d: Draft, base: Draft, stored?: string[]): Record<strin
 function caseProblems(d: Draft): string[] {
   const out: string[] = [];
   if (!d.useCaseName.trim()) out.push("Name the use case.");
-  if (!d.autonomy) out.push("Choose an autonomy level.");
   d.gates.forEach((g, i) => out.push(...gateProblems(g, i)));
   return out;
 }
@@ -303,7 +312,7 @@ function screeningOf(d: Draft, presets: Preset[]): Record<string, "flag" | "bloc
  *   - an application's autonomy is sent when it differs (it is edited with its waiting use case, and the two stay equal).
  */
 export function resubmitBody(d: Draft, presets: Preset[], kept: KeptField[] = [], base?: Draft): Record<string, unknown> {
-  const mode = base && base.screeningMode === d.screeningMode ? {} : { screening_mode: d.screeningMode };
+  const mode = (base && base.screeningMode === d.screeningMode) || !d.screeningMode ? {} : { screening_mode: d.screeningMode };
   if (d.kind === "agent") {
     const a = attachBody(d, presets);
     const keepModels = kept.includes("models");
@@ -315,7 +324,7 @@ export function resubmitBody(d: Draft, presets: Preset[], kept: KeptField[] = []
       ...(keepModels || kept.includes("model") ? {} : { model: a.model }),
       ...(keepModels ? {} : { ...(sameModels ? {} : { models: a.models }), fallbacks: d.fallbacks }),
       grants: a.grants,
-      ...(kept.includes("gate_at") ? {} : { gate_at: a.gate_at }),
+      ...(kept.includes("gate_at") ? {} : { gate_at: d.gateAt }),
       ...(sameLimits ? {} : { limits: a.limits }),
       screening: screeningOf(d, presets),
       ...mode,
@@ -386,6 +395,8 @@ export async function resubmit(d: Draft, presets: Preset[], scope: EditScope): P
   let digest: string | null = null;
   if (scope.workloadWaiting) {
     const answer = rec(await sendJson<unknown>("PATCH", EDIT_SOURCE[kind], resubmitBody(d, presets, scope.kept, scope.base)));
+    // An application whose key works already is loosened by two people, approved or not: nothing was written, its use case is not sent either.
+    if (waitingOf(answer)) throw new Error("Its key works already, so the looser policy waits for a second person. Nothing has changed yet; see Approvals.");
     const row = rec(kind === "agent" ? answer.agent : answer.application);
     digest = str(row.policy_digest) || str(rec(row.approval).digest);
   } else if (appAutonomy) {

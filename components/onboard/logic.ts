@@ -192,7 +192,6 @@ export function signinProblems(step: number, d: SigninDraft): string[] {
     const roles = new Set(d.roles.map((r) => r.name.trim()).filter(Boolean));
     const stray = d.access.find((a) => !roles.has(a.role));
     if (stray) out.push(`${stray.label}: pick one of the app's roles.`);
-    if (d.access.length && !d.ticket.trim()) out.push("Give the ticket that asked for this access.");
   }
   return out;
 }
@@ -218,13 +217,13 @@ export function setupBody(d: SigninDraft): AppSetup {
       ...(d.owner.trim() ? { request_access: `Ask ${d.owner.trim()} for access.`.slice(0, 200) } : {}),
     },
   };
-  if (d.access.length) body.grants = d.access.map((a) => ({ principal: a.principal, role: a.role, ...whereBody(a.where), granted_via: d.ticket.trim() }));
+  if (d.access.length) body.grants = d.access.map((a) => ({ principal: a.principal, role: a.role, ...whereBody(a.where), ...(d.ticket.trim() ? { granted_via: d.ticket.trim() } : {}) }));
   return body;
 }
 
 /** The line the review step closes with: one approval, who cannot approve it. */
 export function reviewLine(d: Pick<SigninDraft, "access">): string {
   return d.access.length
-    ? "This goes to a second admin as one request: the app, its sign-in and the access above. The admin who approves cannot be one of the people given access here."
-    : "This goes to a second admin as one request: the app and its sign-in. Give people access once it is approved.";
+    ? "This goes for approval as one request: the app, its sign-in and the access above. The admin who approves cannot be one of the people given access here."
+    : "This goes for approval as one request: the app and its sign-in. Give people access once it is approved.";
 }

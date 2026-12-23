@@ -18,7 +18,9 @@ export function WizardModal({
   primary,
   extra,
   busy = false,
+  busyLabel = "Sending…",
   problems = [],
+  note,
   size = "lg",
   children,
 }: {
@@ -30,8 +32,11 @@ export function WizardModal({
   primary: { label: string; onClick: () => void; disabled?: boolean; title?: string };
   extra?: { label: string; onClick: () => void };
   busy?: boolean;
+  busyLabel?: string;
   /** What stops the step, in plain words, shown above the footer. */
   problems?: string[];
+  /** What pressing the button does, or why it did not: beside the buttons, so it is in view however long the step is. */
+  note?: ReactNode;
   size?: DrillSize;
   children: ReactNode;
 }) {
@@ -48,6 +53,7 @@ export function WizardModal({
               {extra.label}
             </Button>
           )}
+          {note && <div style={{ flex: "1 1 300px", minWidth: 0, marginRight: "auto", fontSize: 12.5, lineHeight: 1.45, color: "var(--ar-text2)", overflowWrap: "anywhere" }}>{note}</div>}
           <Button variant="secondary" h={32} disabled={busy} onClick={onClose}>
             Cancel
           </Button>
@@ -57,7 +63,7 @@ export function WizardModal({
             </Button>
           )}
           <Button variant={primary.disabled ? "disabled" : "primary"} h={32} disabled={busy || primary.disabled} title={primary.title} onClick={primary.onClick} data-wizard-primary="">
-            {busy ? "Sending…" : primary.label}
+            {busy ? busyLabel : primary.label}
           </Button>
         </>
       }
@@ -115,7 +121,7 @@ export function ReviewRows({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 /** Radio cards: two to four options, each with a sentence (the design system's radio cards). */
-export function RadioCards<T extends string>({ label, options, value, onPick }: { label: string; options: { id: T; name: string; gloss: string }[]; value: T | ""; onPick: (id: T) => void }) {
+export function RadioCards<T extends string>({ label, options, value, onPick }: { label: string; options: { id: T; name: string; gloss: string; /** Why it cannot be picked now. */ off?: string }[]; value: T | ""; onPick: (id: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
       {options.map((o) => {
@@ -127,6 +133,8 @@ export function RadioCards<T extends string>({ label, options, value, onPick }: 
             role="radio"
             aria-checked={on}
             data-card={o.id}
+            disabled={Boolean(o.off)}
+            title={o.off}
             onClick={() => onPick(o.id)}
             style={{
               display: "flex",
@@ -137,6 +145,7 @@ export function RadioCards<T extends string>({ label, options, value, onPick }: 
               borderRadius: 8,
               border: `1px solid ${on ? "var(--ar-selected-line)" : "var(--ar-line)"}`,
               background: on ? "var(--ar-selected)" : "var(--ar-surface)",
+              ...(o.off ? { opacity: 0.55, cursor: "not-allowed" } : {}),
             }}
           >
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>

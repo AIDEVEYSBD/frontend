@@ -154,9 +154,12 @@ function retryAfter(headers: Headers | undefined): number | undefined {
  * `x-request-id` header or a JSON object body (an `error` sentence, a `request_id`, or another field: the session's
  * 401 answers `reason` only); the identity proxy and load balancers answer HTML or plain text.
  */
+/** The service names a permission by its code; `iam` is read as what people call it. */
+export const plainPermission = (said: string): string => said.replace(/\bthe ['"]?iam['"]? permission\b/g, "access admin rights");
+
 export function errorFor(method: string, path: string, status: number, statusText: string, body: unknown, headers?: Headers): ApiError {
   const at = `${method} ${path.split("?")[0]}`;
-  const said = field(body, "error") ?? field(body, "reason") ?? "";
+  const said = plainPermission(field(body, "error") ?? field(body, "reason") ?? "");
   const needs = field(body, "needs");
   const code = field(body, "code");
   const requestId = headers?.get("x-request-id") ?? field(body, "request_id");
@@ -167,7 +170,7 @@ export function errorFor(method: string, path: string, status: number, statusTex
   if (intermediary) text = `Refused before reaching Saros (status ${status}${statusText ? ` ${statusText}` : ""}) on ${at}.`;
   else if (unavailable) text = `Not available on this service yet: ${at} answers ${status}.`;
   else if (said) text = said;
-  else if (status === 403 && needs) text = `You need the "${needs}" permission for this.`;
+  else if (status === 403 && needs) text = needs === "iam" ? "You need access admin rights for this." : `You need the "${needs}" permission for this.`;
   else if (typeof body === "string" && body.trim() && !body.trimStart().startsWith("<")) text = `${body.trim().slice(0, 300)} (${status} from ${at})`;
   else text = `The service did not answer ${at} (${status}${statusText ? ` ${statusText}` : ""}).`;
   return new ApiError({ status, method, path, text, unavailable, body, code, needs, retryAfterS: retryAfter(headers), requestId, intermediary });

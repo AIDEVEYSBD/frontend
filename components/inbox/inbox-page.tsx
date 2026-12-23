@@ -1,5 +1,6 @@
 "use client";
 
+import { RowOf } from "@/components/block-boundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, TableScroll, Tag } from "../ui";
 import { Banner, EmptyState } from "../overlays";
@@ -11,6 +12,7 @@ import { WindowPick, winMs, type Win } from "../window-pick";
 import { ApproveDialog } from "../approve";
 import { Deadline, useNow } from "../gate-form";
 import { ANSWERED_PATH, answeredReadOf, openItem, type Opened } from "@/lib/api/approvals-ui";
+import { inboxOf } from "@/lib/api/l5";
 import { useInboxLive } from "./live";
 import { isAbort } from "@/lib/api/http";
 import { stamp } from "@/lib/when";
@@ -20,6 +22,7 @@ import { DataState } from "../shell/states";
 import { BatchDialog, Eligibility, GovernanceDialog, HoldDialog, MissingDialog, Needs, RequestFormDialog, WorkloadHoldDialog } from "./answer-dialog";
 import { AnsweredTable, RunPathDialog } from "./answered";
 import { ExceptionsView } from "./exceptions";
+import { RequestDialog } from "../add/request-view";
 import { DecidedHolds } from "./decided-holds";
 import { groupsFor, overdueGroups, type Group } from "./groups";
 import { GroupApproveDialog } from "./group-dialog";
@@ -39,6 +42,10 @@ import { answeredKindLabel, batchCheck, byUrgency, counts, gateName, overdueFigu
  */
 
 export type { Opened };
+
+/** The runs whose kept answers could not be read: the answered list leaves them out, so this says it does. "" for none. */
+export const notReadableLine = (runs: readonly string[]): string =>
+  runs.length ? `The answers kept on ${runs.length === 1 ? "1 run" : `${runs.length} runs`} could not be read, so they are not listed: ${runs.slice(0, 5).join(", ")}${runs.length > 5 ? ` and ${runs.length - 5} more` : ""}.` : "";
 
 /** The line shown while no worker is alive (`deadlines_paused`): nothing expires, escalates or warns until one runs again. */
 export const DEADLINES_PAUSED_LINE = "Deadlines are paused: no worker is running, so nothing expires, escalates or warns until one is.";
@@ -139,6 +146,8 @@ export function InboxView() {
   const from = win === "all" ? 0 : now - winMs(win);
   // The answered listing is read when its view is shown, not on the page's first load.
   const answeredRes = useResource(view === "answered" ? ANSWERED_PATH : null, answeredReadOf);
+  const gatesRes = useResource(view === "answered" ? "/api/approvals" : null, inboxOf);
+  const lost = notReadableLine(gatesRes.data?.closed_not_readable ?? []);
   const answered = (answeredRes.data?.items ?? []).filter((a) => (Date.parse(a.at) || 0) >= from);
   const answeredShown = answered.filter((a) => sameKind(a.kind, kind) && (!q.trim() || [a.subject, a.title, a.id, a.by, answeredKindLabel(a.kind)].some((x) => x.toLowerCase().includes(q.trim().toLowerCase()))));
   const answeredCount = answeredRes.data ? answered.length : undefined;
@@ -265,7 +274,8 @@ export function InboxView() {
                 </tr>
               </thead>
               <tbody>
-                {shownGroups.map((g) => {
+                {shownGroups.map((g) => (
+<RowOf key={g.key} what="This approval" table draw={() => {
                   if (g.items.length > 1) {
                     const first = g.items.reduce((a, b) => ((Date.parse(a.asked_at ?? "") || Infinity) <= (Date.parse(b.asked_at ?? "") || Infinity) ? a : b));
                     const since = first.asked_at ? Date.parse(first.asked_at) : NaN;
@@ -357,13 +367,15 @@ export function InboxView() {
                       </td>
                     </tr>
                   );
-                })}
+                }} />
+))}
               </tbody>
             </table>
           </TableScroll>
         )}
 
         {view === "exceptions" && <ExceptionsView />}
+        {view === "answered" && lost && <p role="alert" data-answers-unreadable="" className="m-0 text-[12px] break-words text-err">{lost}</p>}
         {view === "answered" && (
           <DataState resource={answeredRes} what="Answered approvals" empty="Nothing was answered yet" isEmpty={(d) => d.items.length === 0}>
             {() => (answeredShown.length === 0 ? <EmptyState title="Nothing was answered in this window" /> : <AnsweredTable items={answeredShown} />)}
@@ -394,7 +406,8 @@ export function InboxView() {
       {open && read && open.kind === "budget_hold" && <HoldDialog item={open} hold={opened?.hold} why={opened?.missing} {...props} />}
       {open && read && open.kind === "workload_budget_hold" && <WorkloadHoldDialog item={open} {...props} />}
       {open && read && open.kind === "approval_request" && open.detail.shape !== "decision" && <RequestFormDialog item={open} {...props} />}
-      {open && read && !["run_gate", "budget_hold", "workload_budget_hold"].includes(open.kind) && !(open.kind === "approval_request" && open.detail.shape !== "decision") && <GovernanceDialog item={open} {...props} />}
+      {open && read && open.kind === "add_request" && <RequestDialog id={open.id} onClose={() => setOpen(null)} onChanged={answeredDone} />}
+      {open && read && !["run_gate", "budget_hold", "workload_budget_hold", "add_request"].includes(open.kind) && !(open.kind === "approval_request" && open.detail.shape !== "decision") && <GovernanceDialog item={open} {...props} />}
       {group && (
         <GroupApproveDialog
           group={group}

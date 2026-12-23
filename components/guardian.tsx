@@ -1,5 +1,6 @@
 "use client";
 import { Failure } from "./pending";
+import { Named } from "./named";
 import { PageHeader } from "./section";
 import { LimitsPanel, readLimits } from "./security/limits";
 import { useResource } from "@/components/shell/resource";
@@ -15,12 +16,18 @@ import { DrillLink } from "./drill";
 import { hueFor } from "@/lib/hue";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
+import { useWaits } from "@/lib/use-waits";
 import { getJson } from "@/lib/api/shell";
 import { listAgents } from "@/lib/api/l2";
 import { DoorError } from "@/lib/api/l5";
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { effectiveAt, effectiveProblem, proposedField, proposedLine } from "@/lib/policy";
 import { everyWhileVisible } from "@/components/security/visible-interval";
+
+/** What happens to a change to these limits, said before it is made; the button says the same. null: not known yet. */
+export const limitsNote = (waits: boolean | null): string =>
+  waits === false ? "Changes apply at once; empty is off." : waits ? "Changes go to review on Policy changes; empty is off." : "Empty is off.";
+export const limitsButton = (n: number, waits: boolean | null): string => (!n ? "No changes" : `${waits === false ? "Save" : "Propose"} ${n} change${n === 1 ? "" : "s"}`);
 
 /**
  * The guardian: a watcher that holds runs in flight to limits a person set
@@ -238,7 +245,7 @@ export function guardianWatching(view: { enabled: boolean; judge?: "on" | "off" 
     const n = `${perRun.length} per-run limit${perRun.length === 1 ? "" : "s"}`;
     return { tone: "ok", label: `watching ${n}`, line: `watching ${n} in the limits below` };
   }
-  return { tone: "neutral", label: "no limit set", line: "watching nothing" };
+  return { tone: "neutral", label: "no per-run limit set", line: "no per-run limit set" };
 }
 
 /**
@@ -283,6 +290,7 @@ export function Guardian() {
   const [refused, setRefused] = useState<{ field: string; error: string } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const dirtyRef = useRef(false);
+  const waits = useWaits();
 
   const load = useCallback(() => {
     read("/api/guardian", viewOf)
@@ -335,7 +343,7 @@ export function Guardian() {
       const field = e instanceof DoorError && e.status === 400 ? proposedField(e) : null;
       if (field) {
         setRefused({ field, error: (e as Error).message });
-        setSaveError(`Not proposed: ${field.replace(/_/g, " ")} is marked above.`);
+        setSaveError(`${waits === false ? "Not saved" : "Not proposed"}: ${field.replace(/_/g, " ")} is marked above.`);
       } else setSaveError((e as Error).message);
     } finally {
       setSaving(false);
@@ -374,7 +382,7 @@ export function Guardian() {
           ) : (
             <div className="flex flex-col gap-4 px-4 py-4">
               {!editable && <p className="text-[11.5px] text-warn">Proposing needs the configure permission.</p>}
-              {editable && <p className="text-[11px] text-faint">Changes go to review on Policy changes; empty is off.</p>}
+              {editable && <p className="text-[11px] text-faint">{limitsNote(waits)}</p>}
               {/* What already waits on review is read once the person starts a change (or has proposed one), before the click that would duplicate it. */}
               {(dirty || proposals > 0) && <OpenChanges target={{ kind: "guardian", id: "estate" }} tick={proposals} />}
               {LIMITS.map((l) => (
@@ -422,7 +430,7 @@ export function Guardian() {
                   loading={saving}
                   onClick={propose}
                 >
-                  {changed.length ? `Propose ${changed.length} change${changed.length === 1 ? "" : "s"}` : "No changes"}
+                  {limitsButton(changed.length, waits)}
                 </Button>
                 {dirty && (
                   <Button
@@ -437,7 +445,7 @@ export function Guardian() {
                     Discard
                   </Button>
                 )}
-                {changed.length > 0 && <span className="text-[11px] text-faint">{reason.trim() ? `Proposes only ${changed.join(", ")}; the rest keep their value.` : "A change needs a reason."}</span>}
+                {changed.length > 0 && <span className="text-[11px] text-faint">{reason.trim() ? `${waits === false ? "Changes" : "Proposes"} only ${changed.join(", ")}; the rest keep their value.` : "A change needs a reason."}</span>}
                 {saved && (
                   <ChangeLink id={saved.id} className="focusable rounded-sm text-[11.5px] text-ok hover:underline">
                     {proposedLine(saved)}
@@ -529,7 +537,7 @@ export function GuardianActionsTable({ actions }: { actions: readonly object[] }
             </td>
             <td data-label="Run" className="px-3 py-2">
               <span className="flex flex-col gap-0.5">
-                <span className="text-fg">{a.agent}</span>
+                <span className="text-fg"><Named id={a.agent} /></span>
                 <DrillLink href={`/runs?id=${encodeURIComponent(a.run)}`} className="focusable rounded-sm font-mono text-[10.5px] whitespace-nowrap text-dim hover:underline">
                   {a.run}
                 </DrillLink>

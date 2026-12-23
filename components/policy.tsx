@@ -17,6 +17,7 @@ import { DrillLink, DrillModal } from "./drill";
 import { GroupHeader } from "./page-tabs";
 import { soon } from "@/lib/soon";
 import { useSession } from "@/lib/use-session";
+import { useMayApprove } from "@/lib/may-answer";
 import { agentDocument, listAgents, type AgentSummary } from "@/lib/api/l2";
 import { DoorError, auditLine } from "@/lib/api/l5";
 import {
@@ -60,6 +61,7 @@ import {
   patchOf,
   proposedField,
   proposedLine,
+  rollbackWords,
   simWindowOf,
   simulationGaps,
   simulationLine,
@@ -68,9 +70,9 @@ import {
   targetQuery,
   type Draft,
   type ProposalField,
-  type Who,
 } from "@/lib/policy";
 import { whenText } from "@/lib/lifecycle";
+import { useTwoPeople } from "@/lib/use-two-people";
 import { stamp } from "@/lib/when";
 import { everyWhileVisible } from "@/components/security/visible-interval";
 
@@ -83,15 +85,18 @@ import { everyWhileVisible } from "@/components/security/visible-interval";
  * agent's own). None is written directly: a person proposes a change (with
  * its diff in the target's own words, and when it should take effect),
  * someone other than the proposer approves it, and it applies at its time.
- * An applied change can be rolled back in one step: a change back, applied
- * at once with no second person, recorded as an emergency and raised on the
- * attention queue. Targets later phases own (an attached agent's grants,
+ * An applied change can be rolled back: a change back, which a second person
+ * approves like any other while the control second_person is on. With it off
+ * the rollback applies at once and is raised on the attention queue. A
+ * loosened setting (a limit, a budget, a block) is undone at once by one
+ * person, since undoing it only tightens. Targets later phases own (an attached agent's grants,
  * peers, retention) are listed as not built. A definition's own `policy`
  * block keeps its path through versions and reviews, and is what the
  * simulation decides again, with the run engine's own decision, over the
  * calls the journals recorded; nothing a simulation does executes.
  *
- * Every move needs the configure permission and a person; the auditor reads
+ * Proposing needs the configure permission, and approving, rejecting and
+ * rolling back need approve; the auditor reads
  * all of it and may simulate. The doors are lib/api/l9.ts; the words and the
  * form are lib/policy.ts.
  *
@@ -135,13 +140,14 @@ export function ChangeStatus({ state }: { state: ChangeState }) {
 }
 
 /** One change: its diff, why, who has had it, and the moves it still allows. Each move goes to its door and the answer replaces the change. */
-export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; who: Who | null; onMoved?: (c: PolicyChange, extra?: string) => void }) {
+export function ChangeDetail({ change, onMoved }: { change: PolicyChange; onMoved?: (c: PolicyChange, extra?: string) => void }) {
   const c = change;
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [ask, setAsk] = useState<"reject" | "rollback" | null>(null);
-  const moves = movesOf(c, who);
+  const moves = movesOf(c, useMayApprove("policy_change", c.state === "pending", c)(c.id));
+  const back = rollbackWords(c.target.kind, useTwoPeople());
   const moved = async (what: string, run: () => Promise<PolicyChange>) => {
     setBusy(what);
     setError("");
@@ -218,21 +224,21 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
           )}
           <span className="flex flex-wrap items-center gap-2">
             {c.state === "pending" && (
-              <Button size="sm" variant="solid" tone="ink" permission="configure" disabled={!moves.approve.open} loading={busy === "approve"} onClick={() => moved("approve", () => approvePolicyChange(c.id, note.trim()))}>
+              <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={!moves.approve.open} loading={busy === "approve"} onClick={() => moved("approve", () => approvePolicyChange(c.id, note.trim()))}>
                 Approve
               </Button>
             )}
             {moves.reject.open && (
-              <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setAsk("reject")}>
+              <Button size="sm" variant="solid" tone="err" permission="approve" onClick={() => setAsk("reject")}>
                 Reject…
               </Button>
             )}
             {moves.rollback.open && (
-              <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setAsk("rollback")}>
-                Emergency rollback…
+              <Button size="sm" variant="solid" tone="err" permission="approve" onClick={() => setAsk("rollback")}>
+                Roll back…
               </Button>
             )}
-            {c.state === "pending" && !moves.approve.open && <span className="text-[11px] text-faint">{moves.approve.why}.</span>}
+            {c.state === "pending" && !moves.approve.open && <span className="text-[11px] text-faint">{moves.approve.why}</span>}
           </span>
         </div>
       )}
@@ -246,7 +252,7 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
           missing="A rejection needs a reason."
           confirm="Reject"
           tone="err"
-          permission="configure"
+          permission="approve"
           busy={busy === "reject"}
           onConfirm={(reason) => moved("reject", () => rejectPolicyChange(c.id, reason))}
           onClose={() => setAsk(null)}
@@ -255,13 +261,13 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
       {ask === "rollback" && (
         <TextDialog
           title={`Roll back ${c.id}?`}
-          what={`Undoes at once, with no second person: ${changeSummary(c)}.`}
+          what={`${back.what}: ${changeSummary(c)}.`}
           label="Why"
           hint="Who reviews this reads it first"
           missing="A rollback needs a reason."
-          confirm="Roll back now"
+          confirm={back.confirm}
           tone="err"
-          permission="configure"
+          permission="approve"
           busy={busy === "rollback"}
           onConfirm={(reason) => moved("rollback", () => rollbackPolicyChange(c.id, reason))}
           onClose={() => setAsk(null)}
@@ -277,8 +283,6 @@ export function ChangeDetail({ change, who, onMoved }: { change: PolicyChange; w
  * stands; a rollback answers with the change that undoes it, shown instead.
  */
 export function ChangeView({ id, onMoved }: { id: string; onMoved?: () => void }) {
-  const { session } = useSession();
-  const who: Who | null = session ? { name: session.name, email: session.email } : null;
   const [shown, setShown] = useState(id);
   const [change, setChange] = useState<PolicyChange | null>(null);
   const [error, setError] = useState("");
@@ -307,7 +311,6 @@ export function ChangeView({ id, onMoved }: { id: string; onMoved?: () => void }
         <ChangeDetail
           key={`${change.id}:${change.state}`}
           change={change}
-          who={who}
           onMoved={(c) => {
             setChange(c);
             setShown(c.id);
@@ -455,7 +458,7 @@ export function ProposalNote({ reason, onReason, effective, onEffective, disable
   const late = effectiveProblem(effective);
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
-      <Field label="Why" hint="the reviewer reads this; it stays on the change">
+      <Field label="Why" hint="It stays on the change.">
         <Textarea rows={2} value={reason} onChange={onReason} disabled={disabled} placeholder="What changed, and why now" />
       </Field>
       <Field label="Effective" error={late || undefined} hint="your local time; empty applies it on approval">

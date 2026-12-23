@@ -937,7 +937,7 @@ export function useRunView(): [RunView, (v: RunView) => void, boolean, (f: boole
   return [view, (v) => writePref("af.runs.view", v), fold, (f) => writePref("af.runs.fold", f ? "1" : "0")];
 }
 
-export function ViewSwitch({ view, setView, fold, setFold }: { view: RunView; setView: (v: RunView) => void; fold: boolean; setFold: (f: boolean) => void }) {
+export function ViewSwitch({ view, setView, fold, setFold, folds = true }: { view: RunView; setView: (v: RunView) => void; fold: boolean; setFold: (f: boolean) => void; /** False where there are no loops to fold: an external agent's run. */ folds?: boolean }) {
   const seg = (on: boolean) => `focusable cursor-pointer rounded-sm px-2 py-0.5 text-[11px] transition-colors duration-100 max-sm:min-h-8 ${on ? "bg-surface font-semibold text-fg shadow-[var(--shadow-1)]" : "font-medium text-faint hover:text-dim"}`;
   return (
     <span className="flex items-center gap-2">
@@ -945,7 +945,7 @@ export function ViewSwitch({ view, setView, fold, setFold }: { view: RunView; se
         <button type="button" role="radio" aria-checked={view === "theatre"} onClick={() => setView("theatre")} className={seg(view === "theatre")}>Theatre</button>
         <button type="button" role="radio" aria-checked={view === "cards"} onClick={() => setView("cards")} className={seg(view === "cards")}>Agents</button>
       </span>
-      {view === "cards" && (
+      {view === "cards" && folds && (
         <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-dim select-none">
           <input type="checkbox" checked={fold} onChange={(e) => setFold(e.target.checked)} className="accent-[var(--color-ink)]" />
           Fold loops

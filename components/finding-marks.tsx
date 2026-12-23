@@ -1,6 +1,8 @@
 "use client";
 
+import { useOwnApp } from "@/lib/own-app";
 import Link from "next/link";
+import { titleOf } from "@/lib/names";
 import { Suspense, createContext, lazy, useCallback, useContext, type ReactNode } from "react";
 import { OFFERS_PATH, workloadOffersOf, type WorkloadOffer } from "@/lib/workloads";
 import { useResource, type Resource } from "./shell/resource";
@@ -89,7 +91,8 @@ export const WorkloadOffersProvider = OffersContext.Provider;
 /** The register: the enclosing page's one read, else a read of its own (a component used outside such a page). */
 export function useOffers(): Resource<WorkloadOffer[]> {
   const shared = useContext(OffersContext);
-  const own = useResource<WorkloadOffer[]>(shared ? null : OFFERS_PATH, workloadOffersOf);
+  const onOwnPage = useOwnApp() !== null;
+  const own = useResource<WorkloadOffer[]>(shared || onOwnPage ? null : OFFERS_PATH, workloadOffersOf);
   return shared ?? own;
 }
 
@@ -100,7 +103,9 @@ export function useNameFrom(offers: readonly WorkloadOffer[] | null | undefined)
 
 /** A workload's name as the register lists it (`GET /api/workloads/offers`); its id while the register is not read or does not list it. */
 export function useWorkloadName(): (id: string) => string {
-  return useNameFrom(useOffers().data);
+  const own = useOwnApp();
+  const name = useNameFrom(useOffers().data);
+  return own ? (id) => (id === own.id ? own.name : id) : name;
 }
 
 /**
@@ -108,7 +113,7 @@ export function useWorkloadName(): (id: string) => string {
  * seeded list in lib/api/pending.ts. They move to `useWorkloadName` by patch request, and the seeded list goes with
  * them; nothing in this team's pages calls this.
  */
-export const workloadName = (id: string): string => WORKLOADS.find((w) => w.id === id)?.name ?? id;
+export const workloadName = (id: string): string => titleOf(id) ?? WORKLOADS.find((w) => w.id === id)?.name ?? id;
 
 /**
  * The console's one date format (lib/when.ts), in UTC, without the zone word: `17 Nov 2026, 09:12`. Some callers write
@@ -199,7 +204,14 @@ const RUN_LINK = "focusable rounded-sm font-mono text-[10.5px] text-dim underlin
  * clickable row the link sits in never hears the click.
  */
 export function RunLink({ run, entry, children }: { run: string | null | undefined; entry?: string; children?: ReactNode }) {
+  const own = useOwnApp();
   if (!run) return <span className="text-[10.5px] text-faint">{NO_RUN}</span>;
+  if (own)
+    return (
+      <button type="button" className={`${RUN_LINK} cursor-pointer text-left`} onClick={() => own.openRun(run)}>
+        {children ?? run}
+      </button>
+    );
   const href = `/runs?id=${encodeURIComponent(run)}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`;
   return (
     <span className="contents" onClick={(e) => e.stopPropagation()}>

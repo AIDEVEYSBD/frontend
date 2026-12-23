@@ -1,5 +1,10 @@
 "use client";
+import { RowOf } from "@/components/block-boundary";
+import { TraceExport, traceUnread } from "@/components/security/trace-export";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
 import { Failure, AnswerFailure } from "./pending";
+import { Named } from "./named";
 import { ask, type Answer } from "@/lib/api/pending";
 
 import { useAgentLinks } from "@/lib/use-agent-links";
@@ -26,11 +31,10 @@ import { soon } from "@/lib/soon";
 import { WindowPick, nextWin, winMs, type Win } from "./window-pick";
 import { estateShapeError } from "./security/estate-shape";
 import { DownloadLink } from "./security/download-link";
-import { Pick } from "./select";
 import { Checkbox } from "./forms";
 import { api, notBuiltDoorOf, notBuiltText, type RunRow as LedgerRow } from "@/lib/api/client";
 import { queueOf, readQueue as readQueueSummary, type QueueSummary } from "@/lib/api/l2";
-import { ApiError, getJson, sendJson } from "@/lib/api/shell";
+import { ApiError, getJson } from "@/lib/api/shell";
 import { WorkloadFiguresBody, WorkloadRows, roomWorkloadsOf, workloadDrillOptions } from "./security/room-workloads";
 import { readBatchReadings, type BatchReading } from "@/lib/api/security-ui";
 import { getLifecycle, STAGE_NAMES, type Lifecycle, type StageName } from "@/lib/api/l8";
@@ -45,6 +49,7 @@ import { StopForm, stopNotice, type StopScope } from "./stop-form";
 import { ALREADY_STOPPING, killFailureText, killRefusalOf, killRun, killTooLateOf, pendingKillOf, stoppingTitle, type KillInfo } from "@/lib/api/l7";
 import { alreadySummary, killSummary } from "@/lib/run-tree";
 import { RunSourceTag } from "./run-source";
+import { RunAgents } from "./run-agents";
 import { JobsList } from "./jobs";
 import { runSourceOf } from "@/lib/api/l6";
 import { AttentionPanel } from "./attention";
@@ -54,10 +59,10 @@ import { VersionHistory } from "./versions";
 import { Deadline, ShapeTag, useNow } from "./gate-form";
 import { escalationPath, servedAccess, historyOf, lastMoved, stepLine } from "@/lib/gates";
 import { useSession } from "@/lib/use-session";
+import { Allowed } from "./allowed";
+import { mayStopOf, mayStopRun } from "@/lib/may-stop";
 import { ShownOnly, everyWhileVisible, usePageVisible, useShownOrDialogOpen } from "@/components/security/visible-interval";
 
-const PERIOD_DAYS = { day: 1, week: 7, month: 30 } as const;
-const PERIOD_LABEL = { day: "day", week: "week", month: "month" } as const;
 
 /**
  * The control plane: everything about the estate, live, and every figure
@@ -229,13 +234,11 @@ interface ControlData {
   workloads?: { id: string }[];
   /** The registry's peers. Null when the answer carries no list; `not_built.peers` then says why, in the platform's words. */
   peers: PartnerPeer[] | null;
+  /** There when the reader is held to their own runs and apps (lib/own-only.ts reads it). */
+  own_only?: unknown;
   finops: {
     /** Null: reading a cloud bill is not built (`not_built.billing` says so). */
     billing: null;
-    budget: number | null;
-    period: "day" | "week" | "month" | null;
-    /** `spent` null when calls were made and none was priced; `remaining`, `exceeded` and `used` null when unpriced calls leave them unknown, and `unknown_why` says why. */
-    budgetState: { since: string; spent: number | null; unpriced: number; remaining: number | null; exceeded: boolean | null; used: number | null; unknown_why?: string | null } | null;
     spend7d: number | null;
     unpriced7d: number;
   };
@@ -258,7 +261,7 @@ interface ControlData {
   windows: Record<Win, WindowFigures>;
   agents: AgentRow[];
   /** In flight. `step`, `stuck` and `waitingOn` come from the run ledger (GET /api/runs), laid over by `withLive`. */
-  live: { id: string; system: string; startedAt: string; stuck?: boolean; waitingOn?: string | null; step?: string; stepMs?: number; stepP95Ms?: number | null; source?: string; state?: string; kill?: KillInfo | null }[];
+  live: { id: string; system: string; startedAt: string; stuck?: boolean; waitingOn?: string | null; step?: string; stepMs?: number; stepP95Ms?: number | null; source?: string; state?: string; kill?: KillInfo | null; /** Whether the kill address takes it from this person, as the service says. */ may_stop?: boolean }[];
   days: DayRow[];
   models: ModelRow[];
   latency: WindowFigures["latency"];
@@ -329,7 +332,7 @@ const runCost = (r: { cost: number | null; priced: number | null; unpricedCalls:
 const unpricedLine = (n: number) => (n ? `${n} call${n === 1 ? "" : "s"} with no price` : "");
 
 /** The backend's view of what is in flight (GET /api/runs, the `live` flag), laid over the estate read. Null leaves the read as it came. */
-function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
+export function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
   if (rows === null) return d;
   const live = (rows as RunRowL5[]).map((r) => ({
     id: r.id,
@@ -345,6 +348,7 @@ function withLive(d: ControlData, rows: LedgerRow[] | null): ControlData {
     state: r.state,
     // A stop asked and not yet carried out: the run reads "Stopping" and its Kill button is off.
     kill: pendingKillOf(r),
+    may_stop: mayStopOf(r),
   }));
   const bySystem = new Map<string, number>();
   for (const l of live) bySystem.set(l.system, (bySystem.get(l.system) ?? 0) + 1);
@@ -926,6 +930,8 @@ export function Control() {
   const batchServed = useBatchReadings(picked);
   const { gates: pickedGates, check: batchCheck, override: batchOverride } = batchFrom(gates ?? [], picked, batchServed);
 
+  const held = ownOnlyOf(data?.own_only);
+
   return (
     <div className="relative mx-auto w-full max-w-[1520px] px-5 py-7">
       {/* ── Header: the shell's one page header ── */}
@@ -958,16 +964,19 @@ export function Control() {
               <LogExport />
               <LockdownSwitch state={lockdown} onChanged={(s) => { setLockdownState(s); load(); }} onNotice={notice} onLockDown={() => setStopAsk("lockdown")} />
               {((inFlightCount ?? 0) > 0 || (t && t.active > 0)) && (
-                <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
-                  <span className="size-1.5 rounded-[2px] bg-on-solid" />
-                  Kill all runs
-                </Button>
+                <Allowed permission="run">
+                  <Button tone="err" variant="solid" size="sm" permission="run" onClick={() => setStopAsk("all")}>
+                    <span className="size-1.5 rounded-[2px] bg-on-solid" />
+                    Kill all runs
+                  </Button>
+                </Allowed>
               )}
             </span>
           </div>
         }
       />
 
+      {held && <OwnOnlyLine own={held} className="mt-4" />}
       {estateAnswer && estateAnswer.state === "pending" && (
         <div className="mt-4">
           <AnswerFailure answer={estateAnswer} compact={false} />
@@ -1211,6 +1220,7 @@ export function Control() {
               )}
 
               {(data?.agents ?? []).map((a) => (
+<RowOf key={a.id} what="This agent" draw={() => (
                 <div
                   key={a.id}
                   role="button"
@@ -1336,7 +1346,8 @@ export function Control() {
                     </Button>
                   </span>
                 </div>
-              ))}
+              )} />
+))}
 
               {workloads && workloads.length > 0 && (
                 <WorkloadRows workloads={workloads} win={win} onOpen={(w, figure) => modal.open(<WorkloadFiguresBody w={w} win={win} />, workloadDrillOptions(w, figure, win))} />
@@ -1371,6 +1382,7 @@ export function Control() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2">
               {(data?.runs ?? []).slice(0, 10).map((r, i) => (
+<RowOf key={r.id} what="This run" draw={() => (
                 <button
                   key={r.id}
                   type="button"
@@ -1382,7 +1394,7 @@ export function Control() {
                   <span className={`size-1.5 shrink-0 rounded-[2px] ${DOT_BG[r.state] ?? "bg-line-strong"}`} />
                   <span className="flex min-w-0 grow flex-col">
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-[11.5px] font-medium text-fg">{r.system}</span>
+                      <span className="truncate text-[11.5px] font-medium text-fg"><Named id={r.system} /></span>
                       <RunSourceTag run={r} />
                       <ShadowMark run={r} />
                     </span>
@@ -1393,7 +1405,8 @@ export function Control() {
                   </span>
                   <span className="shrink-0 text-[9.5px] whitespace-nowrap text-ghost">{ago(r.at)}</span>
                 </button>
-              ))}
+              )} />
+))}
             </div>
           </div>
         </section>
@@ -1410,6 +1423,7 @@ export function Control() {
               pulse={Boolean(data?.live.length)}
             />
             {(data?.live ?? []).map((r) => (
+<RowOf key={r.id} what="This run" draw={() => (
               <div key={r.id} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0">
                 <button
                   type="button"
@@ -1417,7 +1431,7 @@ export function Control() {
                   className="focusable flex min-w-0 grow cursor-pointer flex-col text-left"
                 >
                   <span className="flex items-center gap-2">
-                    <span className="truncate text-[12.5px] font-medium text-fg">{r.system}</span>
+                    <span className="truncate text-[12.5px] font-medium text-fg"><Named id={r.system} /></span>
                     <RunSourceTag run={r} />
                     {r.kill && <StoppingBadge kill={r.kill} />}
                     {r.stuck && <Status tone="warn">stuck</Status>}
@@ -1427,9 +1441,10 @@ export function Control() {
                     {r.state === "suspended" ? " · at a gate, waiting on a person" : r.waitingOn ? ` · waiting on ${r.waitingOn}` : ""}
                   </span>
                 </button>
-                <KillButton id={r.id} busy={killing === r.id || killing === "*"} onKill={askKill} stopping={r.kill} />
+                <KillButton id={r.id} busy={killing === r.id || killing === "*"} onKill={askKill} stopping={r.kill} mayStop={r.may_stop} />
               </div>
-            ))}
+            )} />
+))}
             {!data && !off && <p className="px-3 py-4 text-[12px] text-faint">Reading the process table…</p>}
             {off && <p className="px-3 py-4 text-[12px] text-faint">Not read.</p>}
             {data && !off && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">Nothing in flight.</p>}
@@ -1473,7 +1488,7 @@ export function Control() {
                     className="focusable flex min-w-0 grow cursor-pointer flex-col text-left"
                   >
                     <span className="flex items-center gap-2">
-                      <span className="truncate text-[12.5px] font-medium text-fg">{g.agent}</span>
+                      <span className="truncate text-[12.5px] font-medium text-fg"><Named id={g.agent} /></span>
                       <ShapeTag shape={g.shape} />
                       {/* A report gate (L8, second round): what the run wrote waits for this review. */}
                       {(g.control === "report" || g.deliverables.length > 0) && (
@@ -1502,7 +1517,7 @@ export function Control() {
                       which is where a run is *started* — the one place a person
                       with a gate to answer should never be sent. */}
                   <Button permission="approve" size="sm" variant="solid" tone="warn" onClick={() => setAnswering([g])}>
-                    Answer
+                    {g.unreadable ? "Open" : "Answer"}
                   </Button>
                 </div>
               ))}
@@ -1543,8 +1558,8 @@ export function Control() {
             </div>
           </section>
 
-          {/* FinOps — the gateway's own balance, and the budget beside the burn */}
-          <FinOpsPanel finops={data?.finops ?? null} window={win} onSaved={load} off={off} billingNotBuilt={Boolean(data?.not_built.billing)} />
+          {/* Costs: the recorded spend */}
+          <FinOpsPanel finops={data?.finops ?? null} window={win} off={off} billingNotBuilt={Boolean(data?.not_built.billing)} />
           </>)}
         </div>
       </div>
@@ -1628,7 +1643,7 @@ export function Control() {
                   >
                     <span className="truncate text-[11.5px] font-medium text-fg">{name}</span>
                     <span className="truncate font-mono text-[9.5px] text-faint">
-                      {r.system} · {ago(r.at)}
+                      <Named id={r.system} /> · {ago(r.at)}
                     </span>
                   </button>
                 </div>
@@ -1791,163 +1806,38 @@ export function Control() {
 
 /* ═══════════════════ pieces ═══════════════════ */
 
-/** FinOps: what the model calls recorded as spent over the window, and a budget to burn
-    against. Spend is the recorded cost of each priced call; a call on a model with no price
-    set is counted apart, never as $0. Reading a cloud bill is not built. */
+/** What the model calls recorded as spent over the window: a figure only, nothing is stopped by it. A call on a
+    model with no price set is counted apart, never as $0. Reading a cloud bill is not built. */
 function FinOpsPanel({
   finops,
   window,
-  onSaved,
   billingNotBuilt,
   off = false,
 }: {
   finops: ControlData["finops"] | null;
   window: Win;
-  onSaved: () => void;
   /** The platform names reading a cloud bill as not built (`not_built.billing`). */
   billingNotBuilt: boolean;
   /** The estate was not read: no figure is shown for a spend that was not read. */
   off?: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState("");
-  const [period, setPeriod] = useState<"day" | "week" | "month">("month");
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  /* The amount field takes focus once the dialog is up, a tick after the dialog focuses its own panel. */
-  const budgetInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!editing) return;
-    const t = setTimeout(() => {
-      budgetInput.current?.focus();
-      budgetInput.current?.select();
-    }, 0);
-    return () => clearTimeout(t);
-  }, [editing]);
-  const spend = finops?.spend7d ?? null;
-  // The budget is a rate (so much per period). The window's spend is compared
-  // to the budget scaled to the window: $5 a day is $150 over 30 days, and
-  // an "all time" window is scaled to however many days it actually spans.
-  const state = finops?.budgetState ?? null;
-  const per = finops?.budget != null && finops.period ? finops.period : null;
-  // One clock reading per mount: the window's span must not move between renders.
-  const [now] = useState(() => Date.now());
-  const windowDays = window === "all" ? Math.max(1, (now - new Date(state?.since ?? now).getTime()) / 86_400_000) : winMs(window) / 86_400_000;
-  const windowBudget = per && finops?.budget != null ? (finops.budget * windowDays) / PERIOD_DAYS[per] : null;
-  const burnPct = windowBudget && spend !== null ? Math.min(100, (spend / Math.max(0.01, windowBudget)) * 100) : null;
-  const usedPct = state?.used != null ? Math.round(state.used * 100) : null;
-
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
-      <PanelHead title="Costs" meta="recorded spend vs budget" />
+      <PanelHead title="Costs" meta="recorded spend, all apps" />
       {off && <p className="border-b border-line px-3 py-3 text-[12px] text-faint">Not read.</p>}
-      <div className={off ? "hidden" : "grid grid-cols-2 divide-x divide-line border-b border-line"}>
-        {[
-          { label: [`Recorded · ${window}`, unpricedLine(finops?.unpriced7d ?? 0)].filter(Boolean).join(" · "), value: fmtCost(spend), tone: "text-fg" },
-          { label: per ? `Budget · per ${PERIOD_LABEL[per]}` : "Budget", value: finops?.budget != null ? `$${finops.budget.toFixed(2)}` : "Not set", tone: state?.exceeded ? "text-err" : "text-fg" },
-        ].map((x) => (
-          <div key={x.label} className="flex flex-col items-center gap-0.5 px-1 py-2.5">
-            <span className={`tnum text-[15px] leading-none font-semibold ${x.tone}`}>{x.value}</span>
-            <span className="text-[9.5px] text-faint">{x.label}</span>
-          </div>
-        ))}
+      <div className={off ? "hidden" : "flex flex-col items-center gap-0.5 border-b border-line px-1 py-2.5"}>
+        <span className="tnum text-[15px] leading-none font-semibold text-fg">{fmtCost(finops?.spend7d ?? null)}</span>
+        <span className="text-[9.5px] text-faint">{[`Recorded · ${window}`, unpricedLine(finops?.unpriced7d ?? 0)].filter(Boolean).join(" · ")}</span>
       </div>
-      {state && per && finops?.budget != null && (
-        <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-[10.5px] ${state.exceeded ? "text-err" : "text-faint"}`}>
-          <span className="font-medium">{state.exceeded === true ? "Budget exhausted · new runs are refused" : state.exceeded === null ? `This ${PERIOD_LABEL[per]} so far: whether it is spent is unknown` : `This ${PERIOD_LABEL[per]} so far`}</span>
-          <span className="tnum">{state.spent === null ? "spent: unknown" : `${state.exceeded === null ? "at least " : ""}${fmtCost(state.spent)}`} of ${finops.budget.toFixed(2)}{usedPct !== null ? ` · ${usedPct}%` : ""}</span>
-          {state.remaining !== null && state.exceeded === false && <span className="tnum">{fmtCost(Math.max(0, state.remaining))} left</span>}
-          {state.unpriced > 0 && <span className={state.unknown_why ? "text-warn" : undefined}>{unpricedLine(state.unpriced)}</span>}
-        </div>
-      )}
-      {burnPct !== null && windowBudget !== null && (
-        <div className="flex flex-col gap-1 px-3 pt-2.5">
-          <span className="flex justify-between text-[10px] text-faint">
-            <span>{window} spend vs {fmtCost(windowBudget)} ({`$${finops!.budget!.toFixed(2)} per ${PERIOD_LABEL[per!]}`} scaled to {window})</span>
-            <span className="tnum">{burnPct.toFixed(0)}%</span>
-          </span>
-          <span className="h-1.5 w-full overflow-hidden rounded-full bg-raise">
-            <span
-              className={`block h-full rounded-full ${burnPct >= 90 ? "bg-err" : burnPct >= 60 ? "bg-warn" : "bg-ok"}`}
-              style={{ width: `${burnPct}%` }}
-            />
-          </span>
-        </div>
-      )}
       <div className="flex items-center gap-2 px-3 py-2.5">
-        <Button
-          size="sm"
-          variant="solid"
-          tone="neutral"
-          permission="configure"
-          onClick={() => {
-            setValue(finops?.budget != null ? String(finops.budget) : "");
-            setPeriod(finops?.period ?? "month");
-            setSaveError("");
-            setEditing(true);
-          }}
-        >
-          {finops?.budget != null ? "Change budget" : "Set a budget"}
+        <Button size="sm" variant="solid" tone="neutral" href="/finops">
+          Costs
         </Button>
         <span className="grow" />
         <span className="truncate text-[10px] text-faint" title={billingNotBuilt ? "Reading the cloud bill is not built yet: the figures above are what the model calls recorded." : undefined}>
           Cloud bill: {billingNotBuilt ? "not read yet" : "—"}
         </span>
       </div>
-      {/* The budget is set in a dialog over the panel; a refusal is shown in it and it stays open: nothing is closed as if it were saved. */}
-      {editing && (
-        <DrillModal title={finops?.budget != null ? "Change budget" : "Set a budget"} size="md" onClose={() => !saving && setEditing(false)}>
-          <div className="flex flex-col gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={budgetInput}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder="budget, USD"
-                inputMode="decimal"
-                aria-label="Budget, USD"
-                className="focusable h-8 w-36 rounded-sm border border-line bg-canvas px-2 text-[12px] text-fg placeholder:text-ghost"
-              />
-              <span className="text-[11.5px] text-faint">per</span>
-              <div className="w-28">
-                <Pick value={period} onChange={setPeriod} options={[{ value: "day", label: "day" }, { value: "week", label: "week" }, { value: "month", label: "month" }]} aria-label="Budget period" />
-              </div>
-            </div>
-            {saveError && <Failure inline message={saveError} />}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button size="sm" variant="solid" tone="neutral" disabled={saving} onClick={() => setEditing(false)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                variant="solid"
-                tone="ink"
-                permission="configure"
-                loading={saving}
-                onClick={async () => {
-                  const n = Number(value);
-                  if (!Number.isFinite(n) || n < 0) return;
-                  setSaving(true);
-                  setSaveError("");
-                  try {
-                    // A refusal is shown and the editor stays open: nothing is closed as if it were saved.
-                    await sendJson("POST", "/api/control", { budget_usd: n, period });
-                    setEditing(false);
-                    onSaved();
-                  } catch (e) {
-                    // Shell's ApiError carries the service's sentence, or the status and the address; no answer at all says so.
-                    setSaveError((e as Error).message);
-                  } finally {
-                    setSaving(false);
-                  }
-                }}
-              >
-                Set
-              </Button>
-            </div>
-          </div>
-        </DrillModal>
-      )}
     </section>
   );
 }
@@ -1989,12 +1879,13 @@ function LogExport() {
 
 /** A kill switch that names its consequence before it fires: the click opens
     the kill dialog, which asks for the reason the journal will carry. */
-function KillButton({
+export function KillButton({
   id,
   label = "Kill",
   busy,
   onKill,
   stopping = null,
+  mayStop,
 }: {
   id: string;
   label?: string;
@@ -2002,18 +1893,22 @@ function KillButton({
   onKill: (id: string) => void;
   /** A stop asked for the run and not yet carried out: the button is off, saying why on hover (a disabled button takes no hover itself). */
   stopping?: KillInfo | null;
+  /** The service's word on whether this person may stop this run. */
+  mayStop?: boolean;
 }) {
+  const { session, loaded } = useSession();
+  if (loaded && !mayStopRun(session, mayStop)) return null;
   if (stopping) {
     return (
       <span title={ALREADY_STOPPING} className="inline-flex">
-        <Button permission="run" size="sm" variant="solid" tone="err" disabled title={ALREADY_STOPPING}>
+        <Button size="sm" variant="solid" tone="err" disabled title={ALREADY_STOPPING}>
           {label}
         </Button>
       </span>
     );
   }
   return (
-    <Button permission="run" size="sm" variant="solid" tone="err" loading={busy} onClick={() => onKill(id)}>
+    <Button size="sm" variant="solid" tone="err" loading={busy} disabled={!loaded} onClick={() => onKill(id)}>
       {label}
     </Button>
   );
@@ -2396,7 +2291,7 @@ function GateAnswers({ window }: { window: Win }) {
           </span>
           {x.detail && <span className="text-[11.5px] leading-[1.5] text-mist">{x.detail}</span>}
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[10.5px] text-faint">
-            <span>{x.agent || "—"}</span>
+            <span>{x.agent ? <Named id={x.agent} /> : "—"}</span>
             {x.node && <Mono className="text-[10px]">{x.node}</Mono>}
             {x.actor && <span>by {x.actor}</span>}
             {x.run && (
@@ -2435,7 +2330,7 @@ function RunList({
           <span className={`size-1.5 shrink-0 rounded-[2px] ${DOT_BG[r.state] ?? "bg-line-strong"}`} />
           <span className="flex min-w-0 grow flex-col">
             <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-[12px] font-medium text-fg">{r.system}</span>
+              <span className="truncate text-[12px] font-medium text-fg"><Named id={r.system} /></span>
               <RunSourceTag run={r} />
                       <ShadowMark run={r} />
             </span>
@@ -2521,9 +2416,10 @@ function renderDrill(
             {!l.stuck && l.waitingOn && <Fact k="Waiting on" v={<Mono className="text-[10.5px]">{l.waitingOn}</Mono>} />}
             <Fact k="Started" v={ago(l.startedAt)} />
             <Fact k="Run file" v={<Mono className="text-[10px]">{l.id}</Mono>} />
+            {l.source === "sdk" && <RunAgents runId={l.id} live className="border-b border-line px-4 py-2.5" />}
             <div className="flex gap-2 px-4 py-3">
               {/* The run itself, followed live with its kill switch and steering, is behind "Go to page". */}
-              <KillButton id={l.id} label="Kill this run" busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} />
+              <KillButton id={l.id} label="Kill this run" busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} mayStop={l.may_stop} />
             </div>
             <p className="px-4 pb-4 text-[11px] leading-[1.5] text-faint">Still running; the full record lands when it settles.</p>
           </div>
@@ -2564,6 +2460,7 @@ function renderDrill(
           <Fact k="Calls" v={`${r.modelCalls} model · ${r.toolCalls} tool`} />
           {r.artifacts > 0 && <Fact k="Artifacts" v={String(r.artifacts)} />}
           {r.denials > 0 && <Fact k="Guardrail denials" v={String(r.denials)} tone="text-err" />}
+          {r.source === "sdk" && <RunAgents runId={r.id} live={data.live.some((x) => x.id === r.id)} className="border-b border-line px-4 py-2.5" />}
           {r.byModel.length > 0 && (
             <div className="border-b border-line px-4 py-2.5">
               <span className="text-[11px] font-semibold text-dim">By model</span>
@@ -2585,14 +2482,14 @@ function renderDrill(
                 {traceState === "loading"
                   ? "reading the journal…"
                   : traceState === "failed"
-                    ? `the trace could not be read${traceFailure ? `: ${traceFailure}` : ""}`
+                    ? traceUnread(traceFailure)
                     : "click a span"}
               </span>
             </div>
             {trace && <Waterfall trace={trace} onPick={(sp) => onOpen({ kind: "span", run: r.id, span: sp })} />}
           </div>
           <div className="flex flex-wrap gap-2 px-4 py-3">
-            <DownloadLink href={`/api/observability/export?run=${encodeURIComponent(r.id)}`}>OpenTelemetry payload</DownloadLink>
+            <TraceExport run={r.id} />
             {r.state === "suspended" && (
               <Button size="sm" variant="solid" tone="warn" onClick={() => onAnswer(r.id)}>
                 Answer the gate
@@ -2805,7 +2702,7 @@ function renderDrill(
               <div key={l.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
                 <button type="button" onClick={() => onOpen({ kind: "run", id: l.id })} className="focusable flex min-w-0 grow cursor-pointer flex-col text-left">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-[12px] font-medium text-fg">{l.system}</span>
+                    <span className="truncate text-[12px] font-medium text-fg"><Named id={l.system} /></span>
                     <RunSourceTag run={l} />
                     {l.kill && <StoppingBadge kill={l.kill} />}
                   </span>
@@ -2814,7 +2711,7 @@ function renderDrill(
                     {l.state === "suspended" ? " · at a gate" : ""}
                   </span>
                 </button>
-                <KillButton id={l.id} busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} />
+                <KillButton id={l.id} busy={killing === l.id || killing === "*"} onKill={onKill} stopping={l.kill} mayStop={l.may_stop} />
               </div>
             ))}
           </div>
@@ -2923,7 +2820,7 @@ function renderDrill(
                       up is a denial nobody reviews. */}
                   {x.detail && <span className="text-[11.5px] leading-[1.5] text-mist">{x.detail}</span>}
                   <span className="flex items-baseline gap-2 text-[10.5px] text-faint">
-                    <span>{x.agent}</span>
+                    <span><Named id={x.agent} /></span>
                     {x.node && <Mono className="text-[10px]">{x.node}</Mono>}
                     <span className="grow" />
                     <span>{ago(x.at)}</span>
@@ -3340,7 +3237,7 @@ export function QueuePanel({ queue, error, unserved = null, now }: { queue: Queu
           </span>
           {queue.dead_letters.slice(0, 6).map((j) => (
             <span key={j.job} className="flex min-w-0 items-baseline gap-2 px-3 py-1 text-[10.5px]">
-              <span className="shrink-0 font-mono text-fg">{j.agent}</span>
+              <span className="shrink-0 font-mono text-fg"><Named id={j.agent} /></span>
               {j.run_id ? (
                 <DrillLink href={`/runs?id=${encodeURIComponent(j.run_id)}`} className="focusable shrink-0 rounded-sm font-mono text-dim hover:underline">
                   {j.job.slice(0, 8)}

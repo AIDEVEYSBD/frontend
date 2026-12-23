@@ -189,6 +189,57 @@
    "not_built": []
   },
   {
+   "path": "/api/add-requests",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/add-requests/people",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/add-requests/start",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/add-requests/{request_id}",
+   "methods": [
+    "GET",
+    "PATCH"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/add-requests/{request_id}/answer",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/add-requests/{request_id}/send",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/add-requests/{request_id}/withdraw",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/agents",
    "methods": [
     "GET",
@@ -762,6 +813,13 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/app-list",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/apps",
    "methods": [
     "GET",
@@ -818,6 +876,13 @@
    "path": "/api/authz/apps/{app}/integration-sheet",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/owner-access",
+   "methods": [
+    "POST"
    ],
    "not_built": []
   },
@@ -885,7 +950,21 @@
    "not_built": []
   },
   {
+   "path": "/api/authz/apps/{app}/sso-clients/{client_id}/check",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/authz/apps/{app}/sso-clients/{client_id}/rotate-secret",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/apps/{app}/sso-clients/{client_id}/stop-old-secret",
    "methods": [
     "POST"
    ],
@@ -959,6 +1038,13 @@
   },
   {
    "path": "/api/authz/my-access",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/authz/owner-access",
    "methods": [
     "GET"
    ],
@@ -1412,6 +1498,204 @@
   },
   {
    "path": "/api/configuration",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/block",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/command",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/costs",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/deliverables",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/deliverables/{deliverable_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/deliverables/{deliverable_id}/file",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/env",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/findings",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/findings/{finding_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/key",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/key/{key_id}/revoke",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/line",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/placement",
+   "methods": [
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/runs",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/runs/{run_id}",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/secret/{client_id}",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/secret/{client_id}/first",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/secret/{client_id}/stop-old",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/subagents",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/subagents/{change_id}",
+   "methods": [
+    "DELETE"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/team",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/team/{user_id}",
+   "methods": [
+    "DELETE"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/apps/{ref}/test",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/mine",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/notices",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/owed",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/connect/teams",
    "methods": [
     "GET"
    ],
@@ -2751,9 +3035,24 @@
    "not_built": []
   },
   {
+   "path": "/api/runs/depth",
+   "methods": [
+    "GET",
+    "PUT"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/runs/kill-all",
    "methods": [
     "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/runs/scope-groups",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
@@ -2793,6 +3092,13 @@
    "not_built": []
   },
   {
+   "path": "/api/runs/{run_id}/limits",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/runs/{run_id}/resume",
    "methods": [
     "POST"
@@ -2803,6 +3109,13 @@
    "path": "/api/runs/{run_id}/steer",
    "methods": [
     "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/runs/{run_id}/subagents",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
@@ -2870,6 +3183,14 @@
    "not_built": []
   },
   {
+   "path": "/api/sdk/connect/check",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/sdk/runs",
    "methods": [
     "POST"
@@ -2922,6 +3243,13 @@
    "path": "/api/sdk/sso/jwks.json",
    "methods": [
     "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/sdk/sso/revoke",
+   "methods": [
+    "POST"
    ],
    "not_built": []
   },
@@ -3028,6 +3356,13 @@
    "not_built": []
   },
   {
+   "path": "/api/sso/status",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/subagents",
    "methods": [
     "GET"
@@ -3106,6 +3441,21 @@
    "methods": [
     "DELETE",
     "PUT"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/tools/add",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/tools/add/people",
+   "methods": [
+    "GET"
    ],
    "not_built": []
   },
@@ -3277,6 +3627,20 @@
    "not_built": []
   },
   {
+   "path": "/api/workloads/names",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/names/free",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/workloads/offers",
    "methods": [
     "GET"
@@ -3337,6 +3701,13 @@
   },
   {
    "path": "/api/workloads/register/{workload_id}/build/check",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/disconnect",
    "methods": [
     "POST"
    ],
@@ -3415,6 +3786,13 @@
    "not_built": []
   },
   {
+   "path": "/api/workloads/register/{workload_id}/reconnect",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/workloads/register/{workload_id}/reject",
    "methods": [
     "POST"
@@ -3423,6 +3801,20 @@
   },
   {
    "path": "/api/workloads/register/{workload_id}/retire",
+   "methods": [
+    "POST"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/returns",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/workloads/register/{workload_id}/revive",
    "methods": [
     "POST"
    ],

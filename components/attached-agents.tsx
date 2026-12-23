@@ -1,4 +1,8 @@
 "use client";
+import { sendWord, useWaits } from "@/lib/use-waits";
+import { BlockAsk } from "./apps/unblock";
+import { RunLimitLine } from "./apps/run-limit-line";
+import { dailyLimitOf, setElsewhere, type DailyLimit } from "@/lib/daily-limit";
 import { errorText, request } from "@/lib/api/client";
 import { Failure } from "./pending";
 
@@ -10,6 +14,10 @@ import { Pick, PickMany } from "./select";
 import { Code, CopyButton } from "./code";
 import { DrillModal } from "./drill";
 import { Choice, ScreeningProfile } from "./screening-profile";
+import { ApproveDialog } from "./apps/rule-mode";
+import { useMayApprove } from "@/lib/may-answer";
+import { modeName, ruleModeOf } from "@/lib/rule-mode";
+import type { ScreeningMode } from "@/lib/api/security-ui";
 import { DiagnoseBlocks } from "./diagnose-blocks";
 import { ReplyScreening } from "./reply-screening";
 import { GateApprovers } from "./gate-approvers";
@@ -35,6 +43,8 @@ import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { RetireDialog } from "./apps/retire";
 import { attachedSplit, effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
 import { GATE_OPTIONS, LIMITS, limitProblem, modelOptions, modelWords, routingProblem, type Catalogue } from "@/lib/agent-policy-view";
+import { waits } from "@/components/inbox/waiting";
+import { setBlock } from "@/lib/waiting";
 
 /**
  * Third-party agents: how one attaches, and which ones have.
@@ -100,7 +110,10 @@ const fieldLabel = "text-[11.5px] font-medium text-dim";
  * model fails, and its limits. Every model is picked from the deployment's offer (GET /api/config); a name the
  * deployment no longer offers stays, marked, so a save never drops it unseen.
  */
-function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, onLimitText, restrict, onRestrict }: {
+function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, onLimitText, restrict, onRestrict, daily, onDaily }: {
+  /** The daily limit, when it stands under Run limits: shown here, changed there. */
+  daily: DailyLimit | null;
+  onDaily: () => void;
   draft: PolicyDraft;
   /** "Only these" chosen for the models it may name (an empty list means any offered). */
   restrict: boolean;
@@ -222,6 +235,9 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
           return (
             <div key={name} className="flex flex-col gap-1.5" data-limit={name}>
               <span className={fieldLabel}>{label}</span>
+              {name === "cost_per_day_usd" && daily ? (
+                <RunLimitLine daily={daily} onChanged={onDaily} />
+              ) : (
               <span className="flex flex-wrap items-center gap-2">
                 <Choice
                   label={label}
@@ -247,6 +263,7 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
                   />
                 )}
               </span>
+              )}
               {bad && <span className="text-[11px] text-err">{bad}</span>}
             </div>
           );
@@ -286,7 +303,10 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   const [screeningDirty, setScreeningDirty] = useState(false);
   const onScreeningDirty = useCallback((d: boolean) => setScreeningDirty(d), []);
   const gate = useGate("configure");
+  const waits = useWaits();
   const awaiting = agent.approval?.state !== "approved";
+  const stated = dailyLimitOf((agent as AttachedRow & { daily_limit?: unknown }).daily_limit);
+  const elsewhere = setElsewhere(stated) ? stated : null;
 
   useEffect(() => {
     let live = true;
@@ -334,7 +354,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
       return;
     }
     const { reviewed: proposal, direct } = split;
-    if (reviewing && !reason.trim()) return setPolicyError("Grants, the gate, routing and limits go to review: say why.");
+    if (reviewing && !reason.trim()) return setPolicyError("Say why: the reason stays on the change.");
     setSaving(true);
     try {
       if (Object.keys(direct).length) {
@@ -363,7 +383,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   return (
     <DrillModal
       title={`Policy for ${agent.name}`}
-      subtitle={awaiting ? "Waiting for approval: saves at once, and whoever saves it cannot approve it." : "Changes go to review: a second person approves them."}
+      subtitle={awaiting ? `Waiting for approval: saves at once${waits ? ", and whoever saves it cannot approve it" : ""}.` : waits === false ? "Changes apply at once." : waits ? "Changes go to review: a second person approves them." : "Changes may wait for a second person."}
       size="xl"
       onClose={() => {
         if (!saving) onClose();
@@ -417,7 +437,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
             )}
           </div>
         </section>
-        <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} />
+        <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} daily={awaiting ? null : elsewhere} onDaily={() => void onSaved()} />
         {reviewing && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
         <ScreeningProfile agent={agent} awaiting={awaiting} onSaved={onSaved} onDirty={onScreeningDirty} />
         <DiagnoseBlocks agent={agent} awaiting={awaiting} onSaved={onSaved} />
@@ -443,12 +463,19 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
             Cancel
           </Button>
           <Button size="sm" variant="solid" tone="ink" permission="configure" loading={saving} disabled={Boolean(blocked)} title={blocked || undefined} onClick={savePolicy}>
-            {reviewing ? "Propose for review" : "Save"}
+            {reviewing ? sendWord(waits) : "Save"}
           </Button>
         </div>
       </div>
     </DrillModal>
   );
+}
+
+/** An approved agent's standing: how its content and risk rules apply. */
+function RuleStatus({ a }: { a: AttachedRow }) {
+  const rule = ruleModeOf(a);
+  if (!rule) return <Status tone="ok">approved</Status>;
+  return <Status tone={rule.mode === "enforce" ? "ok" : rule.mode === "monitor" ? "queue" : "warn"}>{modeName(rule.mode)}</Status>;
 }
 
 function ago(iso: string | null): string {
@@ -558,6 +585,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   const [error, setError] = useState("");
   /** The agent whose retirement is asked (the register's retire door: a reason and a replacement). */
   const [confirming, setConfirming] = useState("");
+  const [unblocking, setUnblocking] = useState("");
   const [editing, setEditing] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -591,11 +619,12 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
   }, []);
 
   /** Block and unblock save at once; a refusal stays on the page. */
-  const patch = async (id: string, body: Omit<AttachedPatch, "id">): Promise<boolean> => {
+  const patch = async (id: string, body: Omit<AttachedPatch, "id">, why = ""): Promise<boolean> => {
     setSaving(true);
     setError("");
     try {
-      await setAttachedPolicy({ id, ...body });
+      if (typeof body.blocked === "boolean") waits(await setBlock("agent", id, body.blocked, why));
+      else await setAttachedPolicy({ id, ...body });
       await load();
       return true;
     } catch (e) {
@@ -606,22 +635,16 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
     }
   };
 
-  /** Whether this person attached the agent or changed its policy before approval: such a person cannot approve it. */
-  const proposedByMe = (a: AttachedRow) =>
-    Boolean(session?.email) && (a.approval?.proposed_by ?? []).some((p) => p.toLowerCase() === session?.email.toLowerCase());
   const awaiting = (a: AttachedRow) => a.approval?.state !== "approved";
+  /** Why this person may not approve an agent, in the service's words; "" when they may. */
+  const barredFrom = useMayApprove("workload", (agents ?? []).some(awaiting), agents);
 
-  const approve = async (a: AttachedRow) => {
-    setSaving(true);
+  /** The agent whose approval dialog is open: the approver chooses how its rules apply there. */
+  const [approving, setApproving] = useState<AttachedRow | null>(null);
+  const approve = async (a: AttachedRow, mode: ScreeningMode) => {
     setError("");
-    try {
-      await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "");
-      await load();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
+    await approveAttached(a.id, a.policy_digest ?? a.approval?.digest ?? "", mode, dailyLimitOf((a as AttachedRow & { daily_limit?: unknown }).daily_limit)?.amount_usd);
+    await load();
   };
 
   /* The snippet names a placeholder agent and key: an agent's own id and key are shown once, by the onboarding wizard. */
@@ -640,6 +663,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
 
   return (
     <div className="flex flex-col">
+      {approving && <ApproveDialog name={approving.name || approving.id} asked={ruleModeOf(approving)?.mode ?? null} line="Approved exactly as its policy stands now; its key works from then." onApprove={(m) => approve(approving, m)} onClose={() => setApproving(null)} />}
       {/* ── the way in ── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
         <Seg value={mode} onChange={setMode} options={MODES.map((m) => ({ id: m, label: MODE_META[m].label }))} />
@@ -712,13 +736,13 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
             ))}
           </div>
           <div className="flex min-w-0 flex-col bg-surface">
-            <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Enforced at the gateway and the broker</span>
+            <span className="border-b border-line px-4 py-2 text-[10.5px] text-ghost">Checked at the gateway and the broker</span>
             {[
               { k: "Capability", v: "an ungranted tool is refused, and the refusal recorded" },
               { k: "Scope", v: "the argument values a granted tool may be called with" },
               { k: "Taint", v: "after untrusted output, no outside-acting tool runs in that run" },
               { k: "Gates", v: "a call at or above the gate risk waits for a person" },
-              { k: "Injection", v: "prompts are screened before they reach the model, unless its policy turns screening off" },
+              { k: "Injection", v: "where the screener answers, prompts are screened before they reach the model, unless its policy turns screening off" },
               { k: "Stop", v: "a stopped run's next call is refused" },
               { k: "Cost", v: "every completion priced; a model with no price shows unpriced" },
             ].map((r) => (
@@ -778,7 +802,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                     </span>
                   </td>
                   <td className="px-2 py-2.5 align-top">
-                    <span className="whitespace-nowrap">{a.blocked ? <Status tone="err">blocked</Status> : awaiting(a) ? <Status tone="warn">awaiting approval</Status> : <Status tone="ok">enforced</Status>}</span>
+                    <span className="whitespace-nowrap">{a.blocked ? <Status tone="err">blocked</Status> : awaiting(a) ? <Status tone="warn">awaiting approval</Status> : <RuleStatus a={a} />}</span>
                     <span className="mt-0.5 block max-w-[190px] min-w-[120px] text-[10px] leading-[1.45] text-ghost">
                       {a.blocked
                         ? "every door refuses"
@@ -796,6 +820,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                   <td className="tnum px-2 py-2.5 text-right align-top whitespace-nowrap text-faint">{a.p50ms === null ? <span className="text-ghost">—</span> : a.p50ms >= 1000 ? `${(a.p50ms / 1000).toFixed(1)} s` : `${a.p50ms} ms`}</td>
                   {/* Held at the right edge while the row scrolls under it, painted solid; the buttons stack so it stays narrow. */}
                   <td className="py-2.5 pr-4 pl-2 text-right align-top sm:sticky sm:right-0 sm:z-[1] sm:bg-surface sm:shadow-[inset_1px_0_0_var(--color-line)]">
+                    {unblocking === a.id && <BlockAsk name={a.name} blocked={Boolean(a.blocked)} busy={saving} onGo={(reason) => void patch(a.id, { blocked: !a.blocked }, reason).then(() => setUnblocking(""))} onClose={() => setUnblocking("")} />}
                     {confirming === a.id && (
                       <RetireDialog
                         id={a.id}
@@ -815,9 +840,9 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                           variant="solid"
                           tone="ok"
                           permission="configure"
-                          onClick={() => approve(a)}
-                          disabled={saving || proposedByMe(a)}
-                          title={proposedByMe(a) ? "You attached this agent or changed its policy, so someone else approves it" : "Approve the attachment exactly as its policy stands now; its key works from then"}
+                          onClick={() => setApproving(a)}
+                          disabled={saving || Boolean(barredFrom(a.id))}
+                          title={barredFrom(a.id) || "Approve the agent exactly as its policy stands now; its key works from then"}
                         >
                           Approve
                         </Button>
@@ -825,7 +850,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                       <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setEditing(a.id)} disabled={store === "db unreachable"}>
                         Policy
                       </Button>
-                      <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "warn"} permission="configure" onClick={() => patch(a.id, { blocked: !a.blocked })} disabled={store === "db unreachable" || saving}>
+                      <Button size="sm" variant="solid" tone={a.blocked ? "ok" : "warn"} permission="configure" onClick={() => setUnblocking(a.id)} disabled={store === "db unreachable" || saving}>
                         {a.blocked ? "Unblock" : "Block"}
                       </Button>
                       <Button size="sm" variant="solid" tone="err" permission="configure" onClick={() => setConfirming(a.id)} disabled={store === "db unreachable"}>

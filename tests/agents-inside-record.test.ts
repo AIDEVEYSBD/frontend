@@ -12,8 +12,10 @@ describe("which agents inside a record offers", () => {
     expect(insideOf({ id: "sast", kind: "agent", register: reg })).toEqual({ workload: "sast" });
     expect(insideOf({ id: "desk-agent", kind: "agent", register: null })).toEqual({ agent: "desk-agent" });
   });
-  it("a chatbot, a RAG app or a sign-in app offers none", () => {
+  it("a chatbot or a RAG app offers it once it is on the register; a sign-in app never does", () => {
     for (const kind of ["chatbot", "rag", "signin"] as const) expect(insideOf({ id: "x", kind, register: null })).toBeNull();
+    for (const kind of ["chatbot", "rag"] as const) expect(insideOf({ id: "x", kind, register: rowOf({ id: "x", kind: "application" }) })).toEqual({ workload: "x" });
+    expect(insideOf({ id: "x", kind: "signin", register: rowOf({ id: "x", kind: "application" }) })).toBeNull();
   });
 });
 
@@ -34,7 +36,7 @@ describe("what the Agents inside modal shows", () => {
   });
   it("empty: the service's reason, for no agent connected or no calls yet", () => {
     const none = subagentsOf({ agent: null, reason: "no agent is connected to the workload 'x'", agents: [], totals: {} });
-    expect(insideView(none, "")).toEqual({ kind: "none", text: "no agent is connected to the workload 'x'" });
+    expect(insideView(none, "")).toEqual({ kind: "none", text: "No agent is connected yet." });
     const quiet = subagentsOf({ agent: { id: "sast", kind: "attached" }, reason: "the attached agent 'sast' has opened no run yet", agents: [], totals: {} });
     expect(insideView(quiet, "")).toEqual({ kind: "empty", text: "the attached agent 'sast' has opened no run yet" });
   });

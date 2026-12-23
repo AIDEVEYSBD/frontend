@@ -1,5 +1,6 @@
 "use client";
 
+import { MODE_LABEL } from "@/lib/api/security-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Mono, Status } from "../ui";
 import { Failure } from "../pending";
@@ -128,7 +129,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
         <Row k="Risk tier">{d.riskTier === "unset" ? <span className="text-faint">Not set</span> : d.riskTier}</Row>
         <Row k="Environments">{d.environments.length ? d.environments.join(", ") : <span className="text-faint">Any environment</span>}</Row>
         <Row k="Worker identities">{d.issuers.length ? d.issuers.map((x) => `${x.label ? `${x.label} (${x.subject})` : x.subject} from ${x.issuer || "no issuer"}, ${x.environment || "any environment"}`).join("; ") : none}</Row>
-        {d.kind === "agent" && <Row k="Connects through">{d.connect === "sdk" ? `SDK (${d.language})` : "Gateway and broker"} · {d.framework}</Row>}
+        {d.kind === "agent" && <Row k="Connects through">{d.connect === "sdk" ? `SDK (${d.language})` : "Gateway and broker"} · {d.framework || "framework not chosen"}</Row>}
           </>
         )}
       </Block>
@@ -137,7 +138,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
           <>
             <Row k="Use case">{`${d.useCaseName.trim()} (waiting for approval)`}</Row>
             <Row k="Data-class ceiling">{d.ceiling}</Row>
-            <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : none}</Row>
+            <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : "Not set"}</Row>
             <Row k="Gates">{d.gates.length ? d.gates.map((g) => g.name).join(", ") : none}</Row>
             <p className="py-1 text-[11.5px] text-faint">{EDIT_USE_CASE_SENT_LINE}</p>
           </>
@@ -150,7 +151,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
           <>
         <Row k="Use case">{useCase ? `${useCase.name} (existing)` : `${d.useCaseName} (new)`}</Row>
         <Row k="Data-class ceiling">{d.ceiling}</Row>
-        <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : none}</Row>
+        <Row k="Autonomy">{d.autonomy ? tierLabel(d.autonomy) : "Not set"}</Row>
         {!useCase && <Row k="Gates">{d.gates.length ? d.gates.map((g) => g.name).join(", ") : none}</Row>}
           </>
         )}
@@ -175,7 +176,7 @@ export function Review({ draft: d, choices, clientKey, onEdit, canSubmit, editin
       )}
       <Block step="screening" onEdit={onEdit} readOnly={readOnly}>
         <Row k="Preset">{preset ? preset.label : "Standard"}</Row>
-        <Row k="Mode">{d.screeningMode === "monitor" ? "Monitor (detection, logging and alerts stay on)" : "Enforce"}</Row>
+        <Row k="Content and risk rules">{d.screeningMode ? `Asks for ${MODE_LABEL[d.screeningMode]}; the approver chooses` : "The approver chooses"}</Row>
         {d.kind === "application" && <Row k="A person approves at">{d.gateAt || none}</Row>}
       </Block>
       <Block step="limits" onEdit={onEdit} readOnly={readOnly}>

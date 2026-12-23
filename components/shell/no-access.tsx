@@ -42,7 +42,7 @@ export function NoAccessScreen({ name, email, help, canSignOut, signOut }: { nam
             {copied ? "Copied" : "Copy your address"}
           </Button>
         </span>
-        <p className="m-0 text-[12.5px] leading-[1.6] text-faint">{c.second}</p>
+        {c.second && <p className="m-0 text-[12.5px] leading-[1.6] text-faint">{c.second}</p>}
       </section>
       {c.roles && (
         <section className="flex flex-col gap-2">

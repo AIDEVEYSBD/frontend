@@ -133,6 +133,7 @@ def sso_phase(page: Page, env: Env, api: Api) -> None:
         dlg.get_by_role("button", name="Register", exact=True).click()
         once = page.get_by_role("dialog", name="Secret for Case desk web")
         expect(once).to_be_visible(timeout=20000)
+        once.get_by_role("button", name="Show the secret").click()
         state["secret"] = once.locator("[data-secret]").inner_text().strip()
         if len(state["secret"]) < 16:
             raise AssertionError(f"the secret modal holds {state['secret']!r}")
@@ -444,7 +445,7 @@ def bom_phase(page: Page, env: Env, api: Api) -> None:
     check("bom-21-register-pick-bom-sources-export-drill", page, bom)
 
 
-WITHHELD = "Content needs the replay.read permission"
+WITHHELD = "Your access does not include prompts, replies and tool results. An access admin can give it."
 VIEWER = "viewer@example.com"
 DRAFT = {"apiVersion": "agentfactory/v1", "kind": "AgentDefinition", "metadata": {"id": "journey-draft", "name": "Journey draft"},
          "spec": {"entry": "ask", "nodes": [{"id": "ask", "harness": "await", "interface": {"kind": "approval"}}], "edges": []}}

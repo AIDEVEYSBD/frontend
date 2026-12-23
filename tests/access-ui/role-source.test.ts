@@ -154,10 +154,9 @@ describe("where the pieces are used", () => {
     expect(p).toContain("<RoleSourceBlock read=");
   });
   it("the roles page names the IAM custom role under each Saros role", () => {
-    expect(src("components/access/roles-page.tsx")).toContain("iamRoleOf(source, r.name)");
+    expect(src("components/access/apps/roles.tsx")).toContain("iamRoleOf(source, r.name)");
   });
   it("none of it says the policy is read live", () => {
-    // roles-page.tsx says "read live" of who may approve (the live grants), not of IAM; it is left out here.
     for (const f of ["components/access/role-source.ts", "components/access/role-source-parts.tsx", "components/access/manage/drawer.tsx", "components/access/manage/people-page.tsx"])
       expect(src(f), f).not.toMatch(/read live|break-glass admins/i);
   });

@@ -6,6 +6,7 @@ import { DrillModal } from "../../drill";
 import { readApps, readSamlSp, readSsoClients, unavailableText, type App, type SsoClient, type SsoWrite } from "@/lib/api/access-ui";
 import { AccessPage, Answered, Notice, useRead } from "../parts";
 import { ClientActDialog, ClientCard, ClientDialog, ReadOnlyLine, SecretOnceModal } from "./clients";
+import { StopOldSecret } from "../../app-signin/secret";
 import { SamlCard, SamlDialog, SamlRetireDialog } from "./saml";
 import { SheetSection } from "./sheet";
 
@@ -60,6 +61,7 @@ export function AppList({ apps, onOpen }: { apps: App[]; onOpen: (a: App) => voi
 type Dialog =
   | { kind: "client"; client: SsoClient | null }
   | { kind: "act"; client: SsoClient; act: "rotate" | "retire" }
+  | { kind: "stop-old"; client: SsoClient }
   | { kind: "saml" }
   | { kind: "saml-retire" };
 
@@ -108,6 +110,7 @@ export function AppSignInModal({ app, onClose }: { app: App; onClose: () => void
                       onEdit={() => setDialog({ kind: "client", client: c })}
                       onRotate={() => setDialog({ kind: "act", client: c, act: "rotate" })}
                       onRetire={() => setDialog({ kind: "act", client: c, act: "retire" })}
+                      onStopOld={() => setDialog({ kind: "stop-old", client: c })}
                     />
                   ))}
                 </div>
@@ -144,6 +147,9 @@ export function AppSignInModal({ app, onClose }: { app: App; onClose: () => void
       </div>
       {dialog?.kind === "client" && <ClientDialog app={app.name} client={dialog.client} onClose={() => setDialog(null)} onDone={(w) => wrote(w, dialog.client ? `${w.client.name} saved.` : `${w.client.name} registered.`)} />}
       {dialog?.kind === "act" && <ClientActDialog app={app.name} client={dialog.client} act={dialog.act} onClose={() => setDialog(null)} onDone={wrote} />}
+      {dialog?.kind === "stop-old" && (
+        <StopOldSecret app={app.name} client={dialog.client} old={null} single={dialog.client.old_secrets === 1} onClose={() => setDialog(null)} onDone={() => wrote(null, dialog.client.old_secrets === 1 ? "The old secret is stopped." : "The old secrets are stopped.")} />
+      )}
       {dialog?.kind === "saml" && (
         <SamlDialog
           app={app.name}

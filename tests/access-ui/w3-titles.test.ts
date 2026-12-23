@@ -19,6 +19,7 @@ describe("W3-access-ui-10: page titles match the navigation", () => {
       ["/access/users", "components/access/manage/people-page.tsx"],
       ["/access/scopes", "components/access/manage/scopes-page.tsx"],
       ["/access/machines", "components/access/machines-page.tsx"],
+      ["/access/apps", "components/access/apps/page.tsx"],
       ["/access/roles", "components/access/roles-page.tsx"],
       ["/access/sign-in", "components/access/sso-page.tsx"],
     ]) {

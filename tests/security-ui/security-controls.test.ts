@@ -7,6 +7,12 @@ import { answer, html, page, stubFetch, textOf } from "./harness";
 /** Screening modes per workload and per family, the workload's controls card, and the outside-blocks line. */
 
 const me = vi.hoisted(() => ({ permissions: ["view", "configure"] as string[] }));
+/** The service's own check of its screener, answering: what the lines about screening and child safety are read from. */
+vi.mock("@/components/screener-health", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/screener-health")>()),
+  useScreenerHealth: () => ({ status: "ready", data: { ok: true, implementation: "model_armor", fail_closed: true } }),
+}));
+
 vi.mock("@/lib/use-session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/use-session")>()),
   useSession: () => ({ session: { appRoles: me.permissions.includes("configure") ? ["administrator"] : ["auditor"], permissions: me.permissions }, loaded: true, can: (x: string) => me.permissions.includes(x), signOut: async () => {} }),
@@ -30,7 +36,7 @@ describe("controls in force for an attached agent", () => {
     const text = textOf(html(createElement(WorkloadControlsList, { controls: workloadControlsOf(recorded)!.controls })));
     expect(text).toContain("Write tools Refuse deployment default");
     expect(text).not.toContain("CONTROL_DEFAULTS");
-    expect(text).toContain("Screening mode Monitor this workload's policy");
+    expect(text).toContain("Screening mode Monitor and alert this workload's policy");
     expect(text).toContain("second_person On code default");
     expect(text).toContain("unpriced_models count_zero set on this deployment");
   });
@@ -83,9 +89,9 @@ describe("controls in force, in screening's own words", () => {
       ],
     };
     const text = textOf(html(createElement(WorkloadControlsList, { controls: workloadControlsOf(answer)!.controls })));
-    expect(text).toContain("Screening mode Monitor this workload's policy");
+    expect(text).toContain("Screening mode Monitor and alert this workload's policy");
     expect(text).toContain("Screening mode: Child safety Enforce always enforced");
-    expect(text).toContain("Screening mode: pii Monitor follows the workload's mode");
+    expect(text).toContain("Screening mode: pii Monitor and alert follows the workload's mode");
     expect(text).toContain("Policy: data class Confidential this workload's policy");
     expect(text).toContain("write_tools Refuse deployment default");
     expect(text).toContain("second_person On code default");

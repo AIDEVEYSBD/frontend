@@ -28,7 +28,7 @@ describe("W3-access-ui-14: no workload id is written in any access-ui file", () 
   });
   it("the pin catches a planted id (mutation)", () => {
     // The roles page replaced the apps page (console re-cut); a planted id in one of its labels is caught.
-    expect(IDS.test(src("components/access/roles-page.tsx").replace('aria-label="Role name"', 'aria-label="sast"'))).toBe(true);
+    expect(IDS.test(src("components/access/apps/page.tsx").replace('label="Which apps"', 'aria-label="sast"'))).toBe(true);
   });
 });
 
@@ -55,9 +55,9 @@ describe("W3-access-ui-22: no access-ui file calls a native agents, templates or
     // The launcher draws the failure in place of the form: no Run button exists without the document.
     expect(src("components/runs.tsx")).toContain("const failed = loadFailure ?? (loadError ?");
   });
-  it("Mint: on the router's 404 the Acts as pick is off and says a key can still be minted for any agent", () => {
+  it("Mint: on the router's 404 the Acts as pick is off and says a key can still be made for any agent", () => {
     const na = { state: "unavailable" as const, method: "GET" as const, path: "/api/agents", status: 404 };
-    expect(actsAsHint(na)).toBe("Not available on this service yet: GET /api/agents answered 404. A key can still be minted for any agent its permissions allow.");
+    expect(actsAsHint(na)).toBe("Not available on this service yet: GET /api/agents answered 404. A key can still be made for any agent its permissions allow.");
     expect(src("components/api-keys.tsx")).toContain('disabled={pickers.agents?.state === "unavailable"}');
     expect(actsAsHint({ state: "error", status: 500, message: "boom" })).toBe("The saved agents could not be read: boom");
   });

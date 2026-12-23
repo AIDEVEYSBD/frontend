@@ -6,7 +6,8 @@ import { Chrome } from "@/components/chrome";
 import { InlineScript } from "@/components/inline-script";
 import { KitRoot } from "@/components/kit/KitRoot";
 import { ASSISTANT_ATTRIBUTE, ORIGIN_NOT_SET, serverOrigin } from "@/lib/site";
-import { serverAccent, serverAssistant } from "@/lib/accent-server";
+import { mayReadFrame, serverAccent, serverAssistant } from "@/lib/accent-server";
+import { GATE_HEADER, SESSION_HEADER, unpackSession } from "@/lib/session-check";
 
 export const metadata: Metadata = {
   title: "Saros",
@@ -26,8 +27,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // The appearance and the assistant's availability, read here in parallel as the person asking, so the browser does
   // not spend first-load requests on them (contracts/11 P8). Either is unknown (null) when not read within
   // ACCENT_READ_MS: the frame then asks for it once.
+  // Neither is asked for the pages of the way in, nor when proxy.ts could not learn who is there: nobody is, as far as this
+  // page knows, and a service that does not answer must not hold up the page that says so.
   const incoming = await headers();
-  const [accent, assistant] = await Promise.all([serverAccent(incoming), serverAssistant(incoming)]);
+  const gate = incoming.get(GATE_HEADER);
+  // The person the service confirmed for this very request (lib/session-check.ts). Without one the frame is not drawn.
+  const seed = gate === "in" ? unpackSession(incoming.get(SESSION_HEADER)) : null;
+  // Nor for somebody who may not read them (no role in Saros): asking would only put a refusal on record under their name.
+  const asks = gate === "open" || (gate === "in" && mayReadFrame(seed));
+  const [accent, assistant] = asks ? await Promise.all([serverAccent(incoming), serverAssistant(incoming)]) : [seed?.accent ?? null, null];
   return (
     <html
       lang="en"
@@ -45,7 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       {/* "ar": the design system's root class (components/kit/kit.css); KitRoot holds its layers and toasts. */}
       <body className="ar min-h-full font-sans">
         <KitRoot>
-          <Chrome>{children}</Chrome>
+          <Chrome seed={seed} bare={gate === "failed"}>{children}</Chrome>
         </KitRoot>
       </body>
     </html>

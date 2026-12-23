@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useWaits } from "@/lib/use-waits";
+import { MODE_LABEL, MODE_SAYS } from "@/lib/api/security-ui";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Mono, Tag } from "../ui";
 import { Checkbox, Field, Input, Textarea } from "../forms";
 import { Pick } from "../select";
@@ -9,13 +11,14 @@ import { TIER_CHOICES, tierLabel } from "../use-cases-dialog";
 import { AUTONOMY_WORDS, gateFor } from "../onboard/defaults";
 import { PickSome } from "../pick/pick";
 import { scopeOptions, useScopes } from "../access/who-picker";
+import { AlwaysApplies, ScreeningDown } from "../screening-state";
 import { GatesEditor } from "./gates";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { FRAMEWORKS, LANGUAGES, MODE_META, type AttachMode } from "@/lib/attached";
 import { scopesOf, agentId, ceilingOf, NEW_USE_CASE, newUid, presetHint, RUN_ACTIONS, unpriced, type Draft, type Environment, type GateAt, type Kind, type RiskTier, type ScreeningMode } from "@/components/onboarding/logic";
 import type { BundleSupport, Preset, Read, Tool, WorkloadIssuer } from "@/lib/api/onboarding";
 import type { CatalogueModel, GateAtSupport, UseCaseChoice } from "@/components/onboarding/logic";
-import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, KEPT_LINE, type KeptField } from "./resubmit";
+import { EDIT_KEPT_LINE, EDIT_USE_CASE_LINE, EDIT_USE_CASE_SENT_LINE, gatesFromWire, KEPT_LINE, type KeptField } from "./resubmit";
 
 /** Everything the steps offer, each read on its own: null while it is being read. */
 export interface Choices {
@@ -26,6 +29,8 @@ export interface Choices {
   stores: Read<string[]> | null;
   /** The deployment's `application_approval` control: what a new application's key may do before approval. */
   appApproval: Read<"record" | "enforce" | null> | null;
+  /** The daily spending limit the service fills in when none is given; null value: it has no default. */
+  dayLimit?: Read<number | null> | null;
   /** What the service's onboarding bundle takes; undefined while it is asked. */
   bundle: BundleSupport | undefined;
   /** The workload issuers registered at Access, which a worker identity names. */
@@ -106,7 +111,7 @@ function RadioCards<T extends string>({ label, value, onPick, cards, readOnly = 
             type="button"
             role="radio"
             aria-checked={on}
-            tabIndex={on ? 0 : -1}
+            tabIndex={on || (i === 0 && !cards.some((x) => x.value === value)) ? 0 : -1}
             disabled={readOnly || c.disabled}
             title={c.why}
             onClick={() => onPick(c.value)}
@@ -183,8 +188,38 @@ function ScopesField({ value, onChange, disabled }: { value: string; onChange: (
   );
 }
 
-export function IdentityStep({ draft, set, choices, readOnly = false, editing = false }: StepProps) {
+/** How an agent connects: the way in, its framework (only if someone chose one) and its language or card. */
+export function ConnectFields({ draft, set, off = false }: { draft: Draft; set: StepProps["set"]; off?: boolean }) {
   const frameworks = draft.connect === "sdk" ? FRAMEWORKS.filter((f) => !f.a2aOnly) : FRAMEWORKS;
+  return (
+    <>
+      <Field label="Connects through" hint={MODE_META[draft.connect].blurb}>
+        <Pick<AttachMode>
+          size="md"
+          aria-label="Connects through"
+          value={draft.connect}
+          disabled={off}
+          onChange={(v) => set({ connect: v, framework: v === "sdk" && FRAMEWORKS.find((f) => f.id === draft.framework)?.a2aOnly ? "" : draft.framework })}
+          options={(["sdk", "a2a"] as AttachMode[]).map((m) => ({ value: m, label: MODE_META[m].label }))}
+        />
+      </Field>
+      <Field label="Framework">
+        <Pick size="md" aria-label="Framework" value={draft.framework} onChange={(v) => set({ framework: v })} options={[{ value: "", label: "Not chosen" }, ...frameworks.map((f) => ({ value: f.id, label: f.label }))]} disabled={off} />
+      </Field>
+      {draft.connect === "sdk" ? (
+        <Field label="SDK language">
+          <Pick size="md" aria-label="SDK language" value={draft.language} onChange={(v) => set({ language: v })} options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} disabled={off} />
+        </Field>
+      ) : (
+        <Field label="Agent card URL (optional)" htmlFor="ob-card">
+          <Input id="ob-card" value={draft.cardUrl} onChange={(v) => set({ cardUrl: v })} placeholder="https://…/.well-known/agent-card.json" mono disabled={off} />
+        </Field>
+      )}
+    </>
+  );
+}
+
+export function IdentityStep({ draft, set, choices, readOnly = false, editing = false }: StepProps) {
   const off = readOnly;
   const setIssuer = (uid: string | undefined, patch: Partial<Draft["issuers"][number]>) => set({ issuers: draft.issuers.map((x) => (x.uid === uid ? { ...x, ...patch } : x)) });
   const issuers = choices.issuers?.value ?? [];
@@ -217,28 +252,7 @@ export function IdentityStep({ draft, set, choices, readOnly = false, editing = 
       </div>
       {draft.kind === "agent" && (
         <>
-          <Field label="Connects through" hint={MODE_META[draft.connect].blurb}>
-            <Pick<AttachMode>
-              size="md"
-              aria-label="Connects through"
-              value={draft.connect}
-              disabled={off}
-              onChange={(v) => set({ connect: v, framework: v === "sdk" && FRAMEWORKS.find((f) => f.id === draft.framework)?.a2aOnly ? "langgraph" : draft.framework })}
-              options={(["sdk", "a2a"] as AttachMode[]).map((m) => ({ value: m, label: MODE_META[m].label }))}
-            />
-          </Field>
-          <Field label="Framework">
-            <Pick size="md" aria-label="Framework" value={draft.framework} onChange={(v) => set({ framework: v })} options={frameworks.map((f) => ({ value: f.id, label: f.label }))} disabled={off} />
-          </Field>
-          {draft.connect === "sdk" ? (
-            <Field label="SDK language">
-              <Pick size="md" aria-label="SDK language" value={draft.language} onChange={(v) => set({ language: v })} options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} disabled={off} />
-            </Field>
-          ) : (
-            <Field label="Agent card URL (optional)" htmlFor="ob-card">
-              <Input id="ob-card" value={draft.cardUrl} onChange={(v) => set({ cardUrl: v })} placeholder="https://…/.well-known/agent-card.json" mono disabled={off} />
-            </Field>
-          )}
+          <ConnectFields draft={draft} set={set} off={off} />
         </>
       )}
       <div className="flex flex-col gap-3 border-t border-line pt-4 md:col-span-2" data-part="placement">
@@ -362,8 +376,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
           </Field>
           {ceiling}
           <div className="md:col-span-2">
-            <Field label="How much it may do on its own" hint="For an agent, where a person approves its actions follows the level.">
-              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
+            <Field label="How much it may do on its own" hint="Its approval is refused while a control the level asks for is missing.">
+              <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
             </Field>
           </div>
         </div>
@@ -377,7 +391,7 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
   return (
     <div className="flex flex-col gap-4">
       <Loaded read={choices.useCases} what="the registered use cases">
-        {(cases) => (
+        {(cases) => cases.length > 0 && (
           <Field label="Use case" hint={joinOff && cases.length ? `Joining an existing use case: ${choices.bundle ? offLine(choices.bundle, joinOff) : joinOff}.` : undefined}>
             <Pick
               size="md"
@@ -386,7 +400,7 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
               disabled={readOnly}
               onChange={(v) => {
                 const u = cases.find((c) => c.id === v);
-                set({ useCase: v, ...(u ? { ceiling: ceilingOf(u.data_classes) ?? draft.ceiling, autonomy: u.autonomy } : {}) });
+                set({ useCase: v, ...(u ? { ceiling: ceilingOf(u.data_classes) ?? draft.ceiling, autonomy: u.autonomy, gates: gatesFromWire(u.gates) } : draft.useCase !== v ? { autonomy: "", gates: [] } : {}) });
               }}
               options={[
                 { value: NEW_USE_CASE, label: "Create a new use case" },
@@ -406,8 +420,8 @@ export function UseCaseStep({ draft, set, choices, tried, readOnly = false, edit
               <Pick<DataClass> size="md" aria-label="Most sensitive data it handles" value={draft.ceiling} onChange={(v) => set({ ceiling: v })} options={DATA_CLASSES.map((c) => ({ value: c, label: c }))} disabled={readOnly} />
             </Field>
             <div className="md:col-span-2">
-              <Field label="How much it may do on its own" hint="For an agent, where a person approves its actions follows the level.">
-                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Choose a level" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
+              <Field label="How much it may do on its own" hint="Its approval is refused while a control the level asks for is missing.">
+                <Pick size="md" aria-label="How much it may do on its own" value={draft.autonomy} onChange={(v) => set({ autonomy: v, ...(draft.kind === "agent" ? { gateAt: gateFor(v) } : {}) })} options={[{ value: "", label: "Not set" }, ...TIER_CHOICES.map((t) => ({ value: t.value, label: AUTONOMY_WORDS[t.value] ?? t.label }))]} disabled={readOnly} />
               </Field>
             </div>
           </div>
@@ -446,7 +460,7 @@ export function ModelsStep({ draft, set, choices, readOnly = false }: StepProps)
     <Loaded read={choices.models} what="the model catalogue">
       {(models) =>
         models.length === 0 ? (
-          <p className="text-[12px] text-warn">The catalogue offers no model yet: offer one under Configuration, Models.</p>
+          <p className="text-[12px] text-warn">The catalogue offers no model yet: offer one under Models and cost.</p>
         ) : (
           <div className="flex flex-col gap-2">
             <span className="text-[11.5px] text-faint">
@@ -506,10 +520,11 @@ const GATE_AT: { value: GateAt; label: string }[] = [
 ];
 
 export function ToolsStep({ draft, set, choices, readOnly = false }: StepProps) {
+  const waits = useWaits();
   const toggle = (name: string) => set({ grants: draft.grants.includes(name) ? draft.grants.filter((g) => g !== name) : [...draft.grants, name] });
   return (
     <div className="flex flex-col gap-4">
-      <Field label="A person approves tool calls at" hint={choices.kept?.includes("gate_at") ? KEPT_LINE.gate_at : "Answered by a platform admin who did not propose this agent."}>
+      <Field label="A person approves tool calls at" hint={choices.kept?.includes("gate_at") ? KEPT_LINE.gate_at : waits === false ? "Answered by a platform admin." : "Answered by a platform admin who did not propose this agent."}>
         <Pick<GateAt> size="md" aria-label="Gate at" value={draft.gateAt} onChange={(v) => set({ gateAt: v })} options={GATE_AT} disabled={readOnly || Boolean(choices.kept?.includes("gate_at"))} />
       </Field>
       <Loaded read={choices.tools} what="the tools on offer">
@@ -522,7 +537,7 @@ export function ToolsStep({ draft, set, choices, readOnly = false }: StepProps) 
                 <div key={server} className="flex flex-col bg-surface">
                   <span className="flex items-center gap-2 border-b border-line px-3 py-1.5">
                     <span className="min-w-0 truncate text-[11.5px] font-semibold text-fg">{label}</span>
-                    <Mono className="shrink-0 text-[10px] text-ghost">{server}</Mono>
+                    {server !== label && <Mono className="shrink-0 text-[10px] text-ghost">{server}</Mono>}
                   </span>
                   {tools
                     .filter((t) => t.server === server)
@@ -590,13 +605,12 @@ export function PromptStep({ draft, set, choices, readOnly = false, editing = fa
  * refusal of `policy.screening_mode` is shown here in its words), not a separate check per change.
  */
 export function ScreeningStep({ draft, set, choices, readOnly = false }: StepProps) {
-  const pick = (screeningMode: ScreeningMode) => set({ screeningMode });
   return (
     <div className="flex flex-col gap-4">
       {draft.kind === "agent" ? (
         <Loaded read={choices.presets} what="the screening presets">
           {(presets) => (
-            <Field label="Screening preset" hint={draft.preset ? presetHint(Object.keys(presets.find((p) => p.name === draft.preset)?.screening ?? {})) : "Every control blocks what it catches; child safety always blocks."}>
+            <Field label="Screening preset" hint={draft.preset ? presetHint(Object.keys(presets.find((p) => p.name === draft.preset)?.screening ?? {})) : "Every control blocks what it catches."}>
               <Pick size="md" aria-label="Screening preset" disabled={readOnly} value={draft.preset} onChange={(v) => set({ preset: v })} options={[{ value: "", label: "Standard" }, ...presets.map((p) => ({ value: p.name, label: p.label }))]} />
             </Field>
           )}
@@ -604,17 +618,15 @@ export function ScreeningStep({ draft, set, choices, readOnly = false }: StepPro
       ) : (
         <p className="text-[12px] text-dim">Presets soften an agent&apos;s controls; an application is screened by the deployment&apos;s controls.</p>
       )}
-      <RadioCards<ScreeningMode>
+      <RadioCards<ScreeningMode | "">
         readOnly={readOnly}
-        label="Screening mode"
+        label="How Saros applies its content and risk rules"
         value={draft.screeningMode}
-        onPick={pick}
-        cards={[
-          { value: "enforce", title: "Enforce", line: "A verdict that blocks stops the call." },
-          { value: "monitor", title: "Monitor", line: "Blocks become flags; the call goes on." },
-        ]}
+        onPick={(screeningMode) => set({ screeningMode })}
+        cards={(["monitor", "enforce"] as const).map((m) => ({ value: m, title: MODE_LABEL[m], line: MODE_SAYS[m] }))}
       />
-      <p className="text-[12px] text-dim">Monitor never stops detection: every verdict is still screened, logged and alerted, and child safety still blocks.</p>
+      <p className="text-[12px] text-dim">This is what you ask for; you can leave it open. The person who approves it chooses. <AlwaysApplies /></p>
+      <ScreeningDown child={false} />
       {draft.kind === "application" && <AppGateAt support={choices.appGateAt} value={draft.gateAt} onChange={(v) => set({ gateAt: v })} readOnly={readOnly} />}
     </div>
   );
@@ -637,9 +649,19 @@ function AppGateAt({ support, value, onChange, readOnly }: { support: Choices["a
 
 /* ═══════════════════ 7 limits ═══════════════════ */
 
-export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps) {
+/** The daily limit the service will fill in for this record; null when it has no default or the record is approved already. */
+export const defaultDayLimit = (c: Choices): number | null => (c.edit && !c.edit.workloadWaiting ? null : (c.dayLimit?.value ?? null));
+
+export function LimitsStep({ draft, set, choices, readOnly = false, perRun = true }: StepProps & { /** Off where the request takes no caps for one run. */ perRun?: boolean }) {
   const free = unpriced(draft, choices.models?.value ?? null);
   const spending = draft.kind === "agent" ? draft.costPerDay.trim() !== "" : draft.budget.trim() !== "";
+  // What the service fills in when nothing is typed: shown in the box, and sent only once the person changes it.
+  const filled = defaultDayLimit(choices);
+  const [touched, setTouched] = useState(false);
+  const own = draft.kind === "agent" ? draft.costPerDay : draft.budget;
+  const byDefault = filled !== null && own.trim() === "";
+  const shown = byDefault && !touched ? String(filled) : own;
+  const daily = byDefault ? `$${filled} a day is filled in by default; change it if you need to.` : "";
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-3">
@@ -651,23 +673,23 @@ export function LimitsStep({ draft, set, choices, readOnly = false }: StepProps)
             <Field label="Tokens a day" htmlFor="ob-tokens">
               <Input id="ob-tokens" value={draft.tokensPerDay} onChange={(v) => set({ tokensPerDay: v })} placeholder="no limit" mono disabled={readOnly} />
             </Field>
-            <Field label="Dollars a day" htmlFor="ob-cost" hint="Over the last 24 hours of its calls.">
-              <Input id="ob-cost" value={draft.costPerDay} onChange={(v) => set({ costPerDay: v })} placeholder="no limit" mono disabled={readOnly} />
+            <Field label="Dollars a day" htmlFor="ob-cost" hint={daily || "Over the last 24 hours of its calls."}>
+              <Input id="ob-cost" value={shown} onChange={(v) => (setTouched(true), set({ costPerDay: v }))} placeholder={filled === null ? "no limit" : String(filled)} mono disabled={readOnly} />
             </Field>
           </>
         ) : (
           <>
-            <Field label="Budget (USD)" htmlFor="ob-budget">
-              <Input id="ob-budget" value={draft.budget} onChange={(v) => set({ budget: v })} placeholder="none" mono disabled={readOnly} />
+            <Field label="Budget (USD)" htmlFor="ob-budget" hint={daily || undefined}>
+              <Input id="ob-budget" value={shown} onChange={(v) => (setTouched(true), set({ budget: v, ...(byDefault && !touched ? { budgetPeriod: "day" as const } : {}) }))} placeholder={filled === null ? "none" : String(filled)} mono disabled={readOnly} />
             </Field>
             <Field label="Per" hint="UTC calendar periods; a week starts Monday.">
-              <Pick size="md" aria-label="Budget period" disabled={readOnly} value={draft.budgetPeriod} onChange={(v) => set({ budgetPeriod: v })} options={[{ value: "day" as const, label: "day" }, { value: "week" as const, label: "week" }, { value: "month" as const, label: "month" }]} />
+              <Pick size="md" aria-label="Budget period" disabled={readOnly} value={byDefault && !touched ? "day" : draft.budgetPeriod} onChange={(v) => set({ budgetPeriod: v, ...(byDefault && !touched ? { budget: String(filled) } : {}) })} options={[{ value: "day" as const, label: "day" }, { value: "week" as const, label: "week" }, { value: "month" as const, label: "month" }]} />
             </Field>
           </>
         )}
       </div>
       {spending && free.length > 0 && <p className="text-[12px] text-warn">With a spending limit, calls on models with no price set are refused: {free.join(", ")}.</p>}
-      {draft.kind === "agent" && (
+      {perRun && draft.kind === "agent" && (
         <div className="grid gap-4 sm:grid-cols-4" data-per-run>
           <Field label="Steps a run" htmlFor="ob-run-steps">
             <Input id="ob-run-steps" value={draft.runSteps} onChange={(v) => set({ runSteps: v })} placeholder="no cap" mono disabled={readOnly} />

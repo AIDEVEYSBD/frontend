@@ -1,15 +1,18 @@
 "use client";
-import { getJson, sendJson } from "@/lib/api/shell";
+import { RowOf } from "@/components/block-boundary";
+import { OwnOnlyLine } from "./own-only";
+import { ownOnlyOf } from "@/lib/own-only";
+import { getJson } from "@/lib/api/shell";
+import { titleOf, useNames } from "@/lib/names";
 import { Failure } from "./pending";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Mono, Status, TableScroll } from "./ui";
 import { PageHeader } from "./section";
 import { CAT } from "./charts";
 import { usePageFacts } from "./assistant";
 import { DrillLink, DrillModal, DrillTable } from "./drill";
-import { Field } from "./forms";
 import { Pick } from "./select";
 import { hueFor } from "@/lib/hue";
 import { WindowPick, type Win } from "./window-pick";
@@ -32,14 +35,12 @@ import { ToolSpendButton } from "./security/tool-spend";
  * Cost planning (`GET /api/finops/planning`) prices each step's recorded
  * tokens on every other offered, priced model; whether a smaller model could
  * do a step's work is not built, and the page says so in the service's words.
- * Budgets are the deployment's per rolling period (`POST /api/finops`) and
- * each use case's (`PUT/DELETE /api/budgets/use-cases/{workload}`). Step
- * routes are model settings (`POST /api/config`).
+ * Nothing on this page stops a call: each app's own limit is on its page.
+ * Step routes are model settings (`POST /api/config`).
  */
 
 /* ═══════════════════ shapes (mirror /api/finops) ═══════════════════ */
 
-type Period = "day" | "week" | "month";
 type Rec = Record<string, unknown>;
 
 interface Offered { id: string; label: string; class?: string; price_in: number | null; price_out: number | null; provider?: string; cleared_for?: string[]; fallbacks?: string[] }
@@ -82,11 +83,7 @@ interface Spend {
   series: { bucket: "hour" | "day"; points: Point[] };
   runs: Reconciled;
 }
-/** The deployment's budget now. `spent` is null when calls were made and none was priced; `remaining`, `exceeded` and `used` are null when unpriced calls leave them unknown, and `unknown_why` says why. */
-interface BudgetState { budget_usd: number; period: Period; since: string; spent: number | null; unpriced: number; remaining: number | null; exceeded: boolean | null; used: number | null; unknown_why?: string | null }
-/** A period budget. `spent_usd` is null when calls were made and none was priced; `remaining_usd` and `exceeded` are null when unpriced calls leave them unknown, and `unknown_why` says why. */
-interface BudgetRow { scope: "deployment" | "use_case"; key: string; amount_usd: number; period: Period; spent_usd: number | null; remaining_usd: number | null; exceeded?: boolean | null; since: string; unpriced_calls: number; unknown_why?: string | null; set_by: { name?: string; email?: string; sub?: string } | null; set_at: string }
-interface Data { scoped?: unknown; now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; budgetState: BudgetState | null; budgets: BudgetRow[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
+interface Data { scoped?: unknown; own_only?: unknown; now: string; config: Config; agents: AgentSpec[]; agentsBasis: string; runs: Run[]; calls: Call[]; spend: Spend; costBasis: string; not_built: string[]; not_included: NotIncluded[] }
 interface PlanStep extends Figures { agent: string; node: string; models: string[]; elsewhere: { model: string; label: string; cost_usd: number; difference_usd: number | null; cleared?: boolean | null; why?: string }[] }
 /** Whether a part of the plan answers, and why (budgets/planning.py COULD_TAKE_IT). */
 interface PlanPart { built: boolean; why: string }
@@ -115,7 +112,6 @@ export function planningOf(body: unknown): Planning | string {
   const unpriced = Array.isArray(o.unpriced_models) ? o.unpriced_models.filter((m): m is string => typeof m === "string") : [];
   return { steps: o.steps as PlanStep[], unpriced_models: unpriced, could_take_it: { steps, workloads }, basis: typeof o.basis === "string" ? o.basis : "" };
 }
-interface UseCase { name: string; workload: string }
 
 /* ═══════════════════ formatting ═══════════════════ */
 
@@ -157,15 +153,8 @@ async function read<T>(path: string): Promise<T> {
   return d;
 }
 
-/** A write's answer through shell's layer: the body on success, else the service's own reason (its ApiError). */
-async function write(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<Rec> {
-  const d = await sendJson<Rec | null>(method, path, body);
-  if (!d || typeof d !== "object") throw new Error(`${method} ${path.split("?")[0]} answered with no record.`);
-  return d;
-}
-
-/** The KPI band: spend, calls with no price set (the service's count, never 0 while unpriced calls exist), calls, tokens, the run check and the budget. */
-export function SpendBand({ s, d, callsIn, onDrill }: { s: Spend; d: Data; callsIn: Call[]; onDrill: (o: Open) => void }) {
+/** The KPI band: spend, calls with no price set (the service's count, never 0 while unpriced calls exist), calls, tokens and the run check. */
+export function SpendBand({ s, callsIn, onDrill }: { s: Spend; callsIn: Call[]; onDrill: (o: Open) => void }) {
   const setDrill = onDrill;
   const gatewayCalls = s.by_source.find((x) => x.source === "gateway")?.calls ?? 0;
   const runCalls = s.by_source.find((x) => x.source === "run")?.calls ?? 0;
@@ -175,7 +164,7 @@ export function SpendBand({ s, d, callsIn, onDrill }: { s: Spend; d: Data; calls
       <div data-hue="green" className="flex min-h-9 flex-wrap items-center gap-2 border-b border-line bg-raise/55 px-3 py-1.5">
         <span className="text-[12px] font-semibold">Spend · {s.window}</span>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
         <Kpi label="Spend" value={groupCost(s.totals)} sub={`${plural(s.totals.priced_calls, "priced call")}${s.since ? ` since ${when(s.since)}` : ""}`} 
           onOpen={() => setDrill({ kind: "calls", title: `Model calls · ${s.window}`, subtitle: "Every recorded call, newest first.", rows: [...callsIn].reverse() })} />
         <Kpi label="No price set" value={s.totals.unpriced_calls.toLocaleString("en-GB")} sub={s.totals.unpriced_calls ? `calls on ${s.totals.unpriced_models.join(", ")}` : "every call was priced"} tone={s.totals.unpriced_calls ? "warn" : undefined}
@@ -186,21 +175,6 @@ export function SpendBand({ s, d, callsIn, onDrill }: { s: Spend; d: Data; calls
           onOpen={() => setDrill({ kind: "calls", title: "Calls by tokens", rows: [...callsIn].sort((a, b) => b.in + b.out - (a.in + a.out)) })} />
         <Kpi label="Runs checked" value={`${s.runs.agree} of ${s.runs.runs}`} sub={s.runs.differ.length ? `${plural(s.runs.differ.length, "run")} whose calls do not add up` : "each run's calls add up to its cost"} tone={s.runs.differ.length ? "err" : undefined}
           onOpen={() => setDrill({ kind: "check" })} />
-        <Kpi
-          label={d.budgetState ? `Budget · last ${d.budgetState.period}` : "Budget"}
-          value={d.budgetState ? (d.budgetState.used === null ? "unknown" : `${Math.round(d.budgetState.used * 100)}%`) : "not set"}
-          sub={
-            d.budgetState
-              ? d.budgetState.exceeded === true
-                ? "spent: new runs refused, running ones pause"
-                : d.budgetState.exceeded === null
-                  ? "what was spent is not known"
-                  : `${d.budgetState.spent === null ? "unknown" : fmtUsd(d.budgetState.spent)} of ${fmtUsd(d.budgetState.budget_usd)}`
-              : "for the deployment, set below"
-          }
-          tone={d.budgetState?.exceeded === true ? "err" : d.budgetState && (d.budgetState.exceeded === null || (d.budgetState.used ?? 0) > 0.8) ? "warn" : undefined}
-          onOpen={() => setDrill({ kind: "budget" })}
-        />
       </div>
     </section>
   );
@@ -210,7 +184,7 @@ export function SpendBand({ s, d, callsIn, onDrill }: { s: Spend; d: Data; calls
 
 type Drill = { kind: "calls"; title: string; subtitle?: string; rows: Call[] } | { kind: "runs"; title: string; subtitle?: string; rows: Run[] };
 /** What is open over the page: a list behind a figure, or a tile drawn from the page's live figures. */
-type Open = Drill | { kind: "check" } | { kind: "budget" };
+type Open = Drill | { kind: "check" };
 
 export function FinOps() {
   const [win, setWin] = useState<Win>("30d");
@@ -238,20 +212,22 @@ export function FinOps() {
       })
       .catch((e: Error) => setPlanError(e.message));
   }, []);
-  useEffect(() => load(win), [load, win]);
+  useEffect(() => { load(win); }, [load, win]);
 
   const d = data?.d ?? null;
   const current = data?.win === win;
   const s = d?.spend ?? null;
   // A principal scoped to some workloads gets only their calls (contracts/16 §6): an empty list then reads "None you can see".
   const scoped = d ? scopedOf(d) : null;
+  const held = ownOnlyOf(d?.own_only);
   const now = d ? new Date(d.now).getTime() : 0;
   const since = s?.since ? new Date(s.since).getTime() : 0;
   /** The records in the window the figures were cut over: for the lists behind a figure. */
   const callsIn = useMemo(() => (d ? d.calls.filter((c) => new Date(c.at).getTime() >= since) : []), [d, since]);
   const runsIn = useMemo(() => (d ? d.runs.filter((r) => new Date(r.at).getTime() >= since) : []), [d, since]);
   const agentsById = useMemo(() => new Map((d?.agents ?? []).map((a) => [a.id, a])), [d]);
-  const name = (agent: string) => agentsById.get(agent)?.name ?? agent;
+  useNames();
+  const name = (agent: string) => titleOf(agent) ?? agentsById.get(agent)?.name ?? agent;
   const toggleFold = (id: string) => setFolds((f) => ({ ...f, [id]: !f[id] }));
 
   usePageFacts(
@@ -262,7 +238,6 @@ export function FinOps() {
           modelCalls: s.totals.calls,
           callsWithNoPriceSet: s.totals.unpriced_calls,
           runsChecked: s.runs,
-          deploymentBudget: d.budgetState,
           notBuilt: d.not_built,
         }
       : null,
@@ -288,8 +263,9 @@ export function FinOps() {
 
         {d && s && (
           <>
+            {held && <OwnOnlyLine own={held} />}
             {/* ── KPI band ── */}
-            <SpendBand s={s} d={d} callsIn={callsIn} onDrill={setDrill} />
+            <SpendBand s={s} callsIn={callsIn} onDrill={setDrill} />
 
             {/* ── over time + by model ── */}
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.2fr_1fr]">
@@ -410,11 +386,6 @@ export function FinOps() {
               <RunsCheck runs={s.runs} />
             </Section>
 
-            {/* ── budgets ── */}
-            <Section id="budgets" title="Budgets" caption="Once spent, new runs are refused and running ones pause." folded={folds.budgets} onToggle={() => toggleFold("budgets")}>
-              <Budgets state={d.budgetState} rows={d.budgets} onSaved={() => load(win)} />
-            </Section>
-
             {/* ── routing ── */}
             <Section id="routing" title="Model routing" caption="Where each step's calls go now, and by which rule." folded={folds.routing} onToggle={() => toggleFold("routing")}>
               <Routing agents={d.agents} config={d.config} bySteps={s.by_step} window={s.window} onSaved={() => load(win)} />
@@ -428,13 +399,6 @@ export function FinOps() {
       {drill?.kind === "check" && s && (
         <DrillModal title="Runs checked against their calls" subtitle="Whether each run's recorded calls add up to its recorded cost." size="lg" onClose={() => setDrill(null)}>
           <RunsCheck runs={s.runs} />
-        </DrillModal>
-      )}
-      {drill?.kind === "budget" && d && (
-        <DrillModal title="The deployment's budget" subtitle="Once spent, new runs are refused and running ones pause." size="md" onClose={() => setDrill(null)}>
-          <div className="px-4 py-3">
-            <DeploymentBudget state={d.budgetState} onSaved={() => load(win)} />
-          </div>
         </DrillModal>
       )}
     </div>
@@ -510,6 +474,7 @@ export const notSplit = (by: string) => `This service does not split spend by ${
  * is checked against the totals. A service that answers neither list says so in the section; it is never read as none.
  */
 export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { s: Spend; scoped: boolean | null; folds?: Record<string, boolean>; onToggle?: (id: string) => void }) {
+  useNames();
   const empty = emptyLine(scoped, "No model call was recorded in this window.");
   const notServed = (by: string) => <p className="px-4 py-6 text-center text-[12px] text-faint">{notSplit(by)}</p>;
   return (
@@ -517,7 +482,7 @@ export function WorkloadSpend({ s, scoped, folds = {}, onToggle = () => {} }: { 
       <Section id="workloads" title="Spend by workload" caption="Every call under the agent or application it was made for." folded={folds.workloads} onToggle={() => onToggle("workloads")}>
         {s.by_workload ? (
           <Groups
-            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${w.label} · ${w.kind}` : w.label, f: w }))}
+            rows={s.by_workload.map((w) => ({ key: `${w.kind ?? ""}:${w.workload ?? ""}`, label: w.kind ? `${titleOf(w.workload ?? "") ?? w.label} · ${w.kind}` : w.label, f: w }))}
             totals={s.totals}
             empty={empty}
           />
@@ -542,7 +507,8 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
   return (
     <>
       <div className="af-list flex flex-col px-3 py-1">
-        {rows.map((r) => {
+        {rows.map((r) => (
+<RowOf key={r.key} what="This row" draw={() => {
           const max = Math.max(...rows.map((x) => x.f.cost_usd ?? 0));
           const width = max > 0 ? ((r.f.cost_usd ?? 0) / max) * 100 : 0;
           const body = (
@@ -564,7 +530,8 @@ function Groups({ rows, totals, empty, onPick, href }: { rows: { key: string; la
               {body}
             </div>
           );
-        })}
+        }} />
+))}
       </div>
       {totals && <AddsUp rows={rows.map((r) => r.f)} totals={totals} />}
     </>
@@ -658,6 +625,7 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
           </thead>
           <tbody>
             {plan.steps.map((p) => (
+<RowOf key={`${p.agent}/${p.node}`} what="This step" table draw={() => (
               <tr key={`${p.agent}/${p.node}`} className="border-b border-line align-top last:border-0">
                 <td data-label="" className="px-3 py-2 sm:whitespace-nowrap"><span className="text-dim">{name(p.agent)}</span> <span className="text-faint">›</span> <span className="font-mono text-[11px] font-medium">{p.node}</span></td>
                 <td className="px-3 py-2">
@@ -693,7 +661,8 @@ function PlanningView({ plan, error, name }: { plan: Planning | null; error: str
                   )}
                 </td>
               </tr>
-            ))}
+            )} />
+))}
             {!plan.steps.length && <tr><td colSpan={5} className="px-3 py-5 text-center text-faint">No step made a model call in this window.</td></tr>}
           </tbody>
         </table>
@@ -743,413 +712,6 @@ function RunsCheck({ runs }: { runs: Reconciled }) {
         </TableScroll>
       )}
     </div>
-  );
-}
-
-/* ═══════════════════ budgets ═══════════════════ */
-
-type Said = { tone: "ok" | "err"; text: string };
-
-const PERIODS: { value: Period; label: string }[] = [{ value: "day", label: "day" }, { value: "week", label: "week" }, { value: "month", label: "month" }];
-
-/** A typed amount: the number when it is one, else the text as typed, so the service refuses it in its own words. */
-const typed = (s: string): number | string => (Number.isFinite(Number(s.trim())) && s.trim() !== "" ? Number(s.trim()) : s.trim());
-
-const setBy = (r: BudgetRow) => r.set_by?.name || r.set_by?.email || r.set_by?.sub || "";
-
-/** A click on a control inside a row (a button, a link) is the control's; a drag that selected text is not a click. */
-function rowClick(e: React.MouseEvent): boolean {
-  if (e.target instanceof Element && e.target.closest("a, button, input, select, textarea, label")) return false;
-  return !window.getSelection()?.toString();
-}
-
-function SaidLine({ said, className = "" }: { said: Said; className?: string }) {
-  return (
-    <p className={`text-[11.5px] leading-[1.5] ${said.tone === "ok" ? "text-ok" : "text-err"} ${className}`} role={said.tone === "err" ? "alert" : undefined}>
-      {said.tone === "err" && <span className="font-medium">Not saved. </span>}
-      {said.text}
-    </p>
-  );
-}
-
-const AMOUNT_INPUT = "focusable h-9 w-32 rounded-md border border-line-strong bg-field px-2 font-mono text-[12px] text-fg";
-
-/**
- * The registered use cases (`GET /api/use-cases`), read only once `wanted` turns true (a budget dialog opened) and kept after:
- * Costs' first load asks nothing for them (W-security-ui-55). Null while not read; `error` is the service's sentence.
- */
-export function useUseCases(wanted: boolean): { useCases: UseCase[] | null; error: string } {
-  const [useCases, setUseCases] = useState<UseCase[] | null>(null);
-  const [error, setError] = useState("");
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!wanted || asked.current) return;
-    asked.current = true;
-    read<{ use_cases?: unknown }>("/api/use-cases")
-      .then((d) => {
-        if (!Array.isArray(d.use_cases)) throw new Error("GET /api/use-cases answered without the list of use cases");
-        setUseCases(d.use_cases as UseCase[]);
-      })
-      .catch((e: Error) => setError(e.message));
-  }, [wanted]);
-  return { useCases, error };
-}
-
-/** The add dialog's first step: the use cases once read, or why there are none to choose from. */
-function AddUseCaseBudget({ useCases, error, nameOf, onClose, onSaved }: { useCases: UseCase[] | null; error: string; nameOf: (w: string) => string; onClose: () => void; onSaved: (text: string) => void }) {
-  if (useCases && useCases.length) return <UseCaseBudgetDialog useCases={useCases} nameOf={nameOf} onClose={onClose} onSaved={onSaved} />;
-  return (
-    <DrillModal title="Set a use case's budget" subtitle="Runs that served the use case count against it." size="md" onClose={onClose}>
-      <div className="p-4 text-[11.5px]">
-        {error ? <Failure inline what="The use cases could not be read" message={error} /> : useCases ? <span className="text-faint">No use case is registered.</span> : <span className="text-faint">Reading the use cases…</span>}
-      </div>
-    </DrillModal>
-  );
-}
-
-function Budgets({ state, rows, onSaved }: { state: BudgetState | null; rows: BudgetRow[]; onSaved: () => void }) {
-  const [busy, setBusy] = useState("");
-  const [said, setSaid] = useState<Said | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  // The use cases name a budget's workload; they are read when a dialog that needs them opens, not on the page's first load.
-  const { useCases, error: ucError } = useUseCases(adding || openKey !== null);
-
-  const useCaseRows = rows.filter((r) => r.scope === "use_case");
-  const nameOf = (workload: string) => useCases?.find((u) => u.workload === workload)?.name ?? "";
-  const openRow = openKey === null ? undefined : useCaseRows.find((r) => r.key === openKey);
-  const saved = (text: string) => {
-    setSaid({ tone: "ok", text });
-    onSaved();
-  };
-
-  const remove = async (r: BudgetRow) => {
-    setBusy(`uc:${r.key}`);
-    setSaid(null);
-    try {
-      await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(r.key)}`);
-      saved(`The budget of ${nameOf(r.key) || r.key} is removed.`);
-    } catch (e) {
-      setSaid({ tone: "err", text: (e as Error).message });
-    } finally {
-      setBusy("");
-    }
-  };
-
-  return (
-    <div className="flex flex-col">
-      {/* the deployment's */}
-      <div className="border-b border-line px-4 py-3">
-        <DeploymentBudget state={state} onSaved={onSaved} />
-      </div>
-
-      {/* each use case's */}
-      <div className="flex flex-col gap-2 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex min-w-0 grow flex-col gap-0.5">
-            <span className="text-[12px] font-semibold text-fg">Use cases</span>
-            <span className="text-[11.5px] leading-[1.5] text-faint">Runs that served a use case count against its budget too.</span>
-          </span>
-          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setAdding(true)}>
-            Set a use case&rsquo;s budget
-          </Button>
-        </div>
-        {said && <SaidLine said={said} />}
-        {useCaseRows.length > 0 && (
-          <TableScroll stack className="max-sm:[&_tbody>tr]:!px-0">
-          <table className="w-full border-collapse text-[11.5px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[10.5px] text-faint">
-                <th className="py-1.5 pr-3 font-medium">Use case</th>
-                <th className="px-3 py-1.5 text-right font-medium">Budget</th>
-                <th className="px-3 py-1.5 text-right font-medium">Spent in the period</th>
-                <th className="px-3 py-1.5 text-right font-medium">Left</th>
-                <th className="px-3 py-1.5 font-medium">Set</th>
-                <th className="py-1.5 pl-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {useCaseRows.map((r) => (
-                <tr
-                  key={r.key}
-                  tabIndex={0}
-                  aria-label={`The budget of ${nameOf(r.key) || r.key}`}
-                  onClick={(e) => rowClick(e) && setOpenKey(r.key)}
-                  onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setOpenKey(r.key)}
-                  className="focusable cursor-pointer border-b border-line align-top last:border-0 hover:bg-raise/40"
-                >
-                  <td data-label="" className="py-1.5 pr-3">
-                    <span className="block font-medium text-fg">{nameOf(r.key) || r.key}</span>
-                    <Mono className="text-[10px] text-faint">{r.key}</Mono>
-                  </td>
-                  <td className="tnum px-3 py-1.5 text-right whitespace-nowrap">{fmtUsd(r.amount_usd)} per {r.period}</td>
-                  <td className="tnum px-3 py-1.5 text-right">
-                    {r.spent_usd === null ? "unknown" : `${r.remaining_usd === null ? "at least " : ""}${fmtUsd(r.spent_usd)}`}
-                    {r.unpriced_calls > 0 && <span className="block text-[10px] text-warn">{plural(r.unpriced_calls, "call")} with no price set</span>}
-                  </td>
-                  <td className={`tnum px-3 py-1.5 text-right ${r.remaining_usd !== null && r.remaining_usd <= 0 ? "text-err" : r.remaining_usd === null ? "text-warn" : ""}`}>
-                    {r.remaining_usd === null ? "unknown" : r.remaining_usd <= 0 ? "spent" : fmtUsd(r.remaining_usd)}
-                  </td>
-                  <td className="px-3 py-1.5 text-dim">{setBy(r)}{r.set_at ? `, ${when(r.set_at)}` : ""}</td>
-                  <td data-label="" className="py-1.5 pl-3 text-right">
-                    <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy === `uc:${r.key}`} onClick={() => void remove(r)}>
-                      Remove
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </TableScroll>
-        )}
-        {useCaseRows.length === 0 && <span className="text-[11.5px] text-faint">No use case has a budget.</span>}
-      </div>
-
-      {adding && <AddUseCaseBudget useCases={useCases} error={ucError} nameOf={nameOf} onClose={() => setAdding(false)} onSaved={saved} />}
-      {openRow && (
-        <UseCaseBudgetModal
-          row={openRow}
-          name={nameOf(openRow.key)}
-          useCases={useCases ?? []}
-          nameOf={nameOf}
-          onClose={() => setOpenKey(null)}
-          onSaved={saved}
-        />
-      )}
-    </div>
-  );
-}
-
-/** The deployment's budget: what it is, and setting, changing or removing it. In the Budgets card and in the Budget tile's modal. */
-function DeploymentBudget({ state, onSaved }: { state: BudgetState | null; onSaved: () => void }) {
-  const [dialog, setDialog] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<Said | null>(null);
-
-  const remove = async () => {
-    setBusy(true);
-    setSaid(null);
-    try {
-      await write("POST", "/api/finops", { budget_usd: null, period: null });
-      setSaid({ tone: "ok", text: "The deployment's budget is removed." });
-      onSaved();
-    } catch (e) {
-      setSaid({ tone: "err", text: (e as Error).message });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 grow text-[12px] font-semibold text-fg">The deployment</span>
-        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setDialog(true)}>
-          {state ? "Change the budget" : "Set the budget"}
-        </Button>
-        {state && (
-          <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy} onClick={() => void remove()}>
-            Remove it
-          </Button>
-        )}
-      </div>
-      {said && <SaidLine said={said} />}
-      {/* Unpriced calls in the period leave what was spent unknown; the service's reason stays in the tooltip. */}
-      <span className="text-[11.5px] leading-[1.5] text-dim" title={state?.unknown_why ?? undefined}>
-        {state
-          ? state.exceeded === null || state.spent === null || state.remaining === null
-            ? `${fmtUsd(state.budget_usd)} per ${state.period}, since ${when(state.since)}: ${state.exceeded === true ? "spent" : "remaining unknown"}.`
-            : `${fmtUsd(state.budget_usd)} per ${state.period}: ${fmtUsd(state.spent)} spent since ${when(state.since)}, ${state.exceeded ? "nothing left" : `${fmtUsd(state.remaining)} left`}${state.unpriced ? `; ${plural(state.unpriced, "call")} with no price set` : ""}.`
-          : "No budget set for the deployment."}
-      </span>
-      {state && <span className="text-[11.5px] leading-[1.5] text-faint">While set, a call with no price set is refused.</span>}
-      {dialog && (
-        <DeploymentBudgetDialog
-          state={state}
-          onClose={() => setDialog(false)}
-          onSaved={(text) => {
-            setSaid({ tone: "ok", text });
-            onSaved();
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** Setting the deployment's budget (`POST /api/finops`): an amount per rolling period. It closes only once saved. */
-function DeploymentBudgetDialog({ state, onClose, onSaved }: { state: BudgetState | null; onClose: () => void; onSaved: (text: string) => void }) {
-  const [amount, setAmount] = useState(state ? String(state.budget_usd) : "");
-  const [period, setPeriod] = useState<Period>(state?.period ?? "month");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const submit = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await write("POST", "/api/finops", { budget_usd: typed(amount), period });
-      onSaved(`The deployment's budget is ${amount.trim()} USD per ${period}.`);
-      onClose();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <DrillModal title={state ? "Change the deployment's budget" : "Set the deployment's budget"} subtitle="While set, a call with no price set is refused." size="md" onClose={onClose}>
-      <form
-        className="flex flex-col gap-4 p-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (amount.trim() && !busy) void submit();
-        }}
-      >
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Amount (USD)" htmlFor="deployment-budget-amount">
-            <input id="deployment-budget-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="amount" aria-label="Deployment budget in USD" className={AMOUNT_INPUT} />
-          </Field>
-          <span className="pb-2 text-[11.5px] text-faint">per</span>
-          <div className="w-28">
-            <Pick value={period} onChange={setPeriod} options={PERIODS} aria-label="Budget period" size="md" />
-          </div>
-        </div>
-        {error && (
-          <p className="text-[11.5px] leading-[1.5] text-err" role="alert">
-            <span className="font-medium">Not saved.</span> {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button size="sm" variant="solid" tone="ink" type="submit" permission="configure" loading={busy} disabled={!amount.trim()}>
-            Set the budget
-          </Button>
-        </div>
-      </form>
-    </DrillModal>
-  );
-}
-
-/** Setting a use case's budget (`PUT /api/budgets/use-cases/{workload}`). Opened on a row, it starts from that budget. It closes only once saved. */
-function UseCaseBudgetDialog({ useCases, nameOf, from, onClose, onSaved }: { useCases: UseCase[]; nameOf: (w: string) => string; from?: BudgetRow; onClose: () => void; onSaved: (text: string) => void }) {
-  const [uc, setUc] = useState(from?.key ?? "");
-  const [ucAmount, setUcAmount] = useState(from ? String(from.amount_usd) : "");
-  const [ucPeriod, setUcPeriod] = useState<Period>(from?.period ?? "month");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const submit = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await write("PUT", `/api/budgets/use-cases/${encodeURIComponent(uc)}`, { amount_usd: typed(ucAmount), period: ucPeriod });
-      onSaved(`The budget of ${nameOf(uc) || uc} is ${ucAmount.trim()} USD per ${ucPeriod}.`);
-      onClose();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <DrillModal title={from ? `Change the budget of ${nameOf(from.key) || from.key}` : "Set a use case's budget"} subtitle="Runs that served the use case count against it." size="md" onClose={onClose}>
-      <form
-        className="flex flex-col gap-4 p-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (uc && ucAmount.trim() && !busy) void submit();
-        }}
-      >
-        <Field label="Use case">
-          <Pick value={uc} onChange={setUc} options={[{ value: "", label: "choose a use case" }, ...useCases.map((u) => ({ value: u.workload, label: `${u.name} (${u.workload})` })), ...(from && !useCases.some((u) => u.workload === from.key) ? [{ value: from.key, label: from.key }] : [])]} aria-label="Use case" size="md" disabled={Boolean(from)} />
-        </Field>
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Amount (USD)" htmlFor="use-case-budget-amount">
-            <input id="use-case-budget-amount" value={ucAmount} onChange={(e) => setUcAmount(e.target.value)} inputMode="decimal" placeholder="amount" aria-label="Use case budget in USD" className={AMOUNT_INPUT} />
-          </Field>
-          <span className="pb-2 text-[11.5px] text-faint">per</span>
-          <div className="w-28">
-            <Pick value={ucPeriod} onChange={setUcPeriod} options={PERIODS} aria-label="Use case budget period" size="md" />
-          </div>
-        </div>
-        {error && (
-          <p className="text-[11.5px] leading-[1.5] text-err" role="alert">
-            <span className="font-medium">Not saved.</span> {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="neutral" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button size="sm" variant="solid" tone="ink" type="submit" permission="configure" loading={busy} disabled={!uc || !ucAmount.trim()}>
-            Set its budget
-          </Button>
-        </div>
-      </form>
-    </DrillModal>
-  );
-}
-
-/** One use case's budget, from the row the page holds: its figures, and changing or removing it. */
-function UseCaseBudgetModal({ row, name, useCases, nameOf, onClose, onSaved }: { row: BudgetRow; name: string; useCases: UseCase[]; nameOf: (w: string) => string; onClose: () => void; onSaved: (text: string) => void }) {
-  const [changing, setChanging] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const remove = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await write("DELETE", `/api/budgets/use-cases/${encodeURIComponent(row.key)}`);
-      onSaved(`The budget of ${name || row.key} is removed.`);
-      onClose();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
-  };
-
-  const facts: [string, React.ReactNode][] = [
-    ["Budget", `${fmtUsd(row.amount_usd)} per ${row.period}`],
-    ["Period since", when(row.since) || "—"],
-    ["Spent in the period", row.spent_usd === null ? "unknown" : `${row.remaining_usd === null ? "at least " : ""}${fmtUsd(row.spent_usd)}`],
-    ["Left", <span key="left" className={row.remaining_usd !== null && row.remaining_usd <= 0 ? "text-err" : row.remaining_usd === null ? "text-warn" : ""}>{row.remaining_usd === null ? "unknown" : row.remaining_usd <= 0 ? "spent" : fmtUsd(row.remaining_usd)}</span>],
-    ["No price set", row.unpriced_calls ? <span key="np" className="text-warn">{plural(row.unpriced_calls, "call")}</span> : "every call was priced"],
-    ["Set by", setBy(row) || "—"],
-    ["Set at", when(row.set_at) || "—"],
-  ];
-
-  return (
-    <DrillModal title={name || row.key} subtitle={<>Use case budget · <Mono className="text-[11px]">{row.key}</Mono></>} size="md" onClose={onClose}>
-      <div className="flex flex-col gap-3 p-4">
-        <dl className="grid grid-cols-[minmax(110px,auto)_1fr] gap-x-4 gap-y-1.5 text-[12px]">
-          {facts.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-faint">{k}</dt>
-              <dd className="tnum text-fg">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        {row.unknown_why && <p className="text-[11.5px] leading-[1.5] text-warn">{row.unknown_why}</p>}
-        {error && (
-          <p className="text-[11.5px] leading-[1.5] text-err" role="alert">
-            <span className="font-medium">Not removed.</span> {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="solid" tone="err" permission="configure" loading={busy} onClick={() => void remove()}>
-            Remove
-          </Button>
-          <Button size="sm" variant="solid" tone="ink" permission="configure" onClick={() => setChanging(true)}>
-            Change the budget
-          </Button>
-        </div>
-      </div>
-      {changing && <UseCaseBudgetDialog useCases={useCases} nameOf={nameOf} from={row} onClose={() => setChanging(false)} onSaved={onSaved} />}
-    </DrillModal>
   );
 }
 
@@ -1242,7 +804,8 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {rows.map((r) => (
+<RowOf key={r.key} what="This route" table draw={() => {
               const changed = (routes[r.key] ?? "") !== (config.node_routes?.[r.key] ?? "");
               return (
                 <tr key={r.key} className={`border-b border-line align-top last:border-0 ${routes[r.key] ? "bg-ok/5" : ""}`}>
@@ -1263,7 +826,8 @@ function Routing({ agents, config, bySteps, window, onSaved }: { agents: AgentSp
                   <td className="tnum px-3 py-1.5 text-right">{r.f ? groupCost(r.f) : "$0.00"}</td>
                 </tr>
               );
-            })}
+            }} />
+))}
             {!rows.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-faint">No agent has a step that calls a model.</td></tr>}
           </tbody>
         </table>

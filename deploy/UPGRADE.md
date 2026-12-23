@@ -68,7 +68,7 @@ under **Approvals** (or turn **Second admin approves** off under Controls first,
 
 | What | Where |
 |---|---|
-| `GET /api/a2a/gateway/v1/policy` (the agent's own key, read-only): the models the agent may call with their labels, tiers and prices; its limits with what is used and left now; the period budgets that apply; what it has spent (last 24 hours, last 30 days, the UTC day and month); how its calls are screened and whether blocked calls are diagnosed. `?run=<id>` adds one of its own runs with that run's spend. For an agent's own settings page, such as SAST's: it shows what people set in the Saros console and changes nothing | backend |
+| `GET /api/a2a/gateway/v1/policy` (the agent's own key, read-only): the models the agent may call with their labels, tiers and prices; its limits with what is used and left now; what it has spent (last 24 hours, last 30 days, the UTC day and month); how its calls are screened and whether blocked calls are diagnosed. `?run=<id>` adds one of its own runs with that run's spend. For an agent's own settings page, such as SAST's: it shows what people set in the Saros console and changes nothing | backend |
 | Every chat answer and every refusal on the attached agents' gateway carries `X-Agentfactory-Timing: total_ms=…, model_ms=…, model_tries=…, model_last_try_ms=…, screen_ms=…`, and the same figures as `timing` in the answer (`error.timing` in a refusal). `model_ms` is the whole wait for the model, every try and the pauses between tries | backend |
 | SDK 0.3.0 (Python and TypeScript): `af.policy()` and `reply.timing`. 0.2.0 keeps working | `sdk/` |
 

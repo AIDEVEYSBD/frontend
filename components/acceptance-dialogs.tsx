@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Named } from "./named";
 import { Button, type Tone } from "./ui";
 import { Field, Input, Textarea } from "./forms";
 import { Pick } from "./select";
@@ -308,7 +309,7 @@ export function CriteriaDialog({
     >
       {record ? (
         <About k="Use case">
-          {name} <span className="font-mono text-[10.5px] text-faint">{record.use_case}</span>
+          {name} <span className="font-mono text-[10.5px] text-faint"><Named id={record.use_case} /></span>
         </About>
       ) : choices.length === 0 ? (
         <p className="text-[12px] leading-[1.55] text-dim">Every registered use case has a record, or none is registered.</p>

@@ -14,8 +14,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace:
 import { registerOf, type RegisterRow } from "@/lib/api/onboarding";
 import { lastRunCell, placementCell, RegisterUseCases, versionCell } from "@/components/onboarding/register";
 import { joinRows } from "@/components/apps/rows";
-import { approveBar, ApproveCell, workloadChoicesOf } from "@/components/use-cases";
+import { ApproveCell, heldBy, workloadChoicesOf } from "@/components/use-cases";
 import { buttons } from "./onboarding/markup";
+import { NOT_LISTED } from "@/lib/may-answer";
 
 /** `GET /api/workloads/register` as workloads answers it (api/workloads.md section 2), with a fifth agent onboarded through the wizard. */
 const REGISTER = registerOf({
@@ -49,7 +50,7 @@ describe("version and last run (W-onboarding-16)", () => {
   it("says the version and the last run, and 'no run yet' for none, never a zero or a blank date", () => {
     const [one, two, three] = REGISTER;
     expect([versionCell(one), versionCell(two), versionCell(three)]).toEqual(["v3", "none approved", "not said"]);
-    expect([lastRunCell(one), lastRunCell(two)]).toEqual(["2026-12-10 08:00 UTC · completed", "no run yet"]);
+    expect([lastRunCell(one), lastRunCell(two)]).toEqual(["10 Dec 2026, 08:00 UTC · completed", "no run yet"]);
   });
 
   it("says the placement the register records, and 'not recorded' when it answers none", () => {
@@ -72,22 +73,32 @@ describe("one use-cases section (W-onboarding-59)", () => {
   });
 });
 
-describe("the proposer's own use case (W-onboarding-37)", () => {
-  const uc = { id: "uc-1", name: "Triage", state: "awaiting_approval", registered_by: { email: "lead@example.com" } } as unknown as Parameters<typeof approveBar>[0];
+describe("who is offered Approve on a waiting use case (W-onboarding-37)", () => {
+  const uc = { id: "uc-1", name: "Triage", state: "awaiting_approval", workload: "triage", registered_by: { email: "lead@example.com" } } as unknown as Parameters<typeof ApproveCell>[0]["u"];
+  const cell = (over: Partial<Parameters<typeof ApproveCell>[0]> = {}) => renderToStaticMarkup(createElement(ApproveCell, { u: uc, held: null, may: true, whyNot: "", onRequest: () => {}, onApprove: () => {}, ...over }));
+  const asked = (over: object = {}) => ({ id: "r-1", name: "Triage", state: "waiting", app_id: "triage", connect_ref: "triage", listed: null, ...over }) as unknown as NonNullable<Parameters<typeof ApproveCell>[0]["held"]>;
 
-  it("disables Approve for the registrant with the reason, and enables it for a second person", () => {
-    expect(approveBar(uc, "LEAD@example.com", true)).toBe("You registered this use case, so someone else approves it");
-    expect(approveBar(uc, "second@example.com", true)).toBe("");
-    expect(approveBar(uc, "lead@example.com", false)).toBe("");
-    const mine = renderToStaticMarkup(createElement(ApproveCell, { u: uc, bar: approveBar(uc, "lead@example.com", null), onApprove: () => {} }));
-    // Off for the registrant, with the reason on the button (the shell's aria-disabled form, W-shell-39) and under it.
-    const [own] = buttons(mine);
-    expect(own).toMatchObject({ text: "Approve", off: true });
-    expect(own.reason).toBe("You registered this use case, so someone else approves it");
+  it("offers it to a person the service says may approve", () => {
+    expect(buttons(cell())).toMatchObject([{ text: "Approve", off: false }]);
+  });
+
+  it("offers no Approve to anyone else, and says the service's reason", () => {
+    const mine = cell({ whyNot: "You registered it, so someone else approves it." });
+    expect(buttons(mine)).toEqual([]);
     expect(mine).toContain("someone else approves it.");
-    const theirs = renderToStaticMarkup(createElement(ApproveCell, { u: uc, bar: approveBar(uc, "second@example.com", null), onApprove: () => {} }));
-    expect(buttons(theirs)).toMatchObject([{ text: "Approve", off: false }]);
-    expect(theirs).not.toMatch(/disabled=""|aria-disabled="true"/);
+    expect(cell({ may: false })).toBe("");
+    expect(cell({ whyNot: NOT_LISTED })).toBe("");
+  });
+
+  it("offers the request that holds it instead, whoever reads it", () => {
+    for (const may of [true, false]) expect(buttons(cell({ held: asked(), may }))).toMatchObject([{ text: "Open the request", off: false }]);
+  });
+
+  it("finds that request by the use case or its app, and only while it waits", () => {
+    expect(heldBy([asked()], uc)?.id).toBe("r-1");
+    expect(heldBy([asked({ app_id: "scan", connect_ref: "scan-agent", listed: { id: "uc-1", name: "Triage" } })], uc)?.id).toBe("r-1");
+    expect(heldBy([asked({ state: "approved" })], uc)).toBeNull();
+    expect(heldBy([asked({ app_id: "other", connect_ref: "other" })], uc)).toBeNull();
   });
 });
 

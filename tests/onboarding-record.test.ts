@@ -64,7 +64,7 @@ describe("the controls in force for a workload: one reader, security-ui's (W3-on
 describe("the workload's page (W-onboarding-16, W-onboarding-10, W-onboarding-63)", () => {
   it("shows the version, last run, keys with their environment unverified, the worker identities and the approved versions", () => {
     const out = renderToStaticMarkup(createElement(RecordBody, { w: PAGE })).replace(/&#x27;/g, "'");
-    for (const s of ["v2", "2026-12-10 07:00 UTC", "afatt_AbCd", "not verified", "Worker identities", "spiffe://cluster/ns/sast/sa/worker", "high-risk environment", "Approved versions", "by second@example.com"]) expect(out, s).toContain(s);
+    for (const s of ["v2", "10 Dec 2026, 07:00 UTC", "afatt_AbCd", "not verified", "Worker identities", "spiffe://cluster/ns/sast/sa/worker", "high-risk environment", "Approved versions", "by second@example.com"]) expect(out, s).toContain(s);
   });
 });
 
@@ -80,9 +80,10 @@ describe("rotating a key (W-onboarding-31)", () => {
     expect(calls).toEqual([{ method: "POST", path: "/api/workloads/register/sast/keys/rotate", body: { overlap_hours: 24 } }]);
     expect(r).toEqual({ key: "afatt_NEWKEYsecret", prefix: "afatt_NEWK", overlapUntil: "2026-12-11T10:00:00Z" });
     const shown = renderToStaticMarkup(createElement(RotateBody, { made: r, hours: "24", onHours: () => {}, bad: "", error: "", busy: false, mayRotate: true, onRotate: () => {} }));
-    expect(shown).toContain("afatt_NEWKEYsecret");
+    expect(shown).not.toContain("afatt_NEWKEYsecret");
+    expect(shown).toContain("Show the new key");
     expect(shown).toContain("Shown once");
-    expect(shown).toContain("The keys it replaces work until 2026-12-11 10:00 UTC.");
+    expect(shown).toContain("The keys it replaces work until 11 Dec 2026, 10:00 UTC.");
   });
 
   it("is disabled with the reason for a person without configure", () => {

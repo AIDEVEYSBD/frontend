@@ -79,6 +79,7 @@ export function addressesIn(source: string): string[] {
 export const BASES: Record<string, string> = {
   "/api/gateway/v1": "lib/api/l4.ts GATEWAY_PATH: the model gateway's OpenAI-compatible base, shown in the gateway panel's snippet",
   "/api/a2a/gateway/v1": "lib/attached.ts: the attached agents' gateway base, written into the attach snippets",
+  "/api/authz/v1": "components/security/refused-calls.tsx DOORS: the permission checks, named in the refused calls list",
 };
 
 /**

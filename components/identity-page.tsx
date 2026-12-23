@@ -1,5 +1,6 @@
 "use client";
 
+import { BlockAsk } from "./apps/unblock";
 import { useState } from "react";
 import { sendJson } from "@/lib/api/http";
 import { Button, Mono, Status, Tag } from "./ui";
@@ -58,7 +59,7 @@ export interface OwnerDraft {
 export interface IamActions {
   revokeKey: (i: Identity) => void;
   rotateKey: (i: Identity) => void;
-  blockAgent: (i: Identity, blocked: boolean) => void;
+  blockAgent: (i: Identity, blocked: boolean, reason?: string) => void;
   /** A service a trusted issuer admits: every token issued to it until now is refused (`DELETE /api/iam/identities?kind=attached_agent`). */
   disconnectService: (i: Identity) => void;
   gateAgent: (i: Identity) => void;
@@ -345,6 +346,7 @@ export function IdentityPage({
       );
     }
     if (!i) return null;
+    if (confirming === "block") return <BlockAsk name={i.name} blocked={i.status === "blocked"} busy={busy === `block:${i.id}`} onClose={closeConfirm} onGo={(reason) => { closeConfirm(); actions.blockAgent(i, i.status !== "blocked", reason); }} />;
     if (confirming === "disconnect-service" && i.kind === "attached_agent")
       return (
         <ConfirmModal permission="iam" title={`Disconnect ${i.name}?`} go="Disconnect now" loading={busy === `service:${i.id}`} onClose={closeConfirm} onGo={() => { closeConfirm(); actions.disconnectService(i); }}>
@@ -423,7 +425,7 @@ export function IdentityPage({
             ))}
           {/* An attached agent's own key: blocked here, detached on Configuration, Third-party agents (the link above). */}
           {i && keyedAgent(i) && i.status !== "revoked" && (
-            <Button size="sm" variant="solid" tone={i.status === "blocked" ? "ok" : "warn"} permission="configure" loading={busy === `block:${i.id}`} onClick={() => actions.blockAgent(i, i.status !== "blocked")}>
+            <Button size="sm" variant="solid" tone={i.status === "blocked" ? "ok" : "warn"} permission="configure" loading={busy === `block:${i.id}`} onClick={() => setConfirming("block")}>
               {i.status === "blocked" ? "Unblock" : "Block"}
             </Button>
           )}
@@ -604,7 +606,7 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
       { k: "Attached over", v: `${f.mode === "a2a" ? "A2A" : "the SDK"}${text(f.framework) ? ` · ${text(f.framework)}` : ""}${text(f.language) ? ` · ${text(f.language)}` : ""}` },
       { k: "Owning team", v: text(f.team) || "none given when it was attached" },
       { k: "Attached by", v: `${person(f.attached_by) || "not recorded"}, ${when(i.created_at, "at a time not recorded")}` },
-      { k: "Approved by", v: f.approved_by ? `${person(f.approved_by)}, ${when(f.approved_at, "at a time not recorded")}` : "nobody yet: the key works once a second person approves" },
+      { k: "Approved by", v: f.approved_by ? `${person(f.approved_by)}, ${when(f.approved_at, "at a time not recorded")}` : "nobody yet: its calls are refused until a platform admin approves it" },
       ...(block ? [{ k: "Blocked", v: <span className="text-err">by {text(block.by) || "not recorded"}, {when(block.at, "at a time not recorded")}: {text(block.reason) || "no reason given"}</span> }] : []),
       ...(f.detached_at ? [{ k: "Detached", v: `${when(f.detached_at, "")} by ${text(f.detached_by) || "not recorded"}; key revoked` }] : []),
       { k: "Granted tools", v: chips(f.grants) },
@@ -646,8 +648,8 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
       { k: "Prefix", v: <Mono className="text-[11px]">{text(f.prefix)}…</Mono> },
       { k: "Bound to an agent", v: text(f.agent) ? `acts only as ${text(f.agent)}` : "no: it acts as any agent its permissions allow" },
       { k: "Permissions", v: chips(f.permissions) },
-      { k: "Minted by", v: text(minted.email) || text(minted.name) || text(minted.sub) || "not recorded" },
-      { k: "Minted", v: when(i.created_at, "not recorded") },
+      { k: "Made by", v: text(minted.email) || text(minted.name) || text(minted.sub) || "not recorded" },
+      { k: "Made", v: when(i.created_at, "not recorded") },
       // When it stops working: its own expiry, or its minting plus the longest lifetime the deployment allows now, whichever is first.
       { k: i.status === "expired" ? "Expired" : "Expires", v: typeof f.expires_at === "string" && f.expires_at ? new Date(f.expires_at).toLocaleString("en-GB") : "not said by the register" },
       ...(f.revoked_at ? [{ k: "Revoked", v: when(f.revoked_at, "") }] : []),
@@ -677,7 +679,7 @@ function IdentityAccess({ identity: i, now, busy, ownerStoreDown, editOwner, act
           <span className="text-[11px] font-medium text-faint">Owner and purpose</span>
           {i.owner ? <OwnerChip owner={i.owner} /> : <span className="text-[12px] text-warn">No owner.</span>}
           {i.owner && (f.owner_from === "minted" || f.owner_from === "saved") && (
-            <span className="text-[11.5px] leading-[1.5] text-faint">Owner by default: the person who {f.owner_from === "minted" ? "minted it" : "first saved it"}.</span>
+            <span className="text-[11.5px] leading-[1.5] text-faint">Owner by default: the person who {f.owner_from === "minted" ? "made it" : "first saved it"}.</span>
           )}
           {i.owner?.review_due_at && (
             <span className="text-[11.5px] text-dim">

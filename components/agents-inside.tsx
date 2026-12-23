@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { Button, TableScroll, Tag } from "./ui";
 import { DrillModal } from "./drill";
 import { whenText } from "@/lib/lifecycle";
+import { RunDepth } from "./run-depth";
+import { OwnOnlyLine } from "./own-only";
 import { getSubagents, subagentCostText, type SubagentFigures, type SubagentRow, type SubagentsAnswer } from "@/lib/api/subagents";
 
 /**
@@ -62,18 +64,32 @@ function FiguresCells({ f }: { f: SubagentFigures }) {
   );
 }
 
+/** Who starts it, and whose word that is. */
+export function parentsWords(r: Pick<SubagentRow, "parents">): string {
+  if (!r.parents.length) return "Parent not reported";
+  return `Started by ${r.parents.map((p) => `${p.name === "." ? "the run" : p.name}${p.basis === "declared" ? " (declared)" : ""}`).join(", ")}`;
+}
+
 function NameCell({ r }: { r: SubagentRow }) {
   return (
     // Stacked on a phone, the name heads its card rather than taking a label.
     <td data-label="" className="min-w-[168px] px-4 py-2 align-top">
       <span className="flex flex-wrap items-center gap-1.5">
-        {r.name === null ? <span className="text-dim italic">Not labelled</span> : <span title={r.name} className="font-mono text-[11.5px] font-medium break-words text-fg">{r.name}</span>}
-        {r.name !== null && r.source === "reported" && (
+        {r.name === null ? <span className="text-dim italic">Not labelled</span> : <span title={r.name} className={r.title ? "text-[11.5px] font-medium break-words text-fg" : "font-mono text-[11.5px] font-medium break-words text-fg"}>{r.title || r.name}</span>}
+        {r.name !== null && r.source === "reported" && r.declared === undefined && (
           <span title="The agent named this itself, in the X-Agentfactory-Subagent header of its calls.">
             <Tag tone="queue">reported by the agent</Tag>
           </span>
         )}
+        {r.name !== null && r.declared !== undefined && (
+          <span title={r.declared ? "In the agent's approved policy." : "Its calls name it, and the agent's approved policy does not declare it."}>
+            <Tag tone={r.declared ? "ok" : "neutral"}>{r.declared ? "Declared" : "Undeclared"}</Tag>
+          </span>
+        )}
       </span>
+      {r.title && <span className="block font-mono text-[10.5px] text-faint">{r.name}</span>}
+      {r.purpose && <span className="block max-w-[260px] text-[11px] leading-[1.45] text-dim">{r.purpose}</span>}
+      {r.name !== null && r.source === "reported" && r.declared !== undefined && <span className="block text-[10.5px] text-faint">{parentsWords(r)}</span>}
     </td>
   );
 }
@@ -122,15 +138,17 @@ function AgentsTable({ answer }: { answer: SubagentsAnswer }) {
 }
 
 /** What the modal shows: the failure, the read in flight, the service's reason for no agent or no calls, or the table. Pure. */
-export function insideView(answer: SubagentsAnswer | null, error: string): { kind: "error" | "reading" | "none" | "empty" | "table"; text: string } {
+export function insideView(answer: SubagentsAnswer | null, error: string): { kind: "error" | "reading" | "none" | "own" | "empty" | "table"; text: string } {
   if (error) return { kind: "error", text: `Could not read the agents inside: ${error}` };
   if (!answer) return { kind: "reading", text: "Reading…" };
-  if (!answer.agent) return { kind: "none", text: answer.reason || "No agent is connected to this workload." };
+  if (!answer.agent) return { kind: "none", text: "No agent is connected yet." };
+  // Zeros for runs the reader may not see would say that nothing ran.
+  if (answer.ownOnly && !answer.totals.runs) return { kind: "own", text: "" };
   if (!answer.agents.length) return { kind: "empty", text: answer.reason || "No calls are recorded for it yet." };
   return { kind: "table", text: "" };
 }
 
-export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void }) {
+function useAgentsInside(of: Of) {
   const [answer, setAnswer] = useState<SubagentsAnswer | null>(null);
   const [error, setError] = useState("");
   const [tick, setTick] = useState(0);
@@ -155,8 +173,57 @@ export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
 
+  return { answer, error, again: () => setTick((t) => t + 1) };
+}
+
+/** The agents and how deep their sub-runs are expected to go, with no frame: the modal's body, and a section of an agent's or a use case's record. */
+export function AgentsInsidePanel({ of, answer, error, again }: { of: Of } & ReturnType<typeof useAgentsInside>) {
   const view = insideView(answer, error);
-  const who = answer?.agent ? `${answer.agent.id} · ${answer.agent.kind === "attached" ? "attached agent" : "platform-built agent"}` : "workload" in of ? `Workload ${of.workload}` : `Agent ${of.agent}`;
+  return (
+    <div className="flex min-w-0 flex-col">
+      {answer?.agent?.kind === "attached" && <RunDepth workload={"workload" in of ? of.workload : of.agent} />}
+      {view.kind === "error" ? (
+        <div className="flex flex-wrap items-center gap-3 px-4 py-4">
+          <p className="min-w-0 grow text-[12px] leading-[1.5] text-err" role="alert">
+            {view.text}
+          </p>
+          <Button size="sm" variant="solid" tone="neutral" onClick={again}>
+            Try again
+          </Button>
+        </div>
+      ) : view.kind === "reading" ? (
+        <p className="px-4 py-4 text-[12px] text-faint">{view.text}</p>
+      ) : view.kind === "own" && answer?.ownOnly ? (
+        <OwnOnlyLine own={answer.ownOnly} none className="px-4 py-4" />
+      ) : view.kind !== "table" || !answer ? (
+        <p className="px-4 py-4 text-[12px] text-dim">{view.text}</p>
+      ) : (
+        <>
+          {answer.ownOnly && <OwnOnlyLine own={answer.ownOnly} className="border-b border-line px-4 py-2" />}
+          <AgentsTable answer={answer} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The same as a section of a record: `<AgentsInsideSection of={{ workload: id }} />`. */
+export function AgentsInsideSection({ of }: { of: Of }) {
+  const got = useAgentsInside(of);
+  return (
+    <section aria-label="Agents inside" className="overflow-hidden rounded-md border border-line bg-surface">
+      <h3 className="border-b border-line px-4 py-2 text-[12px] font-semibold text-fg">Agents inside{got.answer?.agents.length ? ` · ${got.answer.agents.filter((a) => a.name !== null).length}` : ""}</h3>
+      <AgentsInsidePanel of={of} {...got} />
+    </section>
+  );
+}
+
+const KINDS = { attached: "attached agent", saved: "platform-built agent", application: "application" } as const;
+
+export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void }) {
+  const got = useAgentsInside(of);
+  const { answer } = got;
+  const who = answer?.agent ? `${answer.agent.id} · ${KINDS[answer.agent.kind]}` : "workload" in of ? `Workload ${of.workload}` : `Agent ${of.agent}`;
 
   return createPortal(
     <DrillModal
@@ -170,22 +237,7 @@ export function AgentsInsideModal({ of, onClose }: { of: Of; onClose: () => void
       }
       onClose={onClose}
     >
-      {view.kind === "error" ? (
-        <div className="flex flex-wrap items-center gap-3 px-4 py-4">
-          <p className="min-w-0 grow text-[12px] leading-[1.5] text-err" role="alert">
-            {view.text}
-          </p>
-          <Button size="sm" variant="solid" tone="neutral" onClick={() => setTick((t) => t + 1)}>
-            Try again
-          </Button>
-        </div>
-      ) : view.kind === "reading" ? (
-        <p className="px-4 py-4 text-[12px] text-faint">{view.text}</p>
-      ) : view.kind !== "table" || !answer ? (
-        <p className="px-4 py-4 text-[12px] text-dim">{view.text}</p>
-      ) : (
-        <AgentsTable answer={answer} />
-      )}
+      <AgentsInsidePanel of={of} {...got} />
     </DrillModal>,
     document.body,
   );

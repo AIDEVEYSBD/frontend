@@ -10,7 +10,7 @@ import { ClientDialog, SecretOnceModal } from "./sso/clients";
 import { DirectoryView } from "./directory/status";
 import { PickOne } from "../pick/pick";
 import { Part, WizardModal } from "../pick/wizard";
-import { OnboardWizard } from "../onboard/wizard";
+import { AddEntry } from "../add/entry";
 import { useSession } from "@/lib/use-session";
 import { readApps, type App, type SsoClient } from "@/lib/api/access-ui";
 import { Notice, useRead } from "./parts";
@@ -88,7 +88,7 @@ function AddSignIn({ onClose, onDone }: { onClose: () => void; onDone: (text: st
   const [secret, setSecret] = useState<{ client: SsoClient; secret: string } | null>(null);
   const apps: App[] | null = read?.state === "ok" ? read.data.filter((a) => a.name !== SAROS_APP) : null;
   if (secret) return <SecretOnceModal client={secret.client} secret={secret.secret} onClose={() => onDone(`${secret.client.name} can now sign people in.`)} />;
-  if (stage === "new") return <OnboardWizard start="signin" onClose={onClose} onDone={onDone} />;
+  if (stage === "new") return <AddEntry start="signin" onClose={onClose} onDone={onDone} />;
   if (stage === "client")
     return (
       <ClientDialog

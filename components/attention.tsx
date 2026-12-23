@@ -1,4 +1,5 @@
 "use client";
+import { Allowed } from "./allowed";
 import { Failure } from "./pending";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -19,6 +20,8 @@ import {
   attentionWorkload,
   HOLDS_LABEL,
   URGENT_SEVERITY,
+  attentionPermission,
+  attentionScoped,
   attentionVerb,
   countdown,
   driftBenchmarkLine,
@@ -38,7 +41,8 @@ import { TextDialog } from "./text-dialog";
 import { alreadySummary, killSummary } from "@/lib/run-tree";
 import { rateLimitText } from "@/lib/rate-limit";
 import { useNow } from "./gate-form";
-import { budgetDollars } from "./paused-at-budget";
+import { budgetDollars } from "./budget-holds-parts";
+import { nameOf } from "@/lib/names";
 import { stamp } from "@/lib/when";
 
 /* An overdue attestation opens the record it is about; the record is loaded then. */
@@ -320,7 +324,7 @@ export function AttentionPanel({
   const drill = useDrill();
   const openItem = (item: AttentionItem, href: string | null) => {
     if (item.kind === "attestation" && typeof item.data?.workload_id === "string") {
-      drill.open(<RecordDrill id={item.data.workload_id} at="approvals" attest />, { title: item.data.workload_id, subtitle: "Its attestation is overdue", href: href ?? undefined, size: "xl" });
+      drill.open(<RecordDrill id={item.data.workload_id} at="approvals" attest />, { title: nameOf(item.data.workload_id), subtitle: "Its attestation is overdue", href: href ?? undefined, size: "xl" });
       return;
     }
     if (href && isRecordHref(href) && !href.startsWith("/approvals")) {
@@ -638,26 +642,19 @@ export function AttentionPanel({
                 <span className="tnum font-mono text-[10px] text-ghost">S{Math.round(it.severity)}/10</span>
               </span>
               {/* What clears it, in the backend's words, on the one button. */}
-              <span className="shrink-0">
-                <Button
-                  size="sm"
-                  variant="solid"
-                  tone={it.action.kind === "answer" || it.action.kind === "hold" || it.action.kind === "pause" || it.action.kind === "redirect" ? "warn" : it.action.kind === "kill" ? "err" : it.action.kind === "replay" || it.action.kind === "close" || it.action.kind === "resume" || it.action.kind === "lift" ? "ink" : "neutral"}
-                  permission={
-                    it.action.kind === "answer"
-                      ? "approve"
-                      : it.action.kind === "close" || it.action.kind === "lift"
-                        ? "configure"
-                        : it.action.kind === "replay" || it.action.kind === "kill" || it.action.kind === "hold" || it.action.kind === "pause" || it.action.kind === "redirect" || it.action.kind === "resume"
-                          ? "run"
-                          : undefined
-                  }
-                  loading={busy === it.id}
-                  onClick={() => act(it)}
-                >
-                  {attentionVerb(it)}
-                </Button>
-              </span>
+              <Allowed permission={attentionPermission(it)} somewhere={attentionScoped(it)}>
+                <span className="shrink-0">
+                  <Button
+                    size="sm"
+                    variant="solid"
+                    tone={it.action.kind === "answer" || it.action.kind === "hold" || it.action.kind === "pause" || it.action.kind === "redirect" ? "warn" : it.action.kind === "kill" ? "err" : it.action.kind === "replay" || it.action.kind === "close" || it.action.kind === "resume" || it.action.kind === "lift" ? "ink" : "neutral"}
+                    loading={busy === it.id}
+                    onClick={() => act(it)}
+                  >
+                    {attentionVerb(it)}
+                  </Button>
+                </span>
+              </Allowed>
             </div>
           );
         })}

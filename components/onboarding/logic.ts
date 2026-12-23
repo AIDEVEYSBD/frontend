@@ -10,6 +10,7 @@
 
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { slugOf } from "@/lib/attached";
+import { stamp } from "@/lib/when";
 
 export type Kind = "agent" | "application";
 export type ScreeningMode = "enforce" | "monitor";
@@ -44,6 +45,8 @@ export interface GateDraft {
   timeout: string;
   on_timeout: "escalate" | "stop";
   escalate_to: string;
+  /** The risk from which the agent's tool calls wait at this gate; "" = not set. */
+  at_or_above?: GateAt;
 }
 
 export interface Draft {
@@ -85,7 +88,8 @@ export interface Draft {
   stores: string[];
   /* screening */
   preset: string;
-  screeningMode: ScreeningMode;
+  /** What it asks for; empty: nothing asked. The person who approves it chooses either way. */
+  screeningMode: ScreeningMode | "";
   /* limits */
   rpm: string;
   tokensPerDay: string;
@@ -126,7 +130,7 @@ export function emptyDraft(kind: Kind, owner = ""): Draft {
     environments: [],
     issuers: [],
     connect: "sdk",
-    framework: "langgraph",
+    framework: "",
     language: "python",
     cardUrl: "",
     useCase: NEW_USE_CASE,
@@ -142,7 +146,7 @@ export function emptyDraft(kind: Kind, owner = ""): Draft {
     answers: "text",
     stores: [],
     preset: "",
-    screeningMode: "enforce",
+    screeningMode: "",
     rpm: "",
     tokensPerDay: "",
     costPerDay: "",
@@ -270,6 +274,8 @@ export interface UseCaseChoice {
   state: string;
   data_classes: DataClass[];
   autonomy: string;
+  /** Its registered gates as the service lists them. */
+  gates?: unknown;
 }
 
 /** The most sensitive class a use case handles: its ceiling. */
@@ -322,7 +328,6 @@ export function stepProblems(step: StepId, d: Draft, ctx: StepContext): string[]
     case "usecase":
       if (d.useCase === NEW_USE_CASE) {
         if (!newCaseName(d)) out.push("Name the use case.");
-        if (!d.autonomy) out.push("Choose an autonomy level.");
         d.gates.forEach((g, i) => out.push(...gateProblems(g, i)));
       } else if (ctx.useCases && !ctx.useCases.some((u) => u.id === d.useCase)) {
         out.push("The use case picked is no longer registered.");
@@ -372,12 +377,12 @@ export function unpriced(d: Draft, models: CatalogueModel[] | null): string[] {
 
 /* ═══════════════════ request bodies ═══════════════════ */
 
-/** The screening fields of a policy: the preset's softened controls and, only when monitor is chosen, the mode (stored only when set). */
+/** The screening fields of a policy: the preset's softened controls and the mode it asks for, only when one is picked (stored only when set). */
 export function screeningFields(d: Draft, presets: { name: string; screening: Record<string, "flag" | "block"> }[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const preset = presets.find((p) => p.name === d.preset);
   if (preset) out.screening = preset.screening;
-  if (d.screeningMode === "monitor") out.screening_mode = "monitor";
+  if (d.screeningMode) out.screening_mode = d.screeningMode;
   return out;
 }
 
@@ -419,7 +424,7 @@ export function attachBody(d: Draft, presets: { name: string; screening: Record<
     models: d.models,
     ...(d.fallbacks.length ? { fallbacks: d.fallbacks } : {}),
     grants: d.grants,
-    gate_at: d.gateAt,
+    ...gatePolicy(d),
     limits: run ? { ...limits, per_run: run } : limits,
     ...screeningFields(d, presets),
   };
@@ -434,9 +439,9 @@ export function applicationBody(d: Draft): Record<string, unknown> {
     data_class: d.ceiling,
     rate_per_minute: positive(d.rpm),
     budget: budget ? { amount_usd: budget, period: d.budgetPeriod } : null,
-    // Presets soften an agent's controls; an application's policy takes none. The mode is sent only when monitor is
-    // chosen, so the service, not the console, says whether it takes one.
-    ...(d.screeningMode === "monitor" ? { screening_mode: "monitor" } : {}),
+    // Presets soften an agent's controls; an application's policy takes none. The mode is sent only when one
+    // is picked, so the service, not the console, says whether it takes one.
+    ...(d.screeningMode ? { screening_mode: d.screeningMode } : {}),
   };
   if (rag) policy.knowledge_stores = d.stores;
   else {
@@ -454,6 +459,7 @@ const POLICY_STEP: Record<string, StepId> = {
   fallbacks: "models",
   grants: "tools",
   gate_at: "tools",
+  gates: "tools",
   system_prompt: "prompt",
   answers: "prompt",
   knowledge_stores: "prompt",
@@ -607,7 +613,31 @@ export function gatesBody(gates: GateDraft[]): UseCaseGateWire[] {
     timeout_minutes: minutes(g.timeout),
     on_timeout: g.on_timeout,
     ...(g.on_timeout === "escalate" ? { escalate_to: g.escalate_to.trim() } : {}),
+    ...(g.at_or_above ? { at_or_above: g.at_or_above } : {}),
   }));
+}
+
+const RISKS: GateAt[] = ["read", "write", "risky", "destructive"];
+
+/**
+ * An agent's gates in its policy: one rule per gate of its use case (the new one, or the one it joins), which the tool broker enforces, so the approval
+ * finds each gate held. A gate with no risk of its own holds from the level "a person approves tool calls at" names, else
+ * from write. The first rule that applies to a call answers it, so the strictest risk comes first; the plain level keeps
+ * holding what no gate of the use case does. With no gate, the plain level alone.
+ */
+export function gatePolicy(d: Pick<Draft, "gates" | "gateAt">): { gate_at: GateAt } | { gates: Record<string, unknown>[] } {
+  const own = d.gates.filter((g) => gateProblems(g, 0).length === 0);
+  if (!own.length) return { gate_at: d.gateAt };
+  const rules = own.map((g) => ({
+    at_or_above: g.at_or_above || d.gateAt || "write",
+    approvers: [g.approver_role.trim()],
+    timeout_s: minutes(g.timeout) * 60,
+    on_timeout: g.on_timeout === "stop" ? "abort" : "escalate",
+    ...(g.on_timeout === "escalate" ? { escalate_to: [g.escalate_to.trim()] } : {}),
+  }));
+  rules.sort((a, b) => RISKS.indexOf(b.at_or_above as GateAt) - RISKS.indexOf(a.at_or_above as GateAt));
+  const lowest = RISKS.indexOf(rules[rules.length - 1].at_or_above as GateAt);
+  return { gates: d.gateAt && RISKS.indexOf(d.gateAt) < lowest ? [...rules, { at_or_above: d.gateAt }] : rules };
 }
 
 export interface UseCaseGateWire {
@@ -621,6 +651,8 @@ export interface UseCaseGateWire {
 
 /* ═══════════════════ what a new key may do ═══════════════════ */
 
+const REFUSED_UNTIL = "Its calls are refused until a platform admin approves it. You can test its connection now.";
+
 /**
  * The one line the result screen and the status page say about a new key. An agent's key works once its attachment is
  * approved. An application's follows the deployment's `application_approval` control (RW-34): `record`, it works now and
@@ -629,9 +661,9 @@ export interface UseCaseGateWire {
  */
 export function keyLine(kind: Kind, approvedNow: boolean, appApproval: "record" | "enforce" | null): string {
   if (approvedNow) return "It works now.";
-  if (kind === "agent") return "It works once the attachment is approved.";
+  if (kind === "agent") return REFUSED_UNTIL;
   if (appApproval === "record") return "It works now; its approval is recorded and shown until someone gives it.";
-  if (appApproval === "enforce") return "It is refused until the application is approved.";
+  if (appApproval === "enforce") return REFUSED_UNTIL;
   return "Whether it works before approval is the deployment's application_approval control, which this service does not list.";
 }
 
@@ -667,7 +699,8 @@ export interface ProgressRow {
 }
 
 /** A service time (`...Z`) as the console shows it: minutes, marked UTC. */
-export const utc = (t: string | null | undefined): string => (t ? `${t.slice(0, 16).replace("T", " ")} UTC` : "");
+/** A moment in the reader's own zone, with the zone's name. */
+export const utc = (t: string | null | undefined): string => stamp(t);
 
 /** An onboarded workload's approval as the workload register answers it (both kinds). */
 export interface WorkloadRead {
@@ -708,7 +741,7 @@ export function progressOf(kind: Kind, workload: WorkloadRead | null, useCase: U
     rows.push({
       what: `${noun} approved`,
       state: approved ? "done" : "waiting",
-      line: approved ? [who(workload.approval?.by) ? `by ${who(workload.approval?.by)}` : "", utc(workload.approval?.at)].filter(Boolean).join(" · ") : "waits for someone with configure who did not propose it",
+      line: approved ? [who(workload.approval?.by) ? `by ${who(workload.approval?.by)}` : "", utc(workload.approval?.at)].filter(Boolean).join(" · ") : "waits for a platform admin",
       step: "workload_approval",
     });
   }

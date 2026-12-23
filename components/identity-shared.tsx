@@ -6,6 +6,7 @@ import { hueFor } from "@/lib/hue";
 import { revokeKey } from "@/lib/api/l2";
 import type { LiveKey } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
+import { labelInPath, useNames } from "@/lib/names";
 
 /**
  * What the identity roster, the identity page and the IAM page share: the
@@ -330,6 +331,7 @@ export function EventLine({ event: e, now }: { event: AuthEvent; now: number }) 
   const path = request && typeof d.path === "string" ? d.path : "";
   const call = request ? `${typeof d.method === "string" ? d.method : ""} ${path}`.trim() : "";
   const area = path ? areaOf(path) : null;
+  const which = labelInPath(useNames(), path);
   const line = call ? `${who} · ${call}` : who;
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line px-4 py-2 last:border-0">
@@ -340,6 +342,7 @@ export function EventLine({ event: e, now }: { event: AuthEvent; now: number }) 
       <span className="flex min-w-0 grow basis-[220px] items-baseline gap-x-3 text-[12px]" title={e.detail && typeof e.detail === "object" ? `${line}\n${JSON.stringify(e.detail)}` : line}>
         <span className="w-[230px] max-w-[45%] shrink-0 truncate text-fg">{who}</span>
         {area && <span className="shrink-0 text-dim">{area}</span>}
+        {which && <span className="min-w-0 truncate text-fg">{which}</span>}
         {call && <Mono className="min-w-0 truncate text-[10.5px] text-faint">{call}</Mono>}
       </span>
       <span className="tnum ml-auto shrink-0 text-[11px] text-faint" title={stamp(e.at) || e.at}>

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { ATTENTION_LABEL, attentionLabel, attentionVerb, attentionWorkload } from "@/lib/gates";
+import { ATTENTION_LABEL, attentionLabel, attentionPermission, attentionVerb, attentionWorkload } from "@/lib/gates";
 import type { AttentionItem } from "@/lib/api/l5";
 import { liftNotice } from "@/components/attention";
 import { postLockdown } from "@/components/operate";
@@ -63,5 +63,14 @@ describe("lifting the lockdown from the queue", () => {
   });
   it("the queue's lift dialog reports through liftNotice", () => {
     expect(readFileSync("components/attention.tsx", "utf8")).toMatch(/onNotice\(liftNotice\(await postLockdown\(false, reason\)\)\)/);
+  });
+});
+
+describe("what a row's button asks of the person", () => {
+  it("is what its door asks: an alert needs approve, whatever kind of action it is read as", () => {
+    expect(attentionPermission(alert({}))).toBe("approve");
+    expect(attentionPermission(alert({}, "resolve"))).toBe("approve");
+    const row = (kind: string) => ({ kind: "run", action: { kind } }) as unknown as AttentionItem;
+    expect(["answer", "lift", "kill", "open"].map((k) => attentionPermission(row(k)))).toEqual(["approve", "configure", "run", undefined]);
   });
 });

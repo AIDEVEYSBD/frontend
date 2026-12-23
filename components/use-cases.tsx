@@ -6,7 +6,7 @@ import { Dialog } from "./overlays";
 import { Section } from "./section";
 import { NotConnected, NotConnectedNote, useDoor, Failure } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
-import { RegisterDialog, TIER_CHOICES, tierLabel } from "./use-cases-dialog";
+import { RegisterDialog, tierLabel } from "./use-cases-dialog";
 import { useDrill } from "./drill";
 import { Facts } from "./workload-parts";
 import { WorkloadLink } from "./workload-tabs";
@@ -15,7 +15,10 @@ import { offersOf } from "@/lib/workloads";
 import { ask, type Answer, type Door, type UseCase, type UseCaseChange, type UseCaseGate, type UseCaseList, type UseCaseState, type WorkloadList } from "@/lib/api/pending";
 import { useResource } from "@/lib/data/resource";
 import { useSession } from "@/lib/use-session";
-import { readSecondPerson, REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboarding";
+import { NOT_LISTED, useMayApprove } from "@/lib/may-answer";
+import type { AddRequest } from "@/lib/api/add-requests";
+import { waitingFor } from "./add/entry";
+import { REGISTER_PATH, registerOf, type RegisterRow } from "@/lib/api/onboarding";
 
 /**
  * Use cases: the register, and a use case for a workload this page lists.
@@ -38,6 +41,8 @@ import { readSecondPerson, REGISTER_PATH, registerOf, type RegisterRow } from "@
 
 type Notice = { tone: "ok" | "err"; text: string } | { door: Door };
 
+/** True whatever the app's own policy holds for a person. */
+const NO_GATE = "None set here. The app's policy decides which calls wait for a person.";
 const WHAT = "Registered use cases appear here.";
 const th = "px-3 py-2 font-medium whitespace-nowrap";
 
@@ -64,9 +69,9 @@ function Gate({ gate: g }: { gate: UseCaseGate }) {
         <span className="font-medium text-fg">{g.name}</span>
         <span className="text-dim">{g.approver_role ? `answered by ${g.approver_role}` : "no approver role recorded"}</span>
       </span>
-      {g.threshold && <span className="leading-[1.45] text-dim">Applies when: {g.threshold}</span>}
+      {g.threshold && <span className="leading-[1.45] text-dim">For the record: {g.threshold}</span>}
       <span className="leading-[1.45] text-dim">
-        Recorded: waits {waitText(g.timeout_minutes)}, then {g.on_timeout === "stop" ? "the run stops" : g.escalate_to ? `escalates to ${g.escalate_to}` : "escalates"}.
+        Waits {waitText(g.timeout_minutes)}, then {g.on_timeout === "stop" ? "the run stops" : g.escalate_to ? `escalates to ${g.escalate_to}` : "escalates"}.
       </span>
     </li>
   );
@@ -76,11 +81,11 @@ function Gate({ gate: g }: { gate: UseCaseGate }) {
 const ownerText = (u: UseCase): string => (u.owner ? u.owner.name || u.owner.email || u.owner.sub : "");
 
 /** One use case in a modal, from the row the register already gave. */
-function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadName: (id: string) => string }) {
+export function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadName: (id: string) => string }) {
   const s = STATE[u.state] ?? { tone: "neutral" as const, label: String(u.state) };
   const classes = Array.isArray(u.data_classes) ? u.data_classes : [];
   const gates = Array.isArray(u.gates) ? u.gates : [];
-  const tier = TIER_CHOICES.find((t) => t.value === u.autonomy);
+  // The level is what the use case was registered at. What a level asks for is the platform's rule, not what this app does: its policy decides that.
   return (
     <div className="flex flex-col gap-4 p-4" data-use-case={u.id}>
       <Facts
@@ -88,7 +93,7 @@ function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadN
           { k: "State", v: <span className="flex flex-wrap items-center gap-2"><Status tone={s.tone}>{s.label}</Status>{u.state === "approved" && u.approved_by && <span className="text-[11.5px] text-faint">by {u.approved_by.name || u.approved_by.email || u.approved_by.sub}</span>}</span> },
           { k: "Owner", v: u.owner ? <span>{ownerText(u)}{(u.owner.team || (u.owner.name && u.owner.email)) && <span className="text-faint"> · {u.owner.team || u.owner.email}</span>}</span> : <span className="text-faint">not recorded</span> },
           { k: "Data classes", v: classes.length ? <span className="flex flex-wrap gap-1">{classes.map((c) => <Tag key={c} tone={DATA_CLASS_TONE[c] ?? "neutral"}>{c}</Tag>)}</span> : <span className="text-faint">none declared</span> },
-          { k: "Autonomy level", v: u.autonomy ? <span>{tierLabel(u.autonomy)}{tier?.means && <span className="text-faint"> · {tier.means}</span>}</span> : <span className="text-faint">not set</span> },
+          { k: "Autonomy level", v: u.autonomy ? <span>{tierLabel(u.autonomy)}</span> : <span className="text-faint">not set</span> },
           { k: "Workload", v: u.workload ? <WorkloadLink id={u.workload} className="focusable rounded-sm text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">{workloadName(u.workload)}</WorkloadLink> : <span className="text-faint">not set</span> },
         ]}
       />
@@ -101,7 +106,7 @@ function UseCaseBody({ useCase: u, workloadName }: { useCase: UseCase; workloadN
             ))}
           </ul>
         ) : (
-          <span className="text-[12px] text-faint">No gate: no run waits for a person.</span>
+          <span className="text-[12px] text-faint">{NO_GATE}</span>
         )}
       </div>
     </div>
@@ -118,20 +123,13 @@ export function workloadChoicesOf(register: RegisterRow[] | undefined, offers: A
   return offersOf(offers).map((o) => ({ value: o.id, label: o.name || o.id }));
 }
 
-/**
- * Why this person may not approve a use case: they registered it while a second person must approve. "" when they may
- * (the service still decides). Unknown control (not read) counts as on, the service's default.
- */
-export function approveBar(u: UseCase, me: string, secondPerson: boolean | null): string {
-  if (secondPerson === false || !me) return "";
-  const by = (u.registered_by?.email || "").toLowerCase();
-  return by && by === me.toLowerCase() ? "You registered this use case, so someone else approves it" : "";
-}
-
 export function UseCases({
   workloads,
   calm,
   register: given,
+  requests = [],
+  refresh = 0,
+  onRequest,
 }: {
   /** The workloads door's answer, for the names of the workloads a use case can use (unused when the register answered). */
   workloads: Answer<WorkloadList> | null;
@@ -139,17 +137,24 @@ export function UseCases({
   calm: boolean;
   /** The register rows the page already read; given, this section does not read the register again. */
   register?: RegisterRow[];
+  /** The requests to add an app this person can see: a use case one of them holds is answered there. */
+  requests?: readonly AddRequest[];
+  /** Counts up when something was added on the page: the list is read again. */
+  refresh?: number;
+  onRequest?: (id: string) => void;
 }) {
   const { answer, reload } = useDoor<UseCaseList>("useCases");
+  useEffect(() => {
+    if (refresh > 0) reload();
+  }, [refresh, reload]);
   const [registering, setRegistering] = useState(false);
   const [moving, setMoving] = useState<{ useCase: UseCase; to: UseCaseState } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const drill = useDrill();
-  const { session } = useSession();
+  const { session, can } = useSession();
   const own = useResource<RegisterRow[]>(given ? null : REGISTER_PATH, registerOf);
   const registerRows = given ?? own.data;
-  const [secondPerson, setSecondPerson] = useState<boolean | null>(null);
   // The section mounts after the page's own reads, so a link to `#use-cases` lands here once the list has answered.
   const landed = useRef(false);
   useEffect(() => {
@@ -163,17 +168,8 @@ export function UseCases({
     const list = answer?.state === "ok" && Array.isArray(answer.data?.use_cases) ? answer.data.use_cases : [];
     return [...list].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.name.localeCompare(b.name));
   }, [answer]);
-  // Whether a second person must approve matters only to a use case awaiting approval: read it once there is one
-  // (until then, and when it cannot be read, a person is barred from approving their own).
-  const awaiting = rows.some((u) => u.state === "awaiting_approval");
-  useEffect(() => {
-    if (!awaiting) return;
-    let live = true;
-    void readSecondPerson().then((r) => live && setSecondPerson(r.value));
-    return () => {
-      live = false;
-    };
-  }, [awaiting]);
+  // Whether this person may approve one is the service's answer, asked once one waits.
+  const whyNot = useMayApprove("use_case", can("approve") && rows.some((u) => u.state === "awaiting_approval"), answer);
   const workloadChoices = useMemo(() => workloadChoicesOf(registerRows, workloads), [registerRows, workloads]);
   const workloadName = (id: string) => workloadChoices.find((w) => w.value === id)?.label ?? id;
 
@@ -203,9 +199,11 @@ export function UseCases({
       hue="workloads"
       meta={connected ? `${rows.length.toLocaleString("en-GB")} registered${waiting ? ` · ${waiting.toLocaleString("en-GB")} awaiting approval` : ""}` : undefined}
       action={
-        <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
-          Register a use case
-        </Button>
+        can("configure") ? (
+          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
+            Register a use case
+          </Button>
+        ) : undefined
       }
     >
       {notice && (
@@ -226,16 +224,18 @@ export function UseCases({
       {connected && rows.length === 0 && (
         <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-dim">
           <span className="grow">No use case is registered yet.</span>
-          <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
-            Register a use case
-          </Button>
+          {can("configure") && (
+            <Button size="sm" variant="solid" tone="neutral" permission="configure" onClick={() => setRegistering(true)}>
+              Register a use case
+            </Button>
+          )}
         </div>
       )}
 
       {rows.length > 0 && (
         // Below 1024 each use case is a card of label: value lines; wider, the table scrolls inside the section with the names held in view.
-        <div className={`af-sticky-first af-stack-md overflow-x-auto ${notice ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
-          <table className="w-full min-w-[1080px] border-collapse text-[12px]">
+        <div className={`af-sticky-first af-stack-md relative overflow-x-auto ${notice ? "-mx-4 -mb-4 border-t border-line" : "-m-4"}`}>
+          <table className="w-full min-w-[960px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10.5px] text-faint">
                 <th className={`${th} pl-4`}>Use case</th>
@@ -292,7 +292,7 @@ export function UseCases({
                         <span className="text-faint" title="No data class declared">—</span>
                       )}
                     </td>
-                    <td data-label="Autonomy level" className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint" title="Not set">—</span>}</td>
+                    <td data-label="Autonomy level" className="px-3 py-2.5 whitespace-nowrap text-fg">{u.autonomy ? tierLabel(u.autonomy) : <span className="text-faint">Not set</span>}</td>
                     <td data-label="Workload" className="px-3 py-2.5 lg:max-w-[170px]">
                       {u.workload ? (
                         <WorkloadLink id={u.workload} className="focusable rounded-sm text-fg hover:underline">
@@ -302,7 +302,7 @@ export function UseCases({
                         <span className="text-faint" title="Not set">—</span>
                       )}
                     </td>
-                    <td data-label="Gates" className="px-3 py-2.5 text-[11.5px] lg:min-w-[260px]">
+                    <td data-label="Gates" className={`px-3 py-2.5 text-[11.5px] ${gates.length ? "lg:min-w-[190px] 2xl:min-w-[260px]" : ""}`}>
                       {gates.length ? (
                         <ul className="flex flex-col gap-2">
                           {gates.map((g, i) => (
@@ -310,7 +310,7 @@ export function UseCases({
                           ))}
                         </ul>
                       ) : (
-                        <span className="text-faint" title="No gate: no run waits for a person.">None</span>
+                        <span className="text-faint" title={NO_GATE}>None</span>
                       )}
                     </td>
                     <td data-label="State" className="px-3 py-2.5">
@@ -325,7 +325,9 @@ export function UseCases({
                           Send for approval
                         </Button>
                       )}
-                      {u.state === "awaiting_approval" && <ApproveCell u={u} bar={approveBar(u, session?.email ?? "", secondPerson)} onApprove={() => setMoving({ useCase: u, to: "approved" })} />}
+                      {u.state === "awaiting_approval" && (
+                        <ApproveCell u={u} held={heldBy(requests, u)} may={can("approve")} whyNot={whyNot(u.id)} onRequest={onRequest} onApprove={() => setMoving({ useCase: u, to: "approved" })} />
+                      )}
                     </td>
                   </tr>
                 );
@@ -369,14 +371,22 @@ export function UseCases({
   );
 }
 
-/** A use case's Approve: disabled with the reason for the person who registered it while a second person must approve. */
-export function ApproveCell({ u, bar, onApprove }: { u: UseCase; bar: string; onApprove: () => void }) {
-  return (
-    <span className="flex flex-col items-end gap-0.5">
-      <Button size="sm" variant="solid" tone="ink" permission="approve" disabled={Boolean(bar)} title={bar || `Approve the use case ${u.name}`} onClick={onApprove}>
-        Approve
+/** The waiting request that asks for this use case: its app and it are approved together, there. */
+export const heldBy = (requests: readonly AddRequest[], u: Pick<UseCase, "id" | "workload">): AddRequest | null => waitingFor(requests, u.id) ?? (u.workload ? waitingFor(requests, u.workload) : null);
+
+/** What a waiting use case offers: its request where one holds it, Approve to a person who may, else why not (or nothing). */
+export function ApproveCell({ u, held, may, whyNot, onRequest, onApprove }: { u: UseCase; held: AddRequest | null; /** Holds the right to approve. */ may: boolean; /** The service's reason, "" when this person may approve it. */ whyNot: string; onRequest?: (id: string) => void; onApprove: () => void }) {
+  if (held)
+    return onRequest ? (
+      <Button size="sm" title={`Open the request for ${held.name}`} onClick={() => onRequest(held.id)}>
+        Open the request
       </Button>
-      {bar && <span className="text-[10.5px] whitespace-normal text-faint">{bar}.</span>}
-    </span>
+    ) : null;
+  if (!may || whyNot === NOT_LISTED) return null;
+  if (whyNot) return <span className="text-[10.5px] whitespace-normal text-faint">{whyNot}</span>;
+  return (
+    <Button size="sm" variant="solid" tone="ink" permission="approve" title={`Approve the use case ${u.name}`} onClick={onApprove}>
+      Approve
+    </Button>
   );
 }

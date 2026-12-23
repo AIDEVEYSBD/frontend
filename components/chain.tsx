@@ -1,5 +1,6 @@
 "use client";
 import { FailureOrUnserved, failureText, isNotServed } from "./observability-shared";
+import { Named } from "./named";
 import { Failure } from "./pending";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import { DigestChip } from "./digest-chip";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { DrillLink, useDrill } from "./drill";
+import { holds, useSession } from "@/lib/use-session";
 import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
 import { getRetention, type ChainReading, type LedgerBreak, type LedgerRow, type RetentionView } from "@/lib/api/assurance";
@@ -109,7 +111,7 @@ function LedgerEntry({ row, breaks }: { row: LedgerRow; breaks: LedgerBreak[] })
         <dt className="text-faint">Place in the walk</dt>
         <dd className="tnum text-fg">{row.seq}</dd>
         <dt className="text-faint">Agent</dt>
-        <dd className="text-fg">{row.agent || "—"}</dd>
+        <dd className="text-fg">{row.agent ? <Named id={row.agent} /> : "—"}</dd>
         <dt className="text-faint">Run</dt>
         <dd>
           <RunLink run={row.run} />
@@ -202,7 +204,7 @@ export function LedgerWalk({ ledger }: { ledger: LedgerCheck }) {
             >
               <td data-label="#" className="tnum px-3 py-1.5 text-right text-dim">{r.seq}</td>
               <td data-label="" className="px-3 py-1.5">
-                <span className="block text-fg">{r.agent}</span>
+                <span className="block text-fg"><Named id={r.agent} /></span>
                 <RunLink run={r.run} />
               </td>
               <td data-label="State" className="px-3 py-1.5 text-dim">{r.state}</td>
@@ -475,10 +477,25 @@ function LedgerPage() {
   );
 }
 
+/** The check of the whole record, asked for only by who may run it: a refused read goes on the audit trail. */
+function LedgerGate() {
+  const { session, loaded } = useSession();
+  if (!loaded || (session && !holds(session, "audit.read")))
+    return (
+      <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
+        <GroupHeader group="assurance" tab="ledger">
+          Checks every run&rsquo;s hash chain and the audit trail.
+        </GroupHeader>
+        <p className="m-0 text-[12.5px] text-dim">{loaded ? "Only someone who may read the audit trail can check the record, such as an auditor." : "Reading…"}</p>
+      </div>
+    );
+  return <LedgerPage />;
+}
+
 export function LedgerView() {
   return (
     <Suspense>
-      <LedgerPage />
+      <LedgerGate />
     </Suspense>
   );
 }

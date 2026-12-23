@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { Named } from "./named";
 import { usePathname } from "next/navigation";
 import { CONTROLS, FAMILIES, controlLabel, explainControl } from "@/lib/guardrails";
 import { GUARDRAILS } from "@/lib/data-guardrails";
@@ -220,7 +221,7 @@ export function ControlDetail({ id, status, record, recordAnswer }: { id: string
                 <span className="truncate text-[10.5px] text-faint" title={e.detail}>{e.detail}</span>
               </span>
               <span className="text-[10.5px] break-all text-ghost sm:shrink-0 sm:break-normal">
-                {e.agent}
+                <Named id={e.agent} />
                 {e.node ? ` · ${e.node}` : ""}
               </span>
             </DrillLink>

@@ -1,6 +1,7 @@
 "use client";
 
 import { SEVERITIES, type Answer, type FindingsSummary } from "@/lib/api/pending";
+import { titleOf } from "@/lib/names";
 import type { AgentTarget } from "@/lib/agent-link";
 import { CONTROLS, controlLabel, explainControl } from "@/lib/guardrails";
 import type { EstateFigures, RankRow } from "./overview-data";
@@ -50,23 +51,15 @@ export function rankControls(f: EstateFigures): RankRow[] {
 
 /* ═══════════════════ cost ═══════════════════ */
 
-export type Period = "day" | "week" | "month";
-export const PERIOD_DAYS: Record<Period, number> = { day: 1, week: 7, month: 30 };
-
 /** How many days the window spans: its own, or for "all" the span the platform's trend covers. */
 export function windowDays(f: EstateFigures): number {
   if (f.since) return Math.max(1 / 24, (Date.parse(f.until) - Date.parse(f.since)) / 86_400_000);
   return Math.max(1, (Date.parse(f.until) - Date.parse(f.trend.from)) / 86_400_000);
 }
 
-/** The budget scaled to the window (so much a period, over the window's days); null when none is set. */
-export function windowBudget(f: EstateFigures): number | null {
-  return f.budget ? (f.budget.budget_usd * windowDays(f)) / PERIOD_DAYS[f.budget.period] : null;
-}
-
 /** Agents by what their priced calls cost in the window. */
 export function spendByAgent(f: EstateFigures, link?: (id: string) => AgentTarget): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: a.name, value: a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
+  return f.rank.agents.map((a) => ({ key: a.id, label: titleOf(a.id) ?? a.name, value: a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 /** Models by what their priced calls cost in the window. */

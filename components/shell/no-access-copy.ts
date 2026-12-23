@@ -6,6 +6,8 @@
 export interface AccessHelp {
   roles: { name: string; may: string[] }[];
   admins: string[];
+  /** Whether a second administrator approves an access change on this deployment. */
+  second_person?: boolean;
 }
 
 export interface NoAccessCopy {
@@ -17,6 +19,7 @@ export interface NoAccessCopy {
   roles: { name: string; may: string }[] | null;
   /** Who to ask: the admins by name, or the sentence in their place. */
   ask: string;
+  /** Only where a second administrator approves it; "" otherwise. */
   second: string;
 }
 
@@ -31,7 +34,7 @@ export function roleWords(id: string): string {
 
 export function noAccessCopy(who: { name: string; email: string }, help: AccessHelp | null | undefined): NoAccessCopy {
   const me = who.email || who.name;
-  const roles = help && Array.isArray(help.roles) && help.roles.length ? help.roles.map((r) => ({ name: roleWords(r.name), may: (r.may ?? []).filter(Boolean).join(", ") })) : null;
+  const roles = help && Array.isArray(help.roles) && help.roles.length ? help.roles.map((r) => ({ name: roleWords(r.name), may: (r.may ?? []).map((m) => m.trim().replace(/\.$/, "")).filter(Boolean).join("; ") })) : null;
   const admins = help && Array.isArray(help.admins) ? help.admins.filter(Boolean) : null;
   return {
     title: "You're signed in, but you don't have access to Saros yet",
@@ -43,6 +46,6 @@ export function noAccessCopy(who: { name: string; email: string }, help: AccessH
       : admins
         ? "Nobody can give access right now. Ask the team that runs Saros for your company."
         : "Ask a Saros administrator in your company for a role. Send them your address and the role you need.",
-    second: "A second administrator approves every access change, so it applies once both have acted.",
+    second: help?.second_person === true ? "A second administrator approves every access change, so it applies once both have acted." : "",
   };
 }

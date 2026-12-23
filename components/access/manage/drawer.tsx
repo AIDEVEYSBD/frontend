@@ -12,7 +12,7 @@ import { setUserAccess, signOutUser } from "@/lib/api/l2";
 import { useSession, signerName } from "@/lib/use-session";
 import { CURRENT_USER } from "@/lib/user";
 import { APPROVALS_HREF, IAM_SEED, day, endOfDay, isEnvSeedGrant, seedLine, seedShort } from "../logic";
-import { SAROS_APP, accessText, breakGlassLine, keysAfterSignOut, lastSeenText, roleName, sentLine } from "../people-logic";
+import { SAROS_APP, accessText, breakGlassLine, keysAfterSignOut, lastSeenText, roleName, sentLine, whereOf } from "../people-logic";
 import { ActivitySection, DirectoryFacts, Sessions } from "../person-facts";
 import { useRead } from "../parts";
 import { personIam } from "../role-source";
@@ -119,7 +119,7 @@ function AccessTab({ row, apps, may, roleSource, onAct }: { row: Holder; apps: A
             <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
               <span style={{ fontSize: 13, fontWeight: 600, overflowWrap: "anywhere" }}>{accessText(g, apps)}</span>
               <span style={{ ...BODY, overflowWrap: "anywhere" }}>{g.global ? "Everywhere" : whereText(g.scopes.map((s) => s.ref), scopes)}</span>
-              <span style={HINT}>{g.expiresAt ? `Ends ${day(g.expiresAt)}` : "No end date"}{g.reviewDueAt ? ` · review by ${day(g.reviewDueAt)}` : ""}{seeded ? "" : ` · ${g.ticket ?? "no ticket"}`}</span>
+              <span style={HINT}>{g.expiresAt ? `Ends ${day(g.expiresAt)}` : "No end date"}{g.reviewDueAt ? ` · review by ${day(g.reviewDueAt)}` : ""}{seeded ? "" : ` · ${g.ticket ? `ticket ${g.ticket}` : "no ticket"}`}</span>
               {breakGlassLine(g) && <span style={{ ...HINT, color: "var(--ar-warn)" }}>{breakGlassLine(g)}</span>}
               {said?.byGrant[g.id] && <span style={{ ...HINT, color: said.byGrant[g.id].tone === "warn" ? "var(--ar-warn)" : undefined }}>{said.byGrant[g.id].text}</span>}
               {(g.state === "pending" || seeded) && (
@@ -133,7 +133,7 @@ function AccessTab({ row, apps, may, roleSource, onAct }: { row: Holder; apps: A
             </div>
             {may && g.state !== "pending" && !seeded && (
               <KebabMenu label={`Actions for ${accessText(g, apps)}`} items={[
-                { label: "Change where it applies", onSelect: () => onAct({ kind: "where", grant: g }) }, { label: "Change dates", onSelect: () => onAct({ kind: "ends", grant: g }) },
+                ...(g.global && whereOf(g.app, g.principal.kind === "machine") ? [] : [{ label: "Change where it applies", onSelect: () => onAct({ kind: "where", grant: g }) }]), { label: "Change dates", onSelect: () => onAct({ kind: "ends", grant: g }) },
                 { label: "Review", onSelect: () => onAct({ kind: "review", grant: g }) }, "divider", { label: "Remove", danger: true, onSelect: () => onAct({ kind: "remove", grant: g }) }]} />
             )}
           </article>
@@ -207,7 +207,7 @@ function EndsDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   };
   return (
     <TaskDialog title="Change dates" sub={accessText(g, apps)} go="Save" busy={busy} problems={problems} onGo={go} onClose={onClose} width={480}>
-      <Text label="Ends" hint="Blank means no end. Later, or no end, waits for a second admin; sooner applies at once." type="date" value={ends} onChange={setEnds} />
+      <Text label="Ends" hint="Blank means no end. Later, or no end, waits for approval; sooner applies at once." type="date" value={ends} onChange={setEnds} />
       <Text label="Review by" type="date" value={review} onChange={setReview} />
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>
@@ -225,7 +225,7 @@ export function WhereDialog({ grant: g, apps, onClose, onDone }: GrantProps) {
   return (
     <TaskDialog title="Change where it applies" sub={accessText(g, apps)} go="Save" busy={busy} off={!mayGo(effect)} problems={problems} onGo={() => picked && void send(() => changeGrant(g.id, { scopes: picked }, ticket), `${accessText(g, apps)}: new places.`)} onClose={onClose}>
       <WherePick scopes={scopes} failed={failed} value={where} onChange={setWhere} everywhere={false} />
-      <p style={HINT}>Fewer places apply at once; more wait for a second admin. For everywhere, give access again and remove this one.</p>
+      <p style={HINT}>Fewer places apply at once; more wait for approval. For everywhere, give access again and remove this one.</p>
       {picked && !same && <EffectBlock of={effect} />}
       <Ticket value={ticket} onChange={setTicket} />
     </TaskDialog>
@@ -258,10 +258,10 @@ export function RemoveDialog({ grant: g, apps, who, onClose, onDone }: GrantProp
   const effect = useEffectOf({ change: "remove_access", grant: g.id });
   return (
     <DangerDialog title={`Remove ${accessText(g, apps)} from ${who}?`} go="Remove access" busy={busy} off={!mayGo(effect)} problems={problems} onClose={onClose}
-      onGo={() => (reason.trim() ? void send(() => revokeGrant(g.id, reason.trim()), `${who} no longer has ${accessText(g, apps)}.`) : setProblems(["Say why, or give the ticket."]))}>
+      onGo={() => (reason.trim() ? void send(() => revokeGrant(g.id, reason.trim()), `${who} no longer has ${accessText(g, apps)}.`) : setProblems(["Say why."]))}>
       <p style={BODY}>It ends with their next request, and cannot be undone: it would have to be given again.</p>
       <EffectBlock of={effect} />
-      <Text label="Why, or the ticket" value={reason} onChange={setReason} />
+      <Text label="Why" value={reason} onChange={setReason} />
     </DangerDialog>
   );
 }

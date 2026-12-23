@@ -146,8 +146,9 @@ export const AREAS: Area[] = [
     label: "Identity and access",
     icon: "key-round",
     pages: [
-      // One page per subject (the console re-cut): people, scopes, machines, roles, sign-in. Each task is a wizard on its page.
+      // One page per subject (the console re-cut): people, apps, scopes, machines, roles, sign-in. Each task is a wizard on its page.
       { id: "people", label: "Users and access", href: "/access/users", needs: "identity", or: "audit.read", also: ["/iam/data"] },
+      { id: "accessapps", label: "Apps", href: "/access/apps", needs: "identity", or: "audit.read" },
       { id: "scopes", label: "Scopes", href: "/access/scopes", needs: "identity", or: "audit.read" },
       { id: "machines", label: "Agents and API keys", href: "/access/machines", needs: "identity", or: "audit.read" },
       { id: "roles", label: "Roles and permissions", href: "/access/roles", needs: "identity", or: "audit.read" },
@@ -196,6 +197,7 @@ export const REDIRECTS: { path: string; to: string }[] = [
   { path: "/roster", to: "/agents" },
   // Native agent development left the console in Wave 3 (CONTRACTS §8, §9.6): each address lands on the Workloads register.
   { path: "/agents", to: "/workloads" },
+  { path: "/connect", to: "/workloads" },
   { path: "/agent", to: "/workloads" },
   { path: "/templates", to: "/workloads" },
   { path: "/lifecycle", to: "/workloads" },
@@ -237,13 +239,16 @@ export function iamTarget(params: Record<string, string | string[] | undefined>)
 }
 
 /** Detail routes whose retired parent is a redirect: the area page they belong to, for the breadcrumb. */
-const DETAIL_PARENT: { prefix: string; area: AreaId; page: string }[] = [{ prefix: "/onboarding/", area: "workloads", page: "workloads" }];
+const DETAIL_PARENT: { prefix: string; area: AreaId; page: string }[] = [
+  { prefix: "/onboarding/", area: "workloads", page: "workloads" },
+  { prefix: "/connect/", area: "workloads", page: "workloads" },
+];
 
-/** Pages drawn without the frame: signing in, the no-access sentence, and an emailed one-time answer link. */
-export const FRAMELESS: string[] = ["/login", "/no-access", "/answer/[token]"];
+/** Pages drawn without the frame: signing in, the no-access sentence, a refused app sign-in, and an emailed one-time answer link. */
+export const FRAMELESS: string[] = ["/login", "/no-access", "/sso/denied", "/answer/[token]"];
 
 /** Detail routes beneath a tab, reached by a drill-down's "Go to page", never a tab of their own. */
-export const DETAILS: string[] = ["/workloads/[id]", "/onboarding/[kind]/[id]"];
+export const DETAILS: string[] = ["/workloads/[id]", "/connect/[ref]", "/onboarding/[kind]/[id]"];
 
 /**
  * The Configuration page picks its tab from the address after `#` when no `?tab=` is given (the retired /settings
@@ -323,6 +328,12 @@ const opens = (p: NavPage, can: (p: Permission) => boolean): boolean => !p.needs
 export function visibleAreas(can: ((p: Permission) => boolean) | null): Area[] {
   return AREAS.map((a) => ({ ...a, pages: a.pages.filter((p) => !can || opens(p, can)) })).filter((a) => a.pages.length);
 }
+
+/** The menu of somebody who holds no role and is on an app's team: their apps' own pages, and the runs of those apps. */
+export const TEAM_AREAS: Area[] = [
+  { id: "workloads", label: "Your apps", icon: "target", pages: [{ id: "connect", label: "Your apps", href: "/connect" }] },
+  { id: "activity", label: "Runs", icon: "list-checks", pages: [{ id: "runs", label: "Runs", href: "/runs" }] },
+];
 
 /** The page an address opens that the person may not: the first page of the map that matches and needs what they lack. */
 export function barredPage(pathname: string, search: URLSearchParams | null, hash: string, can: (p: Permission) => boolean): NavPage | null {

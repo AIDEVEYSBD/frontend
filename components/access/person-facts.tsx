@@ -7,7 +7,7 @@ import { getJson } from "@/lib/api/http";
 import { readUsers as readSignInRegister } from "@/lib/api/l2";
 import type { Session, SessionList } from "@/lib/api/pending";
 import { day } from "./logic";
-import { type Named, activityLine, activityOf, directoryAttributes, eventKind, eventText } from "./people-logic";
+import { TO_CHECK_LINE, type Named, activityLine, activityOf, directoryAttributes, eventKind, eventText } from "./people-logic";
 import { ago } from "../identity-shared";
 
 /**
@@ -36,7 +36,7 @@ export function DirectoryFacts({ user, groupNames }: { user: User; groupNames: R
   return (
     <section className="flex flex-col gap-1.5 rounded-lg border border-line px-3 py-2.5" data-directory="">
       <h3 className="m-0 text-[13px] font-semibold">From the directory</h3>
-      {user.reviewFlag && <p className="m-0 text-[12.5px] text-warn">They moved or left in the directory since their access was last reviewed: check it still fits.</p>}
+      {user.reviewFlag && <p className="m-0 text-[12.5px] text-warn">{TO_CHECK_LINE}</p>}
       {attrs.length > 0 && <p className="m-0 text-[12.5px] text-dim">{attrs.join(" · ")}</p>}
       {groups && groups.length > 0 && (
         <p className="m-0 text-[12.5px] text-dim">

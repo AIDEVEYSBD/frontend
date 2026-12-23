@@ -35,7 +35,7 @@ import { certifiedLine, certifyAccess, cutBody, cutProblem, driftLine, lineageLi
 import { deliverableLine, fileLine, fileRefusalText, gateDeliverableLine, historyLine, registerItemLine, registerLine, reportGateNote, sinkOfAsk, statesLine } from "@/lib/deliverables";
 import { canaryArmOf, jobLine } from "@/lib/queue";
 import { pastOf, pausedLine, runFlagsOf, spineHeadline, spineOf } from "@/lib/lifecycle";
-import { productionRuns, shadowSpentLine, spendSplit } from "@/lib/production";
+import { productionRuns, spendSplit } from "@/lib/production";
 import { mergeSetRows, type SetRow } from "@/lib/evals";
 import { CanaryPanel, CanaryRefusalView, CanaryReport } from "@/components/canary";
 import { DeliverableDetailView, DeliverablesListView, RegisterItemsView, RegistersView, ReportGateDeliverables } from "@/components/deliverables";
@@ -302,7 +302,6 @@ const V3 = "0038000000000000";
 const ADA = { name: "Ada", email: "ada@example.com", sub: "iap|ada@example.com", roles: [], appRoles: ["administrator"], groups: [] };
 const TIA = { name: "Tia", email: "tia@example.com", sub: "iap|tia@example.com", roles: [], appRoles: ["operator"], groups: ["template-certifier"] };
 const OLI = { name: "Oli", email: "oli@example.com", sub: "iap|oli@example.com", roles: [], appRoles: ["operator"], groups: [] };
-const usd = (n: number) => `$${n.toFixed(4)}`;
 
 describe("canary mode: a share of queued starts on the candidate, beside production", () => {
 
@@ -577,7 +576,6 @@ describe("the budget: a shadow's spend beside it, never in it", () => {
     const budget = (error as unknown as Schemas["BudgetRefusal"]).budget;
     expect([budget.spent, budget.shadow_spent, budget.exceeded]).toEqual([0.0035, 0.126, true]);
     expectTypeOf<Schemas["BudgetState"]["shadow_spent"]>().toEqualTypeOf<number>();
-    expect(shadowSpentLine(budget.shadow_spent, usd)).toBe("beside it, not in it: $0.1260 spent by a canary's shadow runs");
     // Production's spend, and the shadows' beside it, read from the journals.
     const since = new Date(budget.since);
     const at = new Date(since.getTime() + 60_000).toISOString();
