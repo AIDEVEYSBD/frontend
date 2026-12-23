@@ -87,6 +87,8 @@ export const AREAS: Area[] = [
       { id: "outcomes", label: "Results", href: "/outcomes" },
       { id: "findings", label: "Findings", href: "/findings" },
       { id: "deliverables", label: "Deliverables", href: "/deliverables" },
+      // An agent's last day against its thirty days before, attached agents included.
+      { id: "drift", label: "Drift", href: "/drift" },
       { id: "health", label: "Platform health", href: "/observability/health" },
     ],
   },
@@ -180,13 +182,12 @@ export const AREAS: Area[] = [
 
 /**
  * Routes that stay reachable by address but are outside the ABB navigation: the assistant's full page, and the
- * CONTRACTS §2.17 keep-list pages (evaluations, drift), which enter an area once their owner's external half is built. The breadcrumb names them; their own group tabs (lib/page-groups.ts)
+ * CONTRACTS §2.17 keep-list page that has no external half yet (evaluations). The breadcrumb names them; their own group tabs (lib/page-groups.ts)
  * still draw.
  */
 export const OUTSIDE: { path: string; label: string }[] = [
   { path: "/ask", label: "Assistant" },
   { path: "/evals", label: "Quality" },
-  { path: "/drift", label: "Quality" },
 ];
 
 
