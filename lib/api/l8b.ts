@@ -566,6 +566,7 @@ export function deliverableOf(v: unknown): DeliverableSummary {
     updated_at: str(o.updated_at) || str(o.at),
     sub_run: str(o.sub_run),
     download: strOrNull(o.download),
+    ...(o.runs_hidden === true ? { runs_hidden: true } : {}),
   };
 }
 
@@ -602,7 +603,7 @@ export function deliverableViewOf(v: unknown): DeliverableView {
 export function deliverableListOf(v: unknown): DeliverableList {
   const o = obj(v);
   const deliverables = objs(o.deliverables).map(deliverableOf).filter((d) => d.id);
-  return { deliverables, count: num(o.count, deliverables.length), states: counts(o.states), not_built: strs(o.not_built), ...(typeof o.scoped === "boolean" ? { scoped: o.scoped } : {}) };
+  return { deliverables, count: num(o.count, deliverables.length), states: counts(o.states), not_built: strs(o.not_built), ...(typeof o.scoped === "boolean" ? { scoped: o.scoped } : {}), ...(o.runs_hidden === true ? { runs_hidden: true } : {}) };
 }
 
 export function registerListOf(v: unknown): RegisterList {

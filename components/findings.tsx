@@ -1,5 +1,6 @@
 "use client";
 
+import { NONE_SEEN, seesSome } from "@/lib/runs-hidden";
 import { RowOf } from "@/components/block-boundary";
 import { FiledBy } from "./run-findings";
 import { Suspense, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
@@ -715,7 +716,7 @@ function FindingsPage() {
             {rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? (
               <EmptyState title="Not built" />
             ) : rows.length === 0 ? (
-              <EmptyState title={emptyListTitle(answer.data?.scoped, set > 0, "finding")} />
+              <EmptyState title={seesSome(answer.data) ? NONE_SEEN : emptyListTitle(answer.data?.scoped, set > 0, "finding")} />
             ) : (
               <EmptyState title="No finding matches" />
             )}
@@ -784,7 +785,7 @@ export function FindingsDrill({ href }: { href: string }) {
         </div>
       )}
       {answer?.state === "ok" && shown.length === 0 && (
-        <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title={rows.length === 0 && answer.data?.scoped === true ? "None you can see" : "No finding matches"} />}</div>
+        <div className="p-4">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? <EmptyState title="Not built" /> : <EmptyState title={rows.length === 0 && (answer.data?.scoped === true || seesSome(answer.data)) ? NONE_SEEN : "No finding matches"} />}</div>
       )}
       {shown.length > 0 && (
         // Below 1024px each finding is a card of "label: value" lines. From 1024px, in the modal's width, the Agent and

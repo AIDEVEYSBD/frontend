@@ -197,6 +197,7 @@ function Overview() {
   const state = (s: string) => f?.runs.by_state[s] ?? 0;
 
   const held = ownOnlyOf(f?.own_only);
+  const none = held ? `none ${held.whose} in this window` : "none in this window";
 
   const agentLink = useAgentLinks();
   const agents = useMemo(() => (f ? leaders(rankAgents(f, agentMeasure, agentLink)) : { top: [], of: 0 }), [f, agentMeasure, agentLink]);
@@ -234,7 +235,7 @@ function Overview() {
   const noRows = (has: boolean, none: string) => {
     if (loading) return <Nothing>Reading the figures.</Nothing>;
     if (unread) return <Nothing>The figures could not be read.</Nothing>;
-    if (!total && !has) return <Nothing>{latest ? `No runs in ${windowWords(win)}.` : held ? "No runs of yours yet." : "No runs yet."}</Nothing>;
+    if (!total && !has) return <Nothing>{latest ? `No ${runsOf(held)} in ${windowWords(win)}.` : `No ${runsOf(held)} yet.`}</Nothing>;
     return has ? null : <Nothing>{none}</Nothing>;
   };
   const sub = (said: string) => (loading ? "reading the figures" : unread ? "figures not read" : said);
@@ -272,7 +273,7 @@ function Overview() {
       )}
       {f && !latest && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2">
-          <p className="min-w-0 grow text-[12px] leading-[1.5] text-dim">No agent has run on this deployment yet.</p>
+          <p className="min-w-0 grow text-[12px] leading-[1.5] text-dim">{held ? `No ${runsOf(held)} yet.` : "No agent has run on this deployment yet."}</p>
           {mayAdd(session) && own.apps?.length === 0 && (
             <Button size="sm" variant="solid" tone="ink" href="/workloads?onboard=1">
               Add your app
@@ -283,7 +284,7 @@ function Overview() {
       {f && latest && total === 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2">
           <p className="min-w-0 grow text-[12px] leading-[1.5] text-dim">
-            No runs in {windowWords(win)} · latest {fmtAge(now - Date.parse(latest))} ago
+            No {runsOf(held)} in {windowWords(win)} · latest {fmtAge(now - Date.parse(latest))} ago
           </p>
           <Button size="sm" variant="solid" tone="ink" onClick={() => setWin("all")}>
             Show all runs
@@ -299,8 +300,8 @@ function Overview() {
             href="/runs"
             value={f ? fmtCount(total) : null}
             off={unread}
-            sub={sub(total ? `${fmtCount(state("done"))} complete` : "none in this window")}
-            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || "No runs in this window", size: "xl", body: () => <RunsDrill since={f.since} names={names} none={`No runs in ${windowWords(win)}.`} /> }}
+            sub={sub(total ? `${fmtCount(state("done"))} complete` : none)}
+            drill={f && { title: `Runs in ${windowWords(win)}`, subtitle: statesLine(f) || `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill since={f.since} names={names} none={`No runs in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Running now"
@@ -328,8 +329,8 @@ function Overview() {
             value={f ? fmtCount(state("failed")) : null}
             off={unread}
             tone={state("failed") ? "err" : undefined}
-            sub={sub(total ? [`${percent(state("failed"), total)} of runs`, state("killed") ? `${fmtCount(state("killed"))} killed` : ""].filter(Boolean).join(" · ") : "none in this window")}
-            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill since={f.since} states={["failed"]} names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
+            sub={sub(total ? [`${percent(state("failed"), total)} of runs`, state("killed") ? `${fmtCount(state("killed"))} killed` : ""].filter(Boolean).join(" · ") : none)}
+            drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : `No ${runsOf(held)} in this window`, size: "xl", body: () => <RunsDrill since={f.since} states={["failed"]} names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
           />
           <FigureTile
             label="Spend"
@@ -337,7 +338,7 @@ function Overview() {
             href="/finops"
             value={f ? spendText(f.spend) : null}
             off={unread}
-            sub={sub(!f?.spend.calls ? "no model call in this window" : f.spend.unpriced_calls ? unpricedWords(f.spend) : `across ${plural(f.spend.calls, "model call")}`)}
+            sub={sub(!f?.spend.calls ? (held ? `no ${runsOf(held)} called a model` : "no model call in this window") : f.spend.unpriced_calls ? unpricedWords(f.spend) : `across ${plural(f.spend.calls, "model call")}`)}
             drill={f && { title: `Spend in ${windowWords(win)}`, subtitle: "What the model calls were costed at", body: () => <SpendDrill f={f} /> }}
           />
       </FigureBand>
@@ -419,7 +420,7 @@ function Overview() {
                 </div>
                 {!f?.latency && (
                   <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">
-                    {loading ? "Reading the figures." : total ? "No run has ended in this window." : latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}
+                    {loading ? "Reading the figures." : total ? "No run has ended in this window." : latest ? `No ${runsOf(held)} in ${windowWords(win)}.` : `No ${runsOf(held)} yet.`}
                   </p>
                 )}
               </>
@@ -451,7 +452,7 @@ function Overview() {
                     <TrendBars points={f.trend.failed} from={stamp(Date.parse(f.trend.from), f.trend.unit)} to="now" />
                   </div>
                 ) : (
-                  <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">{total ? `No run failed in ${windowWords(win)}.` : latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}</p>
+                  <p className="px-4 pb-4 text-[12px] leading-[1.55] text-faint">{total ? `No run failed in ${windowWords(win)}.` : latest ? `No ${runsOf(held)} in ${windowWords(win)}.` : `No ${runsOf(held)} yet.`}</p>
                 )}
               </>
             )}

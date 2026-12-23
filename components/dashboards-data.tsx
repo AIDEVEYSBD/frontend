@@ -87,7 +87,7 @@ const whole = (v: unknown): number => (typeof v === "number" && Number.isFinite(
 /** The summary's figures added across its workloads; null until the door answers with them. */
 export function resultTotals(answer: Answer<FindingsSummary> | null): ResultTotals | null {
   if (answer?.state !== "ok" || !Array.isArray(answer.data?.workloads)) return null;
-  const t: ResultTotals = { runs: 0, findings: 0, severe: 0, open: 0, remediated: 0, workloads: 0 };
+  const t: ResultTotals = { runs: 0, findings: 0, severe: 0, open: 0, remediated: 0, workloads: 0, ...(answer.data.runs_hidden ? { runsHidden: true } : {}) };
   for (const w of answer.data.workloads) {
     if (!w) continue;
     const found = SEVERITIES.reduce((a, s) => a + whole(w.by_severity?.[s]), 0);

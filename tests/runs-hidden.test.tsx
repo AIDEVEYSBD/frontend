@@ -8,7 +8,7 @@ import { usedLine } from "@/components/budget-holds-parts";
 import { RunLink, noRunWords } from "@/components/finding-marks";
 import { askedBy, serviceItems } from "@/components/inbox/model";
 import { firstCallLine } from "@/components/onboarding/status";
-import { CostBody } from "@/components/connect/records";
+import { CostBody, FindingRows } from "@/components/connect/records";
 import { callsText } from "@/components/connect/subagents";
 import { resultTotals } from "@/components/dashboards-data";
 import { lastRunCell } from "@/components/onboarding/register";
@@ -20,7 +20,7 @@ import { blastOf, depNodeOf } from "@/lib/api/l7";
 import { rowOf } from "@/lib/api/onboarding";
 import { limitsOf, toolUsageOf, toolUsageWords } from "@/lib/api/security-ui";
 import { blastCountsLine } from "@/lib/dependencies";
-import { RUNS_HIDDEN } from "@/lib/runs-hidden";
+import { FINDINGS_HIDDEN, RUNS_HIDDEN, seesSome } from "@/lib/runs-hidden";
 import { lastRunOf } from "@/lib/use-case-cards";
 import { holdLine, holdOf } from "@/lib/workload-ceremony";
 
@@ -72,6 +72,17 @@ describe("an app whose runs the reader can't see", () => {
     expect(card).toContain(RUNS_HIDDEN);
     expect(card).not.toMatch(/\b0 runs\b/);
     expect(resultTotals({ state: "ok", data: { window: "7d", workloads: [entry] } } as never)).toMatchObject({ runs: 0, runsHidden: true, findings: 2 });
+  });
+
+  it("says why an app's findings are not shown, never 0 of them", () => {
+    const of = (props: object) => text(renderToStaticMarkup(<WorkloadCard id="a" name="A" line="" entry={undefined} state="ok" win="7d" {...props} />));
+    expect(of({ unseen: true })).toContain(FINDINGS_HIDDEN);
+    expect(of({ unseen: true })).not.toMatch(/\b0\b|No findings/);
+    expect(of({})).toContain("No findings recorded in this window.");
+    const rows = (hidden: boolean) => text(renderToStaticMarkup(<FindingRows findings={[]} narrowed={false} hidden={hidden} onOpen={() => {}} />));
+    expect([rows(true), rows(false)].map((x) => x.trim())).toEqual([FINDINGS_HIDDEN, "This app has filed no finding."]);
+    expect(resultTotals({ state: "ok", data: { window: "7d", workloads: [], runs_hidden: true, seen_whole: [] } } as never)).toMatchObject({ findings: 0, runsHidden: true });
+    expect([seesSome({ runs_hidden: true }), seesSome({}), seesSome(null)]).toEqual([true, false, false]);
   });
 
   it("says a finding's run is hidden, not that it was filed without one", () => {

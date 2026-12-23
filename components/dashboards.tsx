@@ -1,8 +1,8 @@
 "use client";
 
-import { RUNS_HIDDEN } from "@/lib/runs-hidden";
+import { NONE_SEEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { OwnOnlyLine } from "./own-only";
-import { noneOf, ownOnlyOf } from "@/lib/own-only";
+import { noneOf, ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
 import { Suspense, lazy, useMemo, type ReactNode } from "react";
 import { nameOf, titleOf, useNames } from "@/lib/names";
 import { useSearchParams } from "next/navigation";
@@ -238,7 +238,7 @@ interface BoardProps {
 const chipOf = (win: Win) => WINDOWS.find((w) => w.id === win)!.label;
 
 /** What a board says when its window holds no runs but the record does: how old the latest is, and the way to it. */
-function EmptyWindow({ win, setWin, age }: BoardProps & { age: number }) {
+function EmptyWindow({ win, setWin, age, own }: BoardProps & { age: number; own: OwnOnly | null }) {
   return (
     <BoardNote
       action={
@@ -247,7 +247,7 @@ function EmptyWindow({ win, setWin, age }: BoardProps & { age: number }) {
         </Button>
       }
     >
-      No runs in {windowWords(win)} · latest {fmtAge(age)} ago
+      No {runsOf(own)} in {windowWords(win)} · latest {fmtAge(age)} ago
     </BoardNote>
   );
 }
@@ -297,6 +297,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
   const chip = chipOf(win);
   const now = figures.at || 0;
   const held = useNames();
+  const own = ownOnlyOf(f?.own_only);
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? titleOf(a.id) ?? a.name : a.name])), [f, held]);
   const agentLink = useAgentLinks();
   const refusers = useMemo(() => (f ? leaders(rankRefusals(f, names, agentLink)) : { top: [], of: 0 }), [f, names, agentLink]);
@@ -331,14 +332,14 @@ function SecurityBoard({ win, setWin }: BoardProps) {
   const noRows = (has: boolean, none: string) => {
     if (reading) return <Nothing>Reading the figures.</Nothing>;
     if (off) return <Nothing>{off}</Nothing>;
-    return has ? null : <Nothing>{latest ? none : "No runs yet."}</Nothing>;
+    return has ? null : <Nothing>{latest ? none : `No ${runsOf(own)} yet.`}</Nothing>;
   };
 
   return (
     <>
       <FiguresBanners figures={figures} unread={unread} stale={stale} />
       {f && !latest && !f.own_only && <BoardNote>No agent has run on this deployment yet.</BoardNote>}
-      {f && latest && total === 0 && <EmptyWindow win={win} setWin={setWin} age={now - Date.parse(latest)} />}
+      {f && latest && total === 0 && <EmptyWindow own={own} win={win} setWin={setWin} age={now - Date.parse(latest)} />}
 
       <FigureBand>
         <FigureTile
@@ -347,7 +348,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
           value={f ? fmtCount(f.now.at_gate) : null}
           off={off}
           tone={f?.now.at_gate ? "warn" : undefined}
-          sub={sub(f?.now.at_gate ? (oldest !== null ? `oldest waiting ${fmtAge(oldest)}` : "gates open") : "no gates open")}
+          sub={sub(f?.now.at_gate ? (oldest !== null ? `oldest waiting ${fmtAge(oldest)}` : "gates open") : noneOf(own, "no gates open"))}
         />
         <FigureTile
           label="Refused calls"
@@ -367,7 +368,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
           off={off}
           tone={state("killed") ? "err" : undefined}
           sub={sub(state("killed") ? `of ${plural(total, "run")}` : "no run killed")}
-          drill={f && { title: `Runs killed in ${windowWords(win)}`, subtitle: total ? `${fmtCount(state("killed"))} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill since={f.since} states={["killed"]} names={names} none={`No run was killed in ${windowWords(win)}.`} /> }}
+          drill={f && { title: `Runs killed in ${windowWords(win)}`, subtitle: total ? `${fmtCount(state("killed"))} of ${plural(total, "run")}` : `No ${runsOf(own)} in this window`, size: "xl", body: () => <RunsDrill since={f.since} states={["killed"]} names={names} none={`No run was killed in ${windowWords(win)}.`} /> }}
         />
         <FigureTile
           label="Lockdown"
@@ -402,7 +403,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
           off={off}
           tone={state("failed") ? "err" : undefined}
           sub={sub(total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "no runs in this window")}
-          drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : "No runs in this window", size: "xl", body: () => <RunsDrill since={f.since} states={["failed"]} names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
+          drill={f && { title: `Failed runs in ${windowWords(win)}`, subtitle: total ? `${percent(state("failed"), total)} of ${plural(total, "run")}` : `No ${runsOf(own)} in this window`, size: "xl", body: () => <RunsDrill since={f.since} states={["failed"]} names={names} none={`No run failed in ${windowWords(win)}.`} /> }}
         />
       </FigureBand>
 
@@ -490,7 +491,7 @@ function SecurityBoard({ win, setWin }: BoardProps) {
           {off ? (
             <Nothing>{off}</Nothing>
           ) : !f || !total ? (
-            <Nothing>{reading ? "Reading the figures." : latest ? `No runs in ${windowWords(win)}.` : "No runs yet."}</Nothing>
+            <Nothing>{reading ? "Reading the figures." : latest ? `No ${runsOf(own)} in ${windowWords(win)}.` : `No ${runsOf(own)} yet.`}</Nothing>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-4 px-4 pt-4 pb-3">
@@ -551,7 +552,7 @@ function CostBoard({ win, setWin }: BoardProps) {
   const noRows = (has: boolean) => {
     if (reading) return <Nothing>Reading the figures.</Nothing>;
     if (off) return <Nothing>{off}</Nothing>;
-    if (!spend?.calls) return <Nothing>{latest ? `No model calls in ${windowWords(win)}.` : "No model calls yet."}</Nothing>;
+    if (!spend?.calls) return <Nothing>{noneOf(own, latest ? `No model calls in ${windowWords(win)}.` : "No model calls yet.")}</Nothing>;
     return has ? null : <Nothing>{spend.unpriced_calls ? "No price set." : "No spend recorded for these calls."}</Nothing>;
   };
   const finops = (
@@ -561,20 +562,22 @@ function CostBoard({ win, setWin }: BoardProps) {
   );
   const unpricedNote = spend?.unpriced_calls ? ` · ${unpricedWords(spend)}` : "";
   const held = useNames();
+  const own = ownOnlyOf(f?.own_only);
+  const none = own ? `none ${own.whose} in this window` : "none in this window";
   const names = useMemo(() => Object.fromEntries((f?.rank.agents ?? []).map((a) => [a.id, held.size ? titleOf(a.id) ?? a.name : a.name])), [f, held]);
   const spendDrill: DrillSpec | null = f && { title: `Spend in ${windowWords(win)}`, subtitle: "What the model calls were costed at", body: () => <SpendDrill f={f} /> };
   const runsDrill: DrillSpec | null = f && {
     title: `Runs in ${windowWords(win)}`,
-    subtitle: statesLine(f) || "No runs in this window",
+    subtitle: statesLine(f) || `No ${runsOf(own)} in this window`,
     size: "xl",
-    body: () => <RunsDrill since={f.since} names={names} none={`No runs in ${windowWords(win)}.`} />,
+    body: () => <RunsDrill since={f.since} names={names} none={`No ${runsOf(own)} in ${windowWords(win)}.`} />,
   };
 
   return (
     <>
       <FiguresBanners figures={figures} unread={unread} stale={stale} />
       {f && !latest && !f.own_only && <BoardNote>No agent has run on this deployment yet.</BoardNote>}
-      {f && latest && total === 0 && <EmptyWindow win={win} setWin={setWin} age={now - Date.parse(latest)} />}
+      {f && latest && total === 0 && <EmptyWindow own={own} win={win} setWin={setWin} age={now - Date.parse(latest)} />}
 
       <FigureBand>
         <FigureTile
@@ -586,17 +589,17 @@ function CostBoard({ win, setWin }: BoardProps) {
           sub={sub(!spend?.calls ? "nothing spent in this window" : spend.unpriced_calls ? unpricedWords(spend) : `across ${plural(spend.calls, "model call")}`)}
           drill={spendDrill}
         />
-        <FigureTile label="Runs" chip={chip} href="/finops" value={f ? fmtCount(total) : null} off={off} sub={sub(!total ? "none in this window" : `${((spend?.calls ?? 0) / total).toFixed(1)} model calls per run`)} drill={runsDrill} />
+        <FigureTile label="Runs" chip={chip} href="/finops" value={f ? fmtCount(total) : null} off={off} sub={sub(!total ? none : `${((spend?.calls ?? 0) / total).toFixed(1)} model calls per run`)} drill={runsDrill} />
         <FigureTile
           label="Cost per run"
           chip={chip}
           href="/finops"
           value={f ? (!total ? "No runs" : priced === null ? "Not priced" : fmtSmall(priced / total)) : null}
           off={off}
-          sub={sub(total ? (spend?.unpriced_calls ? "priced spend divided by runs" : "spend divided by runs") : "none in this window")}
+          sub={sub(total ? (spend?.unpriced_calls ? "priced spend divided by runs" : "spend divided by runs") : none)}
           drill={runsDrill && { ...runsDrill, title: `Cost per run in ${windowWords(win)}` }}
         />
-        <FigureTile label="Tokens" chip={chip} href="/finops" value={spend ? fmtTokens(spend.tokens_in + spend.tokens_out) : null} off={off} sub={sub(spend?.calls ? "in and out, every model call" : "none in this window")} drill={spendDrill} />
+        <FigureTile label="Tokens" chip={chip} href="/finops" value={spend ? fmtTokens(spend.tokens_in + spend.tokens_out) : null} off={off} sub={sub(spend?.calls ? "in and out, every model call" : none)} drill={spendDrill} />
       </FigureBand>
 
       <CardGrid>
@@ -613,7 +616,7 @@ function CostBoard({ win, setWin }: BoardProps) {
           {off ? (
             <Nothing>{off}</Nothing>
           ) : !spend?.calls || !series ? (
-            <Nothing>{reading ? "Reading the figures." : latest ? `No model calls in ${windowWords(win)}.` : "No model calls yet."}</Nothing>
+            <Nothing>{reading ? "Reading the figures." : noneOf(own, latest ? `No model calls in ${windowWords(win)}.` : "No model calls yet.")}</Nothing>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-4 px-4 pt-4 pb-3">
@@ -720,7 +723,7 @@ export function WorkloadsDrill({ summary }: { summary: FindingsSummary }) {
         ]}
         rows={rows}
         keyOf={(w) => String(w.workload)}
-        empty="The summary holds no workload."
+        empty={summary.runs_hidden ? NONE_SEEN : "The summary holds no workload."}
         stack
         stickyFirst
       />
@@ -740,13 +743,16 @@ function ResultFigures({ answer, win }: { answer: Answer<FindingsSummary> | null
   /* A tile over the summary opens it per workload; a tile that names findings opens those findings, as the Findings page reads them. */
   const perWorkload = (title: string): DrillSpec | null => summary && { title, subtitle: `Per workload, ${windowWords(win)}`, size: "xl", body: () => <WorkloadsDrill summary={summary} /> };
   const findings = (title: string, href: string): DrillSpec | null => summary && { title, subtitle: findingsFilterLine(href), size: "xl", body: findingsBody(href) };
+  /* A reader who does not see every app is shown what they can see, and never a 0 where others may have some. */
+  const seen = (v: number | undefined) => (t ? (t.runsHidden && !v ? "Not shown" : fmtCount(v ?? 0)) : null);
+  const said = (v: number | undefined, plain: string) => sub(t?.runsHidden ? (v ? "that you can see" : "only for apps whose runs you can see") : v ? plain : "none in this window");
   return (
     <FigureBand>
       <FigureTile label="Workload runs" chip={chip} href="/outcomes" value={t ? (t.runsHidden && !t.runs ? "Not shown" : fmtCount(t.runs)) : null} off={off} sub={sub(t?.runsHidden ? (t.runs ? "that you can see" : "you can't see these apps' runs") : t?.runs ? `across ${plural(t.workloads, "workload")}` : "none in this window")} drill={perWorkload("Workload runs")} />
-      <FigureTile label="Findings" chip={chip} href="/findings" value={t ? fmtCount(t.findings) : null} off={off} sub={sub(t?.findings ? "every severity" : "none in this window")} drill={findings("Findings", "/findings")} />
-      <FigureTile label="Critical and high" chip={chip} href="/findings" value={t ? fmtCount(t.severe) : null} off={off} tone={t?.severe ? "err" : undefined} sub={sub(t?.findings ? `${percent(t.severe, t.findings)} of findings` : "none in this window")} drill={perWorkload("Findings by severity")} />
-      <FigureTile label="Open" chip={chip} href="/findings?status=open" value={t ? fmtCount(t.open) : null} off={off} tone={t?.open ? "warn" : undefined} sub={sub(t?.open ? "not yet looked at" : "none in this window")} drill={findings("Open findings", "/findings?status=open")} />
-      <FigureTile label="Remediated" chip={chip} href="/findings?status=remediated" value={t ? fmtCount(t.remediated) : null} off={off} sub={sub(t?.remediated ? "reported as fixed" : "none in this window")} drill={findings("Remediated findings", "/findings?status=remediated")} />
+      <FigureTile label="Findings" chip={chip} href="/findings" value={seen(t?.findings)} off={off} sub={said(t?.findings, "every severity")} drill={findings("Findings", "/findings")} />
+      <FigureTile label="Critical and high" chip={chip} href="/findings" value={seen(t?.severe)} off={off} tone={t?.severe ? "err" : undefined} sub={said(t?.severe, t ? `${percent(t.severe, t.findings)} of findings` : "")} drill={perWorkload("Findings by severity")} />
+      <FigureTile label="Open" chip={chip} href="/findings?status=open" value={seen(t?.open)} off={off} tone={t?.open ? "warn" : undefined} sub={said(t?.open, "not yet looked at")} drill={findings("Open findings", "/findings?status=open")} />
+      <FigureTile label="Remediated" chip={chip} href="/findings?status=remediated" value={seen(t?.remediated)} off={off} sub={said(t?.remediated, "reported as fixed")} drill={findings("Remediated findings", "/findings?status=remediated")} />
     </FigureBand>
   );
 }

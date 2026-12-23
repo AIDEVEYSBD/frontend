@@ -1,6 +1,6 @@
 "use client";
 
-import { RUNS_HIDDEN } from "@/lib/runs-hidden";
+import { FINDINGS_HIDDEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { useState, type ReactNode } from "react";
 import { Button, Status } from "./ui";
 import { Banner } from "./overlays";
@@ -73,15 +73,16 @@ function Cell({
   );
 }
 
-export function WorkloadCard({ id, name, line, entry, state, win, unproduced = false, scoped = false }: { id: string; name: string; line: string; entry: Entry | undefined; state: "reading" | "ok" | "pending" | "error"; win: Win; /** The platform names the producer of findings as not built. */ unproduced?: boolean; /** The summary counts only what the person may see. */ scoped?: boolean }) {
+export function WorkloadCard({ id, name, line, entry, state, win, unproduced = false, scoped = false, unseen = false }: { id: string; name: string; line: string; entry: Entry | undefined; state: "reading" | "ok" | "pending" | "error"; win: Win; /** The platform names the producer of findings as not built. */ unproduced?: boolean; /** The summary counts only what the person may see. */ scoped?: boolean; /** The reader does not see every run of this app. */ unseen?: boolean }) {
   const findingsHref = `/findings?workload=${encodeURIComponent(id)}`;
   const bySeverity = entry?.by_severity ?? {};
   const byStatus = entry?.by_status ?? {};
   const total = SEVERITIES.reduce((a, s) => a + n(bySeverity[s]), 0);
   const runs = n(entry?.runs);
   const last = entry?.last_run;
-  const hidden = entry?.runs_hidden === true;
+  const hidden = entry?.runs_hidden === true || unseen;
   const nothing = !entry || (runs === 0 && total === 0 && !last);
+  const none = nothing && hidden;
 
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface elev-1" data-workload={id}>
@@ -99,8 +100,9 @@ export function WorkloadCard({ id, name, line, entry, state, win, unproduced = f
         {state === "reading" && <p className="text-[12px] text-faint">Reading the summary…</p>}
         {state === "pending" && <p className="text-[12px] text-faint">Not built</p>}
         {state === "error" && <p className="text-[12px] text-faint">Not read.</p>}
-        {state === "ok" && nothing && unproduced && <p className="text-[12px] text-dim">Not built</p>}
-        {state === "ok" && nothing && !unproduced && <p className="text-[12px] text-faint">{scoped || hidden ? "None you can see" : "No findings recorded"}{win === "all" ? "" : " in this window"}.</p>}
+        {state === "ok" && none && <p className="text-[12px] text-faint" data-runs-hidden>{FINDINGS_HIDDEN}</p>}
+        {state === "ok" && nothing && !none && unproduced && <p className="text-[12px] text-dim">Not built</p>}
+        {state === "ok" && nothing && !none && !unproduced && <p className="text-[12px] text-faint">{scoped ? "None you can see" : "No findings recorded"}{win === "all" ? "" : " in this window"}.</p>}
         {state === "ok" && !nothing && (
           <>
             {/* Runs, findings and the last run in a row; in a card narrower than 480px the last run takes its own row below the two figures. */}
@@ -111,7 +113,7 @@ export function WorkloadCard({ id, name, line, entry, state, win, unproduced = f
                 ) : (
                   <Cell figure={count(runs)} label={`run${runs === 1 ? "" : "s"} ${hidden ? "you can see " : ""}${WINDOW_WORDS[win]}`} />
                 )}
-                <Cell figure={count(total)} label={`finding${total === 1 ? "" : "s"}`} href={findingsHref} title={`${name} findings`} />
+                <Cell figure={count(total)} label={`finding${total === 1 ? "" : "s"}${hidden ? " you can see" : ""}`} href={findingsHref} title={`${name} findings`} />
                 <div className="col-span-2 flex min-w-0 flex-col justify-center gap-1 bg-surface px-3 py-2.5 @min-[480px]/top:col-span-1">
                   <span className="text-[10.5px] text-faint">Last run</span>
                   {last?.id ? (
@@ -135,7 +137,7 @@ export function WorkloadCard({ id, name, line, entry, state, win, unproduced = f
 
             <div className="flex flex-col gap-2">
               <span className="text-[11px] font-semibold text-dim">Findings by severity</span>
-              {total === 0 ? <p className="text-[12px] text-faint">No findings {WINDOW_WORDS[win]}.</p> : <SeverityBar counts={bySeverity} href={(s) => `${findingsHref}&severity=${s}`} />}
+              {total === 0 ? <p className="text-[12px] text-faint">{hidden ? "No findings you can see" : "No findings"} {WINDOW_WORDS[win]}.</p> : <SeverityBar counts={bySeverity} href={(s) => `${findingsHref}&severity=${s}`} />}
             </div>
 
             <div className="flex flex-col gap-2">
@@ -172,6 +174,8 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
   const state = answer === null ? "reading" : answer.state;
   const unproduced = answer?.state === "ok" && notBuilt(notBuiltOf(answer.data), "producer");
   const scoped = answer?.state === "ok" && answer.data?.scoped === true;
+  const whole = answer?.state === "ok" && answer.data?.runs_hidden === true ? answer.data.seen_whole ?? [] : null;
+  const unseen = (id: string) => whole !== null && !whole.includes(id);
   const known = new Set<string>(offers.map((w) => w.id));
   const others = entries.filter((e) => e && typeof e.workload === "string" && !known.has(e.workload));
 
@@ -192,10 +196,10 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {offers.map((w) => (
-          <WorkloadCard key={w.id} id={w.id} name={w.name} line={w.line} entry={entries.find((e) => e?.workload === w.id)} state={state} win={win} unproduced={unproduced} scoped={scoped} />
+          <WorkloadCard key={w.id} id={w.id} name={w.name} line={w.line} entry={entries.find((e) => e?.workload === w.id)} state={state} win={win} unproduced={unproduced} scoped={scoped} unseen={unseen(w.id)} />
         ))}
         {others.map((e) => (
-          <WorkloadCard key={e.workload} id={e.workload} name={e.workload} line="" entry={e} state={state} win={win} unproduced={unproduced} scoped={scoped} />
+          <WorkloadCard key={e.workload} id={e.workload} name={e.workload} line="" entry={e} state={state} win={win} unproduced={unproduced} scoped={scoped} unseen={unseen(e.workload)} />
         ))}
       </div>
     </WorkloadOffersProvider>

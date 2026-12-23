@@ -400,6 +400,9 @@ export interface FindingsSummary {
   }[];
   /** True when the figures count only what the person may see (contracts/16 section 6). */
   scoped?: boolean;
+  /** The reader does not see every app: an app not listed and not in `seen_whole` may have runs and findings. */
+  runs_hidden?: boolean;
+  seen_whole?: string[];
 }
 
 /** Which side of its threshold a result must fall: at or above it, or at or below it. */

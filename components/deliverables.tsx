@@ -1,4 +1,5 @@
 "use client";
+import { NONE_SEEN } from "@/lib/runs-hidden";
 import { Failure } from "./pending";
 import { Named } from "./named";
 
@@ -276,7 +277,7 @@ export function ReportGateDeliverables({ gate }: { gate: Pick<Gate, "control" | 
 }
 
 /** The deliverables listed. Presentational. */
-export function DeliverablesListView({ list, selected, onSelect }: { list: DeliverableList & { scoped?: boolean }; selected?: string | null; onSelect?: (id: string) => void }) {
+export function DeliverablesListView({ list, selected, onSelect }: { list: DeliverableList & { scoped?: boolean; runs_hidden?: boolean }; selected?: string | null; onSelect?: (id: string) => void }) {
   if (!list.deliverables.length)
     return list.not_built.includes("producer") ? (
       <p className="text-[12px] text-dim" data-not-built="producer">
@@ -284,7 +285,7 @@ export function DeliverablesListView({ list, selected, onSelect }: { list: Deliv
       </p>
     ) : (
       // `scoped` (contracts/16 section 6): the service left out what the person may not see.
-      <p className="text-[12px] text-faint">{list.scoped === true ? "None you can see." : "No deliverable matches."}</p>
+      <p className="text-[12px] text-faint">{list.scoped === true ? "None you can see." : list.runs_hidden ? NONE_SEEN : "No deliverable matches."}</p>
     );
   return (
     <ul className="af-list af-list-tall flex flex-col rounded-md border border-line max-sm:max-h-none!">

@@ -130,9 +130,9 @@ export function runRecordOf(body: unknown): AppRunRecord {
 export const readAppRuns = (ref: string, q: { state: string; q: string; cursor: string }) =>
   getJson<AppRuns>(`/api/connect/apps/${e(ref)}/runs${query({ ...q, limit: "25", totals: q.cursor ? "" : "true" })}`);
 export const readAppRun = (ref: string, id: string) => getJson(`/api/connect/apps/${e(ref)}/runs/${e(id)}`, { read: runRecordOf });
-export const readAppFindings = (ref: string, q: { severity: string; status: string }) => getJson<{ findings: Finding[]; total: number }>(`/api/connect/apps/${e(ref)}/findings${query({ ...q, limit: "500" })}`);
+export const readAppFindings = (ref: string, q: { severity: string; status: string }) => getJson<{ findings: Finding[]; total: number; runs_hidden?: boolean }>(`/api/connect/apps/${e(ref)}/findings${query({ ...q, limit: "500" })}`);
 export const readAppFinding = (ref: string, id: string) => getJson<Finding>(`/api/connect/apps/${e(ref)}/findings/${e(id)}`);
-export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number }>(`/api/connect/apps/${e(ref)}/deliverables?limit=200`);
+export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number; runs_hidden?: boolean }>(`/api/connect/apps/${e(ref)}/deliverables?limit=200`);
 export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(`/api/connect/apps/${e(ref)}/costs?window=${window}`);
 
 /** Save one file as the browser saves any download. */

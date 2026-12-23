@@ -1026,7 +1026,7 @@ export function Control() {
         <Kpi off={off} label="Active now" value={t ? String(t.active) : "…"} sub={t?.active ? "streaming live" : held ? `none ${held.whose} in flight` : "nothing in flight"}
           tone={t?.active ? "run" : undefined} active={drill?.kind === "kpi" && drill.which === "active"}
           onOpen={() => open({ kind: "kpi", which: "active" })} />
-        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : held ? "none you can see" : "no gates open"}
+        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : held ? `none ${held.whose}` : "no gates open"}
           tone={t?.pending ? "warn" : undefined} active={drill?.kind === "kpi" && drill.which === "pending"}
           onOpen={() => open({ kind: "kpi", which: "pending" })} />
         <Kpi off={off} label="Runs" value={cut("runs")?.totals ? String(cut("runs")!.totals.runs7d) : "…"} sub={held ? `${held.whose}, in the window` : "started in the window"}
@@ -1320,7 +1320,7 @@ export function Control() {
 
                   {/* Health ticks — each one is a real run */}
                   <span className="flex items-center gap-[3px]">
-                    {a.ticks.length === 0 && <span className="text-[10.5px] text-ghost">no runs</span>}
+                    {a.ticks.length === 0 && <span className="text-[10.5px] text-ghost">{a.runs_hidden ? RUNS_HIDDEN : "no runs"}</span>}
                     {a.ticks.map((tk) => (
                       <button
                         key={tk.id}
@@ -1343,8 +1343,8 @@ export function Control() {
                     ))}
                   </span>
 
-                  <span className="tnum text-right text-[12.5px] text-mist">{fmtMs(a.avgMs7d)}</span>
-                  <span className={`tnum text-right text-[12.5px] ${a.unpriced7d ? "text-warn" : "text-mist"}`} title={a.unpriced7d ? unpricedLine(a.unpriced7d) + ", not in the sum" : undefined}>{a.runs_hidden && !a.runs7d ? RUNS_HIDDEN : partialCost(a.cost7d, a.unpriced7d)}</span>
+                  <span className="tnum text-right text-[12.5px] text-mist" title={a.runs_hidden && !a.runs7d ? RUNS_HIDDEN : undefined}>{a.runs_hidden && !a.runs7d ? "hidden" : fmtMs(a.avgMs7d)}</span>
+                  <span className={`tnum text-right text-[12.5px] ${a.unpriced7d ? "text-warn" : "text-mist"}`} title={a.unpriced7d ? unpricedLine(a.unpriced7d) + ", not in the sum" : a.runs_hidden && !a.runs7d ? RUNS_HIDDEN : undefined}>{a.runs_hidden && !a.runs7d ? "hidden" : partialCost(a.cost7d, a.unpriced7d)}</span>
 
                   <span className="flex justify-end" onClick={(e) => e.stopPropagation()}>
                     <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(a.id)}`}>
@@ -2569,7 +2569,7 @@ function renderDrill(
           />
           <Fact k={a.runs_hidden && a.runsTotal ? "Runs you can see" : "Runs"} v={a.runs_hidden && !a.runsTotal ? RUNS_HIDDEN : `${a.runs7d} in ${data.window} · ${a.runsTotal} total`} />
           {a.unpriced7d > 0 && <Fact k={`Calls with no price · ${data.window}`} v={String(a.unpriced7d)} tone="text-warn" />}
-          <Fact k={`Avg time · ${data.window}`} v={fmtMs(a.avgMs7d)} />
+          <Fact k={`Avg time · ${data.window}`} v={a.runs_hidden && !a.runs7d ? RUNS_HIDDEN : fmtMs(a.avgMs7d)} />
           <Fact k={`Spend · ${data.window}`} v={a.runs_hidden && !a.runs7d ? RUNS_HIDDEN : partialCost(a.cost7d, a.unpriced7d)} tone={a.unpriced7d ? "text-warn" : undefined} />
           {a.pending > 0 && <Fact k="Awaiting approval" v={String(a.pending)} tone="text-warn" />}
 
