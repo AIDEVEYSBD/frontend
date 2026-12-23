@@ -18,6 +18,7 @@ export function WizardModal({
   primary,
   extra,
   busy = false,
+  busyLabel = "Sending…",
   problems = [],
   size = "lg",
   children,
@@ -30,6 +31,7 @@ export function WizardModal({
   primary: { label: string; onClick: () => void; disabled?: boolean; title?: string };
   extra?: { label: string; onClick: () => void };
   busy?: boolean;
+  busyLabel?: string;
   /** What stops the step, in plain words, shown above the footer. */
   problems?: string[];
   size?: DrillSize;
@@ -57,7 +59,7 @@ export function WizardModal({
             </Button>
           )}
           <Button variant={primary.disabled ? "disabled" : "primary"} h={32} disabled={busy || primary.disabled} title={primary.title} onClick={primary.onClick} data-wizard-primary="">
-            {busy ? "Sending…" : primary.label}
+            {busy ? busyLabel : primary.label}
           </Button>
         </>
       }

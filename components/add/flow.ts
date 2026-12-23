@@ -8,12 +8,12 @@ import { agentId, attachBody, classesUpTo, emptyDraft, gatesBody, newCaseName, s
 import { draftFromAgent, gatesFromWire } from "../onboarding/resubmit";
 import { FRAMEWORKS, LANGUAGES } from "@/lib/attached";
 import { MODE_SAYS } from "@/lib/api/security-ui";
-import type { AddKind, AddRequest, Place, PersonRef, Problem, RuleModeId, Start } from "@/lib/api/add-requests";
+import type { AddKind, AddRequest, Place, PersonRef, Problem, RequestKind, RuleModeId, Start } from "@/lib/api/add-requests";
 import type { DataClass } from "@/lib/api/pending";
 import type { Scopes, Where } from "@/lib/api/access-ui";
 
 export const STEPS = ["Name", "Team", "Review"] as const;
-export const KIND_NAME: Record<AddKind, string> = { agent: "agent", webapp: "web app" };
+export const KIND_NAME: Record<RequestKind, string> = { agent: "agent", webapp: "web app", chatbot: "chatbot", rag: "chatbot with documents" };
 
 /** A use case Saros lists already that has no agent yet: an agent added to it takes its place on the register. */
 export interface ListedCase {
@@ -22,6 +22,8 @@ export interface ListedCase {
   line: string;
   /** Marked as security testing on its own record. */
   security: boolean;
+  /** An agent can be added to it now. */
+  open: boolean;
 }
 
 export interface AddDraft {
@@ -267,9 +269,9 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.map(rec) : []);
 
 export function draftOf(r: AddRequest, start: Start): AddDraft {
-  const base = newDraft(r.kind, start, r.name);
+  const base = newDraft(r.kind === "webapp" ? "webapp" : "agent", start, r.name);
   const head = { ...base, team: r.team, owner: r.owner.user_id, note: r.note };
-  return r.kind === "agent" ? agentBack(head, rec(r.sent.agent)) : webBack(head, rec(r.sent.webapp), r);
+  return base.kind === "agent" ? agentBack(head, rec(r.sent.agent)) : webBack(head, rec(r.sent.webapp), r);
 }
 
 function agentBack(d: AddDraft, a: Rec): AddDraft {

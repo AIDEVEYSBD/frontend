@@ -588,6 +588,19 @@ export const registerOf = (d: unknown): RegisterRow[] => list(rec(d).workloads).
 /** Every workload on the register; `NotServed` when the register is not served. */
 export const readWorkloads = (): Promise<RegisterRow[]> => read(REGISTER_PATH, registerOf);
 
+/**
+ * The use cases listed with no agent of their own yet: the declared rows. `open`: no use case record is bound to it, so an agent can
+ * be added to it. Whether one is for security testing is its own field; a service that does not send it says nothing, so the
+ * question stays open.
+ */
+export const listedCasesOf = (d: unknown): { id: string; name: string; line: string; security: boolean; open: boolean }[] =>
+  list(rec(d).workloads)
+    .map(rec)
+    .filter((w) => w.kind === "declared" && !w.retired)
+    .map((w) => ({ id: str(w.id), name: str(w.name) || str(w.id), line: str(w.line), security: w.security_testing === true, open: !w.use_case }));
+
+export const readListedCases = () => read(REGISTER_PATH, listedCasesOf);
+
 /** One key of a workload, as its record lists it (only the prefix is ever shown again). */
 export interface KeyRead {
   prefix: string;

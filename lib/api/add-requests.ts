@@ -5,6 +5,8 @@
 import { ApiError, getJson, sendJson } from "./http";
 
 export type AddKind = "agent" | "webapp";
+/** What a request may be for: chatbots are asked for on their own page and answered here too. */
+export type RequestKind = AddKind | "chatbot" | "rag";
 export type RequestState = "waiting" | "approved" | "refused" | "withdrawn";
 export type RuleModeId = "monitor" | "enforce";
 type Obj = Record<string, unknown>;
@@ -61,7 +63,7 @@ export interface Shows {
 
 export interface AddRequest {
   id: string;
-  kind: AddKind;
+  kind: RequestKind;
   state: RequestState;
   name: string;
   app_id: string;
@@ -140,7 +142,7 @@ export function requestOf(b: unknown): AddRequest {
   if (!str(o.id) || !str(o.digest)) throw new Error("the answer names no request");
   return {
     id: str(o.id),
-    kind: o.kind === "webapp" ? "webapp" : "agent",
+    kind: (["webapp", "chatbot", "rag"] as const).find((k) => k === o.kind) ?? "agent",
     state: (["waiting", "approved", "refused", "withdrawn"] as const).find((s) => s === o.state) ?? "waiting",
     name: str(o.name),
     app_id: str(o.app_id),
