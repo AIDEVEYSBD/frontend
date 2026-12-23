@@ -10,11 +10,7 @@ import { TeamEditor } from "./team";
 export function ConnectWithTeam({ reference, name }: { reference: string; name: string }) {
   const { can } = useSession();
   const [page, setPage] = useState<ConnectPage | null>(null);
-  return (
-    <>
-      <Connect reference={reference} onRead={setPage} />
-      {/* Read again when "Name the app's team" above changed it. */}
-      {can("identity") && <TeamEditor key={page?.owed.find((i) => i.id === "team")?.detail} reference={reference} name={name} />}
-    </>
-  );
+  // Read again when "Name the app's team" changed it.
+  const team = can("identity") && <TeamEditor key={page?.owed.find((i) => i.id === "team")?.detail} reference={reference} name={name} />;
+  return <Connect reference={reference} onRead={setPage} more={team} />;
 }

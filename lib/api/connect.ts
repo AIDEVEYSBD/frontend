@@ -3,6 +3,7 @@
  * to the caller and keep nothing.
  */
 import type { SecretFact } from "./app-signin";
+import type { BlockView, Placement } from "./connect-block";
 import { ApiError, getBlob, getJson, sendJson } from "./http";
 
 export type OwedState = "done" | "missing" | "waiting" | "not known";
@@ -72,11 +73,16 @@ export interface Standing {
 export interface ConnectPage {
   app: { ref: string; id: string | null; name: string; sort: string; kind: string; retired: boolean };
   via: "team" | "permission";
-  may: { key: boolean; secret: boolean; /** The app's team or its owner: they alone are shown a secret nobody has seen. */ first_secret: boolean; test: boolean; env: boolean; team: boolean };
+  may: { key: boolean; secret: boolean; /** The app's team or its owner: they alone are shown a secret nobody has seen. */ first_secret: boolean; test: boolean; env: boolean; team: boolean; /** Make its block; say where it runs; fill in a line only a person knows. */ block?: boolean; placement?: boolean; line?: boolean };
   /** Who blocked it, when, and why if they said; null when it is not blocked. */
   blocked?: { by: string; at: string | null; reason: string } | null;
   /** A listed use case with no agent: this person may add its agent (an admin, or someone on its team). */
   adds_agent?: boolean;
+  /** Everything the app reads, without its key; null for an app that holds none. */
+  block?: BlockView | null;
+  placement?: Placement | null;
+  /** When the app last came with its current key, by a call of its own or its connection check. */
+  last_connection?: { at: string; how: "call" | "check" } | null;
   values: ConnectValue[];
   addresses: Record<"cluster" | "outside", { address: string | null; note: string }>;
   env_file: string;
@@ -106,15 +112,18 @@ export interface Check {
   who: Who | null;
 }
 export interface TestResult {
+  /** Green, and nothing less: Saros is ready, and the app came with its current key. */
   ok: boolean;
+  green: boolean;
   /** Nothing is wrong, and a person still has to approve before its calls are answered. */
-  waiting?: boolean;
-  /** The result in one sentence. */
-  summary?: string;
-  /** Saros's own side is ready for the app. It says nothing about whether the app connected. */
-  ready?: boolean;
-  /** When the app last used its current key or sign-in secret; null for not yet. */
-  connected?: { what: string; last_at: string | null; said: string }[];
+  waiting: boolean;
+  /** The one answer, the one thing to do about it, and who does that. The command where the app runs prints the same words. */
+  said: string;
+  fix: string | null;
+  who: Who | null;
+  /** The two halves of green: Saros's side, and the app's own call with its current key. */
+  saros: boolean;
+  app: boolean;
   checks: Check[];
   not_tested: string;
 }
@@ -131,6 +140,8 @@ export interface MyApp {
   ref: string;
   name: string;
   kind: string;
+  /** The listed use case its agent runs or waits for: that id opens the same page. */
+  use_case?: string;
 }
 
 const at = (ref: string, rest = "") => `/api/connect/apps/${encodeURIComponent(ref)}${rest}`;

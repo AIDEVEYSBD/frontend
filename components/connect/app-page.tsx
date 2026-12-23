@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { ConnectPage } from "@/lib/api/connect";
 import { absoluteTime } from "../kit/metaText";
 import { Chip, Segmented } from "../kit/primitives";
@@ -16,7 +16,7 @@ const VIEWS: { value: View; label: string }[] = [
 ];
 
 /** An app's own page: how it connects, and what it did. An app people only sign in to runs nothing, so it has the first part alone. */
-export function AppPage({ reference, name, onRead }: { reference: string; name: string; onRead?: (page: ConnectPage) => void }) {
+export function AppPage({ reference, name, more, onRead }: { reference: string; name: string; /** What the screen around it adds to the details. */ more?: ReactNode; onRead?: (page: ConnectPage) => void }) {
   const [view, setView] = useState<View>("connect");
   const [page, setPage] = useState<ConnectPage | null>(null);
   const read = useCallback((p: ConnectPage) => (setPage(p), onRead?.(p)), [onRead]);
@@ -38,7 +38,7 @@ export function AppPage({ reference, name, onRead }: { reference: string; name: 
           <Segmented label={`Parts of ${name}`} size="filter" value={view} onChange={setView} options={VIEWS} />
         </div>
       )}
-      {!works || view === "connect" ? <Connect reference={reference} onRead={read} /> : <AppRecords key={view} reference={reference} id={reference} name={name} view={view} />}
+      {!works || view === "connect" ? <Connect reference={reference} more={more} onRead={read} /> : <AppRecords key={view} reference={reference} id={reference} name={name} view={view} />}
     </>
   );
 }
