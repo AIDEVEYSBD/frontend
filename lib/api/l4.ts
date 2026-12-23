@@ -110,6 +110,7 @@ export interface Application {
 export interface Register {
   rows: Application[];
   notBuilt: Record<string, string>;
+  spend: { calls: number; cost_usd: number | null; unpriced_calls: number } | null;
 }
 
 /** What the register shows beside a registered application, read from its own addresses over 30 days. */
@@ -478,7 +479,10 @@ export async function readRegister(): Promise<Register> {
   if (!data) throw fail(error, response);
   const d = rec(data);
   const says = rec(d.not_built_says);
+  const spend = d.spend && typeof d.spend === "object" ? rec(d.spend) : null;
   return {
+    // What every model call this person may read cost in thirty days: the Costs page's and the Overview's own figure. Null on an older service.
+    spend: spend && typeof spend.calls === "number" ? { calls: spend.calls, cost_usd: typeof spend.cost_usd === "number" ? spend.cost_usd : null, unpriced_calls: Number(spend.unpriced_calls) || 0 } : null,
     rows: (Array.isArray(d.applications) ? d.applications : []).map((a) => applicationOf(rec(a))),
     notBuilt: Object.fromEntries(strs(d.not_built).map((k) => [k, str(says[k]) || k])),
   };

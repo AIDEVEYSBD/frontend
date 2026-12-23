@@ -1,7 +1,7 @@
 /**
  * The totals over the Apps and agents list (row 29): Blocked, Controls fired and Spend over 30 days, summed over every
- * row the registers answered, never over the filtered rows. Controls fired and Spend are each registered chatbot's or RAG
- * app's own 30 days (the `activity` its row on GET /api/applications carries). A figure some rows could not give is
+ * row the registers answered, never over the filtered rows. Controls fired is each registered chatbot's or RAG app's own
+ * 30 days (the `activity` its row on GET /api/applications carries); Spend is the service's one figure over every call. A figure some rows could not give is
  * marked partial and says how many; a total with nothing known is "not read" (or "no price set"), never 0. Pure.
  */
 import { money } from "../applications-parts";
@@ -26,7 +26,21 @@ const NONE_UNREAD: Unread = { apps: false, attached: false };
 /** Its block is unknown: not blocked as far as was read, and its policy (where a block is held) was not read. */
 export const blockUnknown = (r: AppRow): boolean => !isBlocked(r) && r.halves.policy === "unread" && (r.kind === "agent" || r.kind === "chatbot" || r.kind === "rag");
 
-export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD): { blocked: Figure; fired: Figure; spend: Figure } {
+/** What every model call this person may read cost in 30 days: the Costs page's and the Overview's own figure (GET /api/applications `spend`). */
+export interface Spend30 {
+  calls: number;
+  /** Null when there were calls and none had a price. */
+  cost_usd: number | null;
+  unpriced_calls: number;
+}
+
+function spendOf(s: Spend30 | null): Figure {
+  if (!s) return { value: "not read", partial: true, note: "not read" };
+  const unpriced = s.unpriced_calls ? `${s.unpriced_calls.toLocaleString("en-GB")} call${s.unpriced_calls === 1 ? "" : "s"} with no price set` : "";
+  return { value: s.cost_usd === null ? "no price set" : money(s.cost_usd), partial: unpriced !== "", note: unpriced || `${s.calls.toLocaleString("en-GB")} model call${s.calls === 1 ? "" : "s"}` };
+}
+
+export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD, spend: Spend30 | null = null): { blocked: Figure; fired: Figure; spend: Figure } {
   const blocked = rows.filter(isBlocked).length;
   const blockUnread = rows.filter(blockUnknown).length;
   const policiesUnread = read.apps || read.attached;
@@ -40,9 +54,6 @@ export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD): {
     } else if (r.halves.policy === "unread") unread += 1;
   }
   const fired = acts.reduce((s, a) => s + a.controls_fired, 0);
-  const priced = acts.filter((a) => a.cost !== null);
-  const unpricedApps = acts.filter((a) => a.cost === null);
-  const unpricedCalls = unpricedApps.reduce((s, a) => s + a.unpriced, 0);
   const notRead = unread ? `${unread} not read` : read.apps ? "chatbots not read" : "";
   const appsUnknown = unread > 0 || read.apps;
   return {
@@ -56,11 +67,7 @@ export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD): {
       partial: appsUnknown,
       note: notRead || "chatbots: refusals and screening hits",
     },
-    spend: {
-      value: !priced.length && (appsUnknown || unpricedApps.length) ? (unpricedApps.length ? "no price set" : "not read") : money(priced.reduce((s, a) => s + (a.cost ?? 0), 0)),
-      partial: appsUnknown || unpricedApps.length > 0,
-      note: [unpricedCalls ? `${unpricedCalls.toLocaleString("en-GB")} call${unpricedCalls === 1 ? "" : "s"} with no price set` : "", notRead].filter(Boolean).join(" · ") || "chatbots, through the gateway",
-    },
+    spend: spendOf(spend),
   };
 }
 
