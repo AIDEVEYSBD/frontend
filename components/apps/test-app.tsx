@@ -26,7 +26,9 @@ export function TestAppLine({ id, name, value, onChanged }: { id: string; name: 
       live = false;
     };
   }, [id, value]);
-  const on = value !== undefined ? value : read.on;
+  // What was just saved here holds over the record's row, which is read again only when the record closes.
+  const [saved, setSaved] = useState<boolean | null>(null);
+  const on = saved ?? (value !== undefined ? value : read.on);
   if (on === null)
     return read.error ? <p className="m-0 text-[12.5px] text-err">Whether this is a test app could not be read: {read.error}</p> : null;
 
@@ -35,7 +37,7 @@ export function TestAppLine({ id, name, value, onChanged }: { id: string; name: 
     setError("");
     try {
       await sendJson("PATCH", recordPath(id), { test_app: !on });
-      setRead({ on: !on, error: "" });
+      setSaved(!on);
       setAsking(false);
       onChanged();
     } catch (e) {
