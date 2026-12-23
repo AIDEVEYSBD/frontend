@@ -147,6 +147,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 <td data-label="" className="px-3 py-1.5">
                   <span className="block text-fg"><Named id={f.agent} /></span>
                   {f.run ? <Run run={f.run} entry={f.entry} /> : <span className="text-[10.5px] text-faint">outside a run</span>}
+                  {!f.entry && <span className="block text-[10.5px] text-faint">not on the chain</span>}
                 </td>
                 <td className="px-3 py-1.5">
                   <span className="flex flex-wrap gap-1">{f.control_ids.length ? f.control_ids.map((c) => <ControlRef key={c} control={c} />) : <ControlMark control={f.key} />}</span>
@@ -171,7 +172,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         {p.decisions.length ? (
           <Rows head={["Run", "Decision", "Controls", "Record"]}>
             {p.decisions.map((d) => (
-              <tr key={d.digest || `${d.run}:${d.gate}`} className="border-b border-line align-top last:border-0">
+              <tr key={`${d.run}:${d.entry || d.digest}:${d.record}`} className="border-b border-line align-top last:border-0">
                 <td data-label="" className="px-3 py-1.5">
                   <span className="block text-fg"><Named id={d.agent} /></span>
                   <Run run={d.run} entry={d.entry || d.gate} />
@@ -182,11 +183,17 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 </td>
                 <td className="px-3 py-1.5">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <Tag tone={d.digest_holds ? "neutral" : "err"}>{d.digest_holds ? "Digest matches" : "Digest does not match"}</Tag>
-                    <Tag tone={d.chained ? "neutral" : "err"}>{d.chained ? "On the chain" : "Not on the chain"}</Tag>
-                    {d.digest && <DigestChip digest={d.digest} label="Decision digest" />}
+                    <Tag tone={d.chained && d.checked ? "neutral" : "err"}>{!d.chained ? "Not on the chain" : d.checked ? "On the chain" : "Chain broken"}</Tag>
+                    {d.record === "missing" ? (
+                      <Tag tone="err">Copy missing</Tag>
+                    ) : d.disagrees.length > 0 ? (
+                      <Tag tone="err">Copy differs</Tag>
+                    ) : (
+                      d.chained && <Tag tone={d.digest_holds ? "neutral" : "err"}>{d.digest_holds ? "Digest matches" : "Digest does not match"}</Tag>
+                    )}
+                    {d.digest && <DigestChip digest={d.digest} label="Digest of the run's own copy" />}
                   </span>
-                  <span className="mt-0.5 block text-[10.5px] text-ghost">{stampLine(d)}</span>
+                  <span className={`mt-0.5 block text-[10.5px] ${d.chained && d.checked && !d.disagrees.length && d.record !== "missing" ? "text-ghost" : "text-err"}`}>{stampLine(d)}</span>
                 </td>
               </tr>
             ))}
@@ -197,7 +204,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
       </Section>
 
       {more.requests && more.requests.rows.length > 0 && (
-        <Section title="Gates outside a run" hue="approvals" meta="opened by an agent or app, closed in the period">
+        <Section title="Gates outside a run" hue="approvals" meta="opened by an agent or app, closed in the period; not on the chain">
           <Rows head={["Agent or app", "Asked", "Opened by", "Outcome", "When"]}>
             {more.requests.rows.map((g) => (
               <tr key={g.id} className="border-b border-line align-top last:border-0">
@@ -222,7 +229,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         </Section>
       )}
 
-      <Section title="Agent and app approvals" hue="approvals" meta="policies approved or refused in the period">
+      <Section title="Agent and app approvals" hue="approvals" meta="policies approved or refused in the period; not on the chain">
         {!more.approvals ? (
           <p className="text-[12px] text-faint">{NOT_IN_FORMAT}</p>
         ) : more.approvals.rows.length ? (
@@ -253,7 +260,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         {more.approvals?.truncated && <p className="text-[11px] text-warn">Only the newest of {more.approvals.count} are listed.</p>}
       </Section>
 
-      <Section title="What the runs ran" hue="guardrail" meta="a platform-built agent's definition, an external agent's approved policy">
+      <Section title="What the runs ran" hue="guardrail" meta="definitions and approved policies; not on the chain">
         {ran.length ? (
           <Rows head={["Agent", "Version", "Digest", "Saved or approved"]} min={620}>
             {ran.map((v, i) => (
@@ -299,7 +306,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Policy changes" hue="guardrail" meta="changes that moved in the period">
+      <Section title="Policy changes" hue="guardrail" meta="changes that moved in the period; not on the chain">
         {p.policy.changes.length > 0 ? (
           <Rows head={["Change", "Target", "State", "Proposed", "Approved", "Applied or ended"]} min={820}>
             {p.policy.changes.map((c) => (
@@ -324,7 +331,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Deployments" hue="guardrail" meta="every deployment and rollback made in the period">
+      <Section title="Deployments" hue="guardrail" meta="every deployment and rollback made in the period; not on the chain">
         {p.policy.deployments.length > 0 ? (
           <Rows head={["Agent", "Version", "Kind", "By", "Gate conditions"]} min={760}>
             {p.policy.deployments.map((d) => (
@@ -355,7 +362,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         {p.policy.truncated && <p className="text-[11px] text-warn">Only the newest are listed.</p>}
       </Section>
 
-      <Section title="Identities" hue="identity" meta="who acted, as what">
+      <Section title="Identities" hue="identity" meta="who acted, as what; only answers in a run are on the chain">
         {p.identities.length ? (
           <ul className="flex flex-col gap-1">
             {p.identities.map((i) => (
@@ -370,7 +377,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
         )}
       </Section>
 
-      <Section title="Runs cited" hue="ledger">
+      <Section title="Runs cited" hue="ledger" meta="state and start time are not on the chain">
         {p.runs.length ? (
           <Rows head={["Run", "State", "Chain", "Last hash", "Started"]}>
             {p.runs.map((r) => (

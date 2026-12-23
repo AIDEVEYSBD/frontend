@@ -90,6 +90,8 @@ export interface PackMore {
   single_admin_changes: string[];
   /** Cited runs whose record is short of what their state says it must hold. */
   incomplete: string[];
+  /** Answers only a run's own record holds: listed, and not among the signed decisions counted. */
+  unchained: number;
   /** Each cited run's verdict. */
   verdicts: Record<string, Verdict>;
 }
@@ -157,6 +159,7 @@ export function packMoreOf(body: unknown): PackMore {
       note: text(r.note),
     })),
     single_admin_changes: objs(obj(o.policy).changes).filter((c) => c.single_admin === true).map((c) => text(c.id)),
+    unchained: objs(o.decisions).filter((d) => d.chained !== true).length,
     incomplete: Object.keys(verdicts).filter((id) => verdicts[id] === "incomplete"),
     verdicts,
   };
@@ -195,7 +198,8 @@ export function citedChain(p: ShownPack): { title: string; tone: Tone; line: str
   if (p.chain.status === "no_runs") return { title: "No run to check", tone: "neutral", line: "" };
   if (p.chain.status === "broken") return { title: "A cited run's chain is broken", tone: "err", line: runs };
   const short = p.more?.incomplete.length ?? 0;
-  if (short) return { title: `${short} cited run${short === 1 ? " is" : "s are"} incomplete`, tone: "warn", line: `${runs} ${NOT_SIGNED}` };
+  if (short || p.chain.status === "incomplete")
+    return { title: short ? `${short} cited run${short === 1 ? " is" : "s are"} incomplete` : "A cited run is incomplete", tone: "warn", line: `${runs} ${NOT_SIGNED}` };
   return { title: "No break found in the cited runs", tone: "neutral", line: `${runs} ${NOT_SIGNED}` };
 }
 
@@ -208,6 +212,7 @@ export function packSummary(c: EvidencePack["counts"], m: PackMore): string {
   return [
     n(c.firings, "firing"),
     n(c.decisions, "signed decision"),
+    m.unchained ? n(m.unchained, "answer not on the chain", "answers not on the chain") : "",
     m.requests?.count ? n(m.requests.count, "gate outside a run", "gates outside a run") : "",
     m.approvals ? n(m.approvals.count, "policy approval or refusal", "policy approvals and refusals") : "",
     n(c.runs, "run"),

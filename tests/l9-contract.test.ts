@@ -878,7 +878,7 @@ describe("evidence packs", () => {
     const d = p.decisions[0];
     expect(d.by).toBe("Asha Rao");
     expect(d.disagrees).toEqual([{ field: "by", record: "Mallory <mallory@evil.example>", chain: "Asha Rao" }]);
-    expect(stampLine(d)).toBe("The record's copy disagrees with the chain on by: this is the chain's");
+    expect(stampLine(d)).toBe("Read from the chain; the run's own copy differs on who answered");
     expect(p.identities.map((i) => i.identity)).not.toContain("Mallory <mallory@evil.example>");
     serve("run_verify.disputed");
     const v = await l9.verifyRun("x");

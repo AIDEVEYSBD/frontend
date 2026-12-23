@@ -193,6 +193,49 @@ export function decisionEntry<E extends LineageEntry>(entries: readonly E[], d: 
   return answer ?? entries[at] ?? null;
 }
 
+/** A decision as the run page shows it: `stamp` replaces the line saying where it was read from, when nothing could be compared. */
+export type RunDecision = SignedDecision & { record: string; outcome?: string; stamp?: string };
+
+/**
+ * The answers of a run, from its own `gate.answer` entries, beside the copies its record keeps (`decisions`). The page is
+ * served the copies as they stand on the run's row, which no hash covers, so each is compared here: a copy that differs
+ * shows the entry's word, an answer with no copy is still listed, and a copy with no entry says so. An entry whose data is
+ * withheld from the reader cannot be compared, and the line says that.
+ */
+export function decisionsOnRun(entries: readonly LineageEntry[], decisions: readonly SignedDecision[]): RunDecision[] {
+  if (!entries.length) return decisions.map((d) => ({ ...d, record: "", stamp: "From the run's own record" }));
+  const answers = entries.filter((e) => e.kind === "gate.answer");
+  const used = new Set<string>();
+  const shown = decisions.map((d): RunDecision => {
+    const entry = answers.find((e) => e.id === d.entry && !used.has(e.id));
+    if (!entry) return { ...d, chained: false, disagrees: [], record: "only" };
+    used.add(entry.id);
+    const said = entry.data ?? {};
+    if (typeof said.by !== "string") return { ...d, record: "", stamp: "Its journal entry is not shown to you" };
+    const aborted = said.aborted === true;
+    // A form or verdicts entry holds no yes or no of its own.
+    const outcome = aborted ? "aborted" : said.approved === true ? "approved" : said.approved === false ? "refused" : "answered";
+    const disagrees = [
+      ...(said.by === d.by ? [] : [{ field: "by", record: d.by, chain: said.by }]),
+      ...(outcome === "answered" || (d.aborted === aborted && d.approved === (outcome === "approved")) ? [] : [{ field: "approved", record: d.aborted ? "aborted" : d.approved ? "approved" : "refused", chain: outcome }]),
+    ];
+    const chain = { by: said.by, approved: outcome === "approved", aborted, chained: true, outcome };
+    return { ...d, ...chain, disagrees, record: disagrees.length ? "differs" : "same" };
+  });
+  const missing = answers.filter((e) => !used.has(e.id)).map((e): RunDecision => {
+    const said = e.data ?? {};
+    const outcome = said.aborted === true ? "aborted" : said.approved === true ? "approved" : said.approved === false ? "refused" : "answered";
+    const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    return {
+      run: "", agent: "", gate: typeof said.opened === "string" ? said.opened : "", node: e.node ?? "", by: typeof said.by === "string" ? said.by : "", at: e.at ?? "",
+      note: typeof said.note === "string" ? said.note : "", withheld: null, shape: "", via: said.via === "link" ? "link" : said.timed_out === true ? "deadline" : "",
+      controls: texts(said.controls), control_ids: [], digest: "", chained: true, entry: e.id, disagrees: [], record: "missing",
+      approved: outcome === "approved", aborted: outcome === "aborted", outcome,
+    };
+  });
+  return [...shown, ...missing];
+}
+
 /** An entry a person may ask the chain of. */
 export const hasProvenance = (e: Pick<LineageEntry, "kind">): boolean => ["gate.answer", "denied", "contract.breach", "run.end", "model.call", "tool.call"].includes(e.kind);
 

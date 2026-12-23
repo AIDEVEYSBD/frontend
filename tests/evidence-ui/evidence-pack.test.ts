@@ -70,7 +70,7 @@ describe("an evidence pack on screen", () => {
   it("a pack of format 1 says what it does not hold, instead of saying nothing happened", async () => {
     const versions = [{ agent: "sast", version: null, digest: "sha256:ccc", saved_at: "", saved_by: "", deployed: false, draft: true }];
     const text = await page({ pack: { control: "AF-HO-01", from: AT, to: AT, generated_at: AT, generated_by: "a" }, requests: undefined, approvals: undefined, empty: undefined, policy: { versions, platform: [], changes: [], deployments: [] } });
-    expect(text).toMatch(/Agent and app approvals policies approved or refused in the period Not recorded in this pack format\./);
+    expect(text).toMatch(/Agent and app approvals policies approved or refused in the period; not on the chain Not recorded in this pack format\./);
     expect(text).toMatch(/sast Kind not recorded in this pack format Not recorded in this pack format\./);
     expect(text).not.toMatch(/No agent or app policy was approved|Platform-built(?! agent)|a draft, never saved/);
     expect(text).not.toMatch(/0 policy approvals/);

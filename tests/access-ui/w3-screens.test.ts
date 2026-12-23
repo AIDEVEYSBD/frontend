@@ -74,8 +74,8 @@ describe("W3-access-ui-02: withheld fields on platform health and evidence (reco
 describe("W3-access-ui-20: a decision read from the hash chain says so, in one wording", () => {
   it("chained, agreeing: Read from the hash chain; disagreeing: the chain's; not chained: outside the chain", () => {
     expect(stampLine({ chained: true, disagrees: [] })).toBe("Read from the hash chain");
-    expect(stampLine({ chained: true, disagrees: [{ field: "by", record: "a", chain: "b" }] })).toBe("The record's copy disagrees with the chain on by: this is the chain's");
-    expect(stampLine({ chained: false, disagrees: [] })).toBe("Controls stamped on the record, outside the chain");
+    expect(stampLine({ chained: true, disagrees: [{ field: "by", record: "a", chain: "b" }] })).toBe("Read from the chain; the run's own copy differs on who answered");
+    expect(stampLine({ chained: false, disagrees: [] })).toBe("The chain holds no such answer");
   });
   it("the evidence page and the run page use the one function (no second copy in assurance-words)", () => {
     expect(words.stampLine).toBe(stampLine);
