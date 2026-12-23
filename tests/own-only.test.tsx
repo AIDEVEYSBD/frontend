@@ -4,6 +4,7 @@ import { OwnOnlyLine } from "@/components/own-only";
 import { AgentsInsidePanel, insideView } from "@/components/agents-inside";
 import { runListOf } from "@/components/runs";
 import { subagentsOf } from "@/lib/api/subagents";
+import { gatesSub, ownOnlyOf } from "@/lib/own-only";
 import { ToastProvider } from "@/components/kit/Toast";
 
 /** Screens 49 and 51: someone who may see only their own runs is told so, and who can give more, never "none recorded". */
@@ -24,6 +25,10 @@ describe("only your own runs", () => {
     expect(said).toContain("The Auditor role sees every run");
     expect(said).toContain("Who can give it: Access admin: Ada.");
     expect(said).not.toMatch(/recorded/);
+  });
+  it("labels a count of waiting gates as those of their runs, whatever the inbox lists", () => {
+    const own = ownOnlyOf(OWN);
+    expect([gatesSub(own, "no gates open"), gatesSub(ownOnlyOf({ ...OWN, apps: true }), "x"), gatesSub(null, "no gates open")]).toEqual(["in runs of yours", "in runs of your apps", "no gates open"]);
   });
   it("Agents inside shows that in place of a table of zeros, and above a table that leaves runs out", () => {
     const none = subagentsOf({ agent: { id: "a", kind: "saved" }, reason: null, agents: [ZERO], totals: { runs: 0 }, own_only: OWN });

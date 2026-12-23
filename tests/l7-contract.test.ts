@@ -799,14 +799,15 @@ describe("the console's shapes and the generated client agree", () => {
     expectTypeOf<Agrees<l7.Reached, Schemas["ReachedRun"]>>().toEqualTypeOf<true>();
     // `settled` (stopped at once, no worker held it) is ahead of the generated types.
     expectTypeOf<Agrees<Omit<l7.KillReceipt, "delivery">, Schemas["RunKilled"]>>().toEqualTypeOf<true>();
-    expectTypeOf<Agrees<l7.DepNode, Schemas["DepNode"]>>().toEqualTypeOf<true>();
+    expectTypeOf<Agrees<Omit<l7.DepNode, "runsHidden">, Schemas["DepNode"]>>().toEqualTypeOf<true>();
+    // `runsHidden` (the reader can't see its runs) is ahead of the generated types too, as is `runs_hidden` on an attached agent.
     // `unpriced` (the models a model edge's unpriced calls were on) is ahead of the generated types.
     expectTypeOf<Agrees<Omit<l7.DepEdge, "unpriced">, Schemas["DepEdge"]>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<Omit<l7.DepMap, "edges">, Omit<Schemas["DependencyMap"], "edges">>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<l7.BlastAgent, Schemas["BlastAgent"]>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<l7.BlastRun, Schemas["BlastRun"]>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<l7.BlastApplication, Schemas["BlastApplication"]>>().toEqualTypeOf<true>();
-    expectTypeOf<Agrees<l7.BlastRadius, Schemas["BlastRadius"]>>().toEqualTypeOf<true>();
+    expectTypeOf<Agrees<Omit<l7.BlastRadius, "runsHidden">, Schemas["BlastRadius"]>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<l7.DriftWindow, Schemas["DriftWindow"]>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<l7.DriftMeasure, Schemas["DriftMeasure"]>>().toEqualTypeOf<true>();
     expectTypeOf<Agrees<l7.AgentDrift, Schemas["AgentDrift"]>>().toEqualTypeOf<true>();

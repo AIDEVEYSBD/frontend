@@ -475,6 +475,8 @@ export interface DepNode {
   registered: string | null;
   /** A registered application's class (chatbot, rag, agent, multi_agent); null otherwise. */
   app_class: string | null;
+  /** Its counts are only of the runs the reader can see, and its health is not judged. */
+  runsHidden?: boolean;
 }
 
 export interface DepEdge {
@@ -521,6 +523,7 @@ export function depNodeOf(v: unknown): DepNode {
     observed: o.observed === true,
     count: num(o.count),
     failures: num(o.failures),
+    ...(o.runs_hidden === true ? { runsHidden: true } : {}),
     detail: str(o.detail),
     registered: strOrNull(o.registered),
     app_class: strOrNull(o.app_class),
@@ -610,6 +613,8 @@ export interface BlastRadius {
   applications: BlastApplication[];
   counts: { direct: number; transitive: number; agents: number; runs_in_flight: number; applications: number };
   how: string;
+  /** Only the runs the reader can see are listed and counted. */
+  runsHidden?: boolean;
 }
 
 export function blastOf(v: unknown): BlastRadius {
@@ -643,6 +648,7 @@ export function blastOf(v: unknown): BlastRadius {
       applications: num(c.applications, apps.length),
     },
     how: str(o.how),
+    ...(o.runs_hidden === true ? { runsHidden: true } : {}),
   };
 }
 

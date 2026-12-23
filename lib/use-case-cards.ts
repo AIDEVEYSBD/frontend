@@ -29,6 +29,7 @@
  * the field is "unknown", never "no run yet".
  */
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { rowOf, type RegisterRow } from "@/lib/api/onboarding";
 import { consoleLinkOf, type ConsoleLink } from "@/lib/console-link";
 import { recordHref } from "@/lib/agent-link";
@@ -40,7 +41,7 @@ export const STAGES: Stage[] = ["registered", "approved", "set_up", "live"];
 export const STAGE_WORDS: Record<Stage, string> = { registered: "Registered", approved: "Approved", set_up: "Set up", live: "Live" };
 
 /** The newest run on record, none, or not answered (the register's answer did not carry the field). */
-export type LastRun = { kind: "run"; id: string; at: string; state: string } | { kind: "none" } | { kind: "unknown" };
+export type LastRun = { kind: "run"; id: string; at: string; state: string } | { kind: "none" } | { kind: "hidden" } | { kind: "unknown" };
 
 export interface UseCaseCard {
   id: string;
@@ -85,7 +86,7 @@ export function isUseCaseRow(raw: Raw): boolean {
 /** The last run as the row answers it, keeping "not answered" apart from "none". */
 export function lastRunOf(raw: Raw): LastRun {
   if (!("last_run" in raw)) return { kind: "unknown" };
-  if (raw.last_run === null) return { kind: "none" };
+  if (raw.last_run === null) return { kind: raw.runs_hidden === true ? "hidden" : "none" };
   const r = rec(raw.last_run);
   return str(r.id) ? { kind: "run", id: str(r.id), at: str(r.at), state: str(r.state) } : { kind: "unknown" };
 }
@@ -134,7 +135,7 @@ export function cardOf(raw: Raw, all: readonly Raw[], scoped = false): UseCaseCa
     next = notSetUp;
     if (!notSetUp) {
       stage = "set_up";
-      next = lastRun.kind === "none" ? "It has not run yet." : lastRun.kind === "unknown" ? "Its last run is not in the register's answer." : "";
+      next = lastRun.kind === "none" ? "It has not run yet." : lastRun.kind === "hidden" ? `${RUNS_HIDDEN}.` : lastRun.kind === "unknown" ? "Its last run is not in the register's answer." : "";
       if (lastRun.kind === "run") stage = "live";
     }
   }

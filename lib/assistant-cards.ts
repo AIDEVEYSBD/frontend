@@ -152,6 +152,7 @@ export interface AgentCard {
   approval?: string;
   runs30d?: number | null;
   denials30d?: number | null;
+  runsHidden?: boolean;
   /** Saved only: the agent's pause or drain (null when it runs freely), or why the fleet could not be read. */
   hold?: { state: "ok"; paused: PauseInfo | null } | { state: "error"; reason: string };
 }
@@ -359,6 +360,7 @@ async function loadAgent(id: string): Promise<CardLoad> {
               approval,
               runs30d: num(found.runs30d),
               denials30d: num(found.denials30d),
+              runsHidden: found.runs_hidden === true,
             },
           },
         };

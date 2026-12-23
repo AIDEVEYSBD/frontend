@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag } from "../ui";
 import { Banner } from "../overlays";
@@ -235,7 +236,7 @@ function RequestFacts({ d }: { d: Record<string, unknown> }) {
       {named && <Fact k="Registered gate">{named}</Fact>}
       {stage && <Fact k="Stage">{stage}</Fact>}
       {d.stage === "output" && <Fact k="Recipients">{recipients.length ? recipients.join(", ") : "none named"}</Fact>}
-      {forWhom.length > 0 && <Fact k="Raised for">{forWhom.join(", ")}, who may not approve it</Fact>}
+      {forWhom.length > 0 ? <Fact k="Raised for">{forWhom.join(", ")}, who may not approve it</Fact> : d.runs_hidden === true && <Fact k="Raised for">{RUNS_HIDDEN}</Fact>}
     </>
   );
 }
@@ -470,7 +471,7 @@ export function Facts({ item: i, mode }: { item: InboxItem; /** The mode picked 
           </F>
           {h && (
             <Fact k="Limit">
-              {measureLabel(text(h.metric))}: {text(h.used) || "unknown"} used of {text(h.limit)} per {text(h.window) || "window"}
+              {measureLabel(text(h.metric))}: {d.runs_hidden === true ? RUNS_HIDDEN : `${text(h.used) || "unknown"} used`} of {text(h.limit)} per {text(h.window) || "window"}
               {h.raised_to !== undefined && h.raised_to !== null ? `, raised to ${text(h.raised_to)}` : ""}
             </Fact>
           )}

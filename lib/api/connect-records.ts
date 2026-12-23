@@ -87,6 +87,8 @@ export interface AppCosts {
   by_model: (Spent & { model: string; label: string })[];
   by_person: (Spent & { sub: string; name: string; email: string })[];
   series: { bucket: "hour" | "day"; points: (Spent & { at: string })[] };
+  /** Only the reader's own runs are counted: they can't see the others'. */
+  runs_hidden?: boolean;
 }
 export const COST_WINDOWS = ["24h", "7d", "30d", "90d", "all"] as const;
 export type CostWindow = (typeof COST_WINDOWS)[number];
@@ -135,8 +137,8 @@ export const readAppRuns = (ref: string, q: { state: string; q: string; cursor: 
 export const readAppRun = (ref: string, id: string) => getJson(`/api/connect/apps/${e(ref)}/runs/${e(id)}`, { read: runRecordOf });
 /** Every finding of the app under these filters: page after page, at most FINDING_PAGES of them (the list says so when there are more). */
 const FINDING_PAGES = 10;
-export async function readAppFindings(ref: string, q: { severity: string; status: string }): Promise<{ findings: Finding[]; total: number }> {
-  type Page = { findings: Finding[]; total: number; next?: string | null };
+export async function readAppFindings(ref: string, q: { severity: string; status: string }): Promise<{ findings: Finding[]; total: number; runs_hidden?: boolean }> {
+  type Page = { findings: Finding[]; total: number; next?: string | null; runs_hidden?: boolean };
   const page = (cursor: string) => getJson<Page>(`/api/connect/apps/${e(ref)}/findings${query({ ...q, limit: "1000", cursor })}`);
   const first = await page("");
   const found = [...first.findings];
@@ -146,10 +148,10 @@ export async function readAppFindings(ref: string, q: { severity: string; status
     found.push(...more.findings);
     next = more.next;
   }
-  return { findings: found, total: first.total };
+  return { findings: found, total: first.total, ...(first.runs_hidden ? { runs_hidden: true } : {}) };
 }
 export const readAppFinding = (ref: string, id: string) => getJson<Finding>(`/api/connect/apps/${e(ref)}/findings/${e(id)}?filings=2000`);
-export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number }>(`/api/connect/apps/${e(ref)}/deliverables?limit=200`);
+export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number; runs_hidden?: boolean }>(`/api/connect/apps/${e(ref)}/deliverables?limit=200`);
 export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(`/api/connect/apps/${e(ref)}/costs?window=${window}&tz=${encodeURIComponent(readersZone())}`);
 
 /** Save one file as the browser saves any download. */

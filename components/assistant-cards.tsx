@@ -1,5 +1,6 @@
 "use client";
 
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Named } from "./named";
 import { answerDecision, askAbout, changeFindingStatus, gateAnswerAccess, holdAgent, killFromCard, loadCard, resolveHref, type ActionOutcome, type AgentCard, type ApprovalsCard, type CardData, type CardKind, type CardLoad, type GateReadings, type RunCard, type UseCasesCard } from "@/lib/assistant-cards";
@@ -13,7 +14,7 @@ import { Button } from "./ui";
 import { RunAgents } from "./run-agents";
 import { Pick } from "./select";
 import { Textarea } from "./forms";
-import { FINDING_STATUS_META, NO_RUN, findingRun } from "./finding-marks";
+import { FINDING_STATUS_META, findingRun, noRunWords } from "./finding-marks";
 import { WithheldLine } from "./access/withheld";
 import { agentCardHref } from "@/lib/agent-link";
 import { useAgentLinks } from "@/lib/use-agent-links";
@@ -499,7 +500,7 @@ export function FindingBody({ f, open }: { f: Finding; open: (href: string, labe
               <Id id={run} />
             </Inner>
           ) : (
-            <None>{NO_RUN}</None>
+            <None>{noRunWords(f as { runs_hidden?: boolean })}</None>
           )}
         </Fact>
         <Fact label="Found">{when(f.created_at)}</Fact>
@@ -633,8 +634,8 @@ function AgentBody({ a }: { a: AgentCard }) {
             <Fact label="Framework">{a.framework || null}</Fact>
             <Fact label="Model">{a.model || null}</Fact>
             <Fact label="Owner">{a.owner || <None>none declared</None>}</Fact>
-            <Fact label="Runs, 30 days">{a.runs30d ?? null}</Fact>
-            <Fact label="Refusals, 30 days">{a.denials30d ?? null}</Fact>
+            <Fact label="Runs, 30 days">{a.runsHidden ? RUNS_HIDDEN : (a.runs30d ?? null)}</Fact>
+            {!a.runsHidden && <Fact label="Refusals, 30 days">{a.denials30d ?? null}</Fact>}
             <Fact label="Last seen">{when(a.updatedAt)}</Fact>
           </>
         )}

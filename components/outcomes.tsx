@@ -1,5 +1,6 @@
 "use client";
 
+import { NONE_SEEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { useState, type ReactNode } from "react";
 import { Button, Status, Tag } from "./ui";
 import { OwnOnlyLine } from "./own-only";
@@ -10,7 +11,7 @@ import { GroupHeader } from "./page-tabs";
 import { WindowPick, type Win } from "./window-pick";
 import { NotConnected, useDoor } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
-import { FINDING_STATUSES, FindingStatusMark, FindingsDrillLink, RunLink, SEVERITIES, SeverityBar, WorkloadOffersProvider, count, findingStatusMeta, runStateMeta, shortWhen } from "./finding-marks";
+import { FINDING_STATUSES, FindingStatusMark, FindingsDrillLink, RunLink, SeverityBar, WorkloadOffersProvider, count, findingStatusMeta, runStateMeta, shortWhen } from "./finding-marks";
 import { useWorkloadOffers } from "@/lib/workloads";
 import { hueFor } from "@/lib/hue";
 import { sameCut, testAppsOf, useTests } from "@/lib/test-apps";
@@ -45,7 +46,7 @@ const WINDOW_WORDS: Record<Win, string> = {
 
 export const NOT_REPORTED = "Not reported by the app";
 /** In place of a number: the app ran, and the reader may see none of its runs. */
-export const RUNS_NOT_SEEN = "You can't see its runs";
+export const RUNS_NOT_SEEN = RUNS_HIDDEN;
 
 const CELL = "flex min-w-0 flex-col gap-1.5 bg-surface px-3 py-2.5";
 const FIGURE = "tnum text-[17px] leading-none font-semibold tracking-[-0.01em] text-fg";
@@ -80,8 +81,11 @@ function CardShell({ id, name, tag, line, action, children }: { id: string; name
 
 const Quiet = ({ children }: { children: ReactNode }) => <p className="text-[12px] text-faint">{children}</p>;
 
+/** An app the reader does not see whole: what is not listed for it is not "none". */
+export const unseenIn = (s: FindingsSummary | null, app: string): boolean => s?.runs_hidden === true && !(s.seen_whole ?? []).includes(app);
+
 /** One app's figures. */
-export function WorkloadCard({ entry, win, tests = false, twin = false }: { entry: Entry; win: Win; tests?: boolean; /** Another card has this name: the id tells them apart. */ twin?: boolean }) {
+export function WorkloadCard({ entry, win, tests = false, twin = false, partial = false }: { entry: Entry; win: Win; tests?: boolean; /** The reader does not see every run and finding of this app. */ partial?: boolean; /** Another card has this name: the id tells them apart. */ twin?: boolean }) {
   const cut = { win, tests };
   const findings = (more = "") => sameCut(`/findings?agent=${encodeURIComponent(entry.workload)}${more}`, cut);
   const uses = entry.use_cases.map((u) => u.name).join(", ");
@@ -114,10 +118,10 @@ export function WorkloadCard({ entry, win, tests = false, twin = false }: { entr
           </AppRunsLink>
           )}
           {entry.reported ? (
-            <Cell figure={count(entry.findings)} label={`finding${entry.findings === 1 ? "" : "s"}`} href={findings()} title={`${entry.name}: findings`} />
+            <Cell figure={count(entry.findings)} label={`finding${entry.findings === 1 ? "" : "s"}${partial ? " you can see" : ""}`} href={findings()} title={`${entry.name}: findings`} />
           ) : (
-            <span className={CELL} data-not-reported>
-              <span className="text-[12px] leading-[1.3] font-medium text-dim">{NOT_REPORTED}</span>
+            <span className={CELL} {...(partial ? {} : { "data-not-reported": true })}>
+              <span className="text-[12px] leading-[1.3] font-medium text-dim">{partial ? "None you can see" : NOT_REPORTED}</span>
               <span className={LABEL}>findings</span>
             </span>
           )}
@@ -146,7 +150,7 @@ export function WorkloadCard({ entry, win, tests = false, twin = false }: { entr
         <>
           <div className="flex flex-col gap-2">
             <span className="text-[11px] font-semibold text-dim">Findings by severity</span>
-            {entry.findings === 0 ? <Quiet>No findings {WINDOW_WORDS[win]}.</Quiet> : <SeverityBar counts={entry.by_severity} href={(s) => findings(`&severity=${s}`)} />}
+            {entry.findings === 0 ? <Quiet>{partial ? "No findings you can see" : "No findings"} {WINDOW_WORDS[win]}.</Quiet> : <SeverityBar counts={entry.by_severity} href={(s) => findings(`&severity=${s}`)} />}
           </div>
 
           {entry.findings > 0 && (
@@ -200,9 +204,10 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
   const unproduced = answer?.state === "ok" && notBuilt(notBuiltOf(answer.data), "producer");
   const entries = summary?.workloads ?? [];
   const apps = testAppsOf(answer?.state === "ok" ? answer.data : null);
-  // A use case no app here ran for keeps a card, so it is not missing without a word; a hidden test app does not.
+  // A use case no app here ran for keeps a card, so it is not missing without a word; a hidden test app does not,
+  // and one whose runs the reader cannot see is not listed: the page says that there may be others.
   const held = new Set([...entries.flatMap((e) => [e.workload as string, ...e.use_cases.map((u) => u.id)]), ...(tests ? [] : (apps?.ids ?? []))]);
-  const idle = summary || answer === null ? (offered.data ?? []).filter((w) => !held.has(w.id)) : [];
+  const idle = summary ? (offered.data ?? []).filter((w) => !held.has(w.id) && !unseenIn(summary, w.id)) : [];
 
   const own = ownOnlyOf(summary?.own_only);
   const names = entries.map((e) => e.name);
@@ -221,18 +226,18 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
       {figures?.(summary, answer, tests)}
 
       {offered.status === "error" && <p className="text-[11.5px] leading-[1.55] text-err">The workload register could not be read: {offered.error?.text}</p>}
-      {answer === null && idle.length === 0 && <Quiet>Reading the summary…</Quiet>}
+      {answer === null && <Quiet>Reading the summary…</Quiet>}
       {unproduced && <Quiet>Not built</Quiet>}
-      {summary && !unproduced && entries.length === 0 && idle.length === 0 && <Quiet>{summary.scoped ? "None you can see" : "Nothing recorded"}{win === "all" ? "" : " in this window"}.</Quiet>}
+      {summary && !unproduced && entries.length + idle.length === 0 && <Quiet>{summary.runs_hidden ? NONE_SEEN : `${summary.scoped ? "None you can see" : "Nothing recorded"}${win === "all" ? "" : " in this window"}.`}</Quiet>}
 
       {!unproduced && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {entries.map((e) => (
-            <WorkloadCard key={e.workload} entry={e} win={win} tests={tests} twin={names.filter((n) => n === e.name).length > 1} />
+            <WorkloadCard key={e.workload} entry={e} win={win} tests={tests} twin={names.filter((n) => n === e.name).length > 1} partial={unseenIn(summary, e.workload)} />
           ))}
           {idle.map((w) => (
             <CardShell key={w.id} id={w.id} name={w.name} line={w.line}>
-              <Quiet>{!summary ? "Reading the summary…" : `${summary.scoped || own ? "No runs or findings you can see" : "No runs or findings"} ${WINDOW_WORDS[win]}.`}</Quiet>
+              <Quiet>{`${summary?.scoped || own ? "No runs or findings you can see" : "No runs or findings"} ${WINDOW_WORDS[win]}.`}</Quiet>
             </CardShell>
           ))}
         </div>

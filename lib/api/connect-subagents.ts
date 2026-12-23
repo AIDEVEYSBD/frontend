@@ -35,7 +35,7 @@ export interface DeclaredView {
   /** The list a change starts from: what is in force, or what waits for the app's first approval. */
   stored?: Declared[];
   waiting: WaitingList[];
-  seen: { name: string; model_calls: number; tool_calls: number; refused: number; last_seen: string | null }[];
+  seen: { name: string; model_calls: number; tool_calls: number; refused: number; last_seen: string | null; /** Its figures are null: the reader can't see the app's runs. */ runs_hidden?: boolean }[];
   seen_days: number;
   /** What a change this person sends now would do: be in force at once, or wait for one of `approvers`. Null where none can be sent, or the app itself still waits. */
   if_sent?: { in_force: boolean; approvers: string[] } | null;

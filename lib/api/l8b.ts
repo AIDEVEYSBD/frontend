@@ -165,6 +165,8 @@ export interface CanaryView {
    */
   cancelled_jobs?: string[];
   released_jobs?: string[];
+  /** Its figures are empty: the reader can't see the agent's runs. */
+  runsHidden?: boolean;
 }
 
 /** A condition with `required` as the backend says it; required when it does not say. */
@@ -213,6 +215,7 @@ export function canaryViewOf(v: unknown): CanaryView {
     version: numOrNull(o.version),
     digest: str(o.digest),
     share: num(o.share),
+    ...(o.runs_hidden === true ? { runsHidden: true } : {}),
     mode: o.mode === "shadow" ? "shadow" : "canary",
     until: strOrNull(o.until),
     by: str(o.by),
@@ -564,6 +567,7 @@ export function deliverableOf(v: unknown): DeliverableSummary {
     updated_at: str(o.updated_at) || str(o.at),
     sub_run: str(o.sub_run),
     download: strOrNull(o.download),
+    ...(o.runs_hidden === true ? { runs_hidden: true } : {}),
   };
 }
 
@@ -600,7 +604,7 @@ export function deliverableViewOf(v: unknown): DeliverableView {
 export function deliverableListOf(v: unknown): DeliverableList {
   const o = obj(v);
   const deliverables = objs(o.deliverables).map(deliverableOf).filter((d) => d.id);
-  return { deliverables, count: num(o.count, deliverables.length), states: counts(o.states), not_built: strs(o.not_built), ...(typeof o.scoped === "boolean" ? { scoped: o.scoped } : {}) };
+  return { deliverables, count: num(o.count, deliverables.length), states: counts(o.states), not_built: strs(o.not_built), ...(typeof o.scoped === "boolean" ? { scoped: o.scoped } : {}), ...(o.runs_hidden === true ? { runs_hidden: true } : {}) };
 }
 
 export function registerListOf(v: unknown): RegisterList {

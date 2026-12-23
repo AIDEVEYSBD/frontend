@@ -10,6 +10,7 @@ import type { Permission } from "@/lib/permissions";
 import type { Resource } from "@/components/shell/resource";
 import type { PinnedTool } from "@/lib/api/l6";
 import { withheldText } from "@/lib/gates";
+import { RUNS_HIDDEN } from "@/lib/runs-hidden";
 import { riskPrefill, toolHints, type RiskDecision, type RiskTool } from "@/lib/mcp-registry";
 
 /** Every kind of item the inbox lists, in the service's words. */
@@ -103,6 +104,8 @@ export interface InboxItem {
   /** The decisions whose answer keeps a note (approvals/inbox.py `keeps_note`); a note on any other is refused with 400. Empty when not served. */
   keeps_note: string[];
   detail: Record<string, unknown>;
+  /** Whose it is and what was used are left out: the reader neither sees the app's runs nor may answer it. */
+  runs_hidden?: boolean;
 }
 
 /** One answered item: who answered, how, when. */
@@ -169,6 +172,9 @@ export function personLabel(p: PersonRef | null | undefined): string {
   if (!p) return "";
   return p.name || p.email || p.sub || "";
 }
+
+/** Who asked for an item; hidden from who may not answer it and sees none of the app's runs. */
+export const askedBy = (i: Pick<InboxItem, "asked_by" | "runs_hidden">): string => personLabel(i.asked_by) || (i.runs_hidden ? RUNS_HIDDEN : "not recorded");
 
 /* ═══════════════════ reading the service's fields ═══════════════════ */
 
@@ -247,6 +253,7 @@ export function serviceItems(raw: unknown[]): InboxItem[] {
       answers_as: str(r.answers_as) || null,
       keeps_note: arr(r.keeps_note).map(str).filter(Boolean),
       detail: objOf(r.detail),
+      ...(r.runs_hidden === true ? { runs_hidden: true } : {}),
     };
   });
 }
