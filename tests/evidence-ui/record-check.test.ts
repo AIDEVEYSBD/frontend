@@ -93,7 +93,7 @@ it("nothing here claims the record holds, and nothing is green", () => {
   const said = [
     ...[ledger({}), ledger({ not_checked: 2, truncated: true }), ledger({ runs: 0, total: 0 })].flatMap((l) => [ledgerTitle(l), ledgerLine(l)]),
     ...[run({}), run({ complete: false })].flatMap((r) => [runCheckLabel(r), runCheckLine(r)]),
-    renderToStaticMarkup(createElement(ChainStatus, { chain: "ok" })),
+    renderToStaticMarkup(createElement(ChainStatus, { verdict: "no_break" })),
     renderToStaticMarkup(createElement(RunChainView, { reading: run({}) })),
     ...(["ok", "no_runs"] as const).flatMap((status) => {
       const c = citedChain({ chain: { status, runs: 2, broken: [] } } as unknown as ShownPack);

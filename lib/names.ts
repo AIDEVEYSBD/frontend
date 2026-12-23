@@ -73,6 +73,9 @@ export function titleOf(id: string): string | null {
   return n && (n.state === "retired" || n.state === "name_given_away" || n.id !== n.name) && n.kind !== "application" ? n.titleLabel : null;
 }
 
+/** The names as they stand, without asking for them: for a part that asks only when it is about to be used (`refreshNames`). */
+export const useHeldNames = (): ReadonlyMap<string, WorkloadName> => useSyncExternalStore(subscribe, snapshot, snapshot);
+
 export function useNames(): ReadonlyMap<string, WorkloadName> {
   const names = useSyncExternalStore(subscribe, snapshot, snapshot);
   useEffect(() => { refreshNames(); }, []);

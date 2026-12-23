@@ -1,7 +1,8 @@
 import type { Tone } from "@/components/ui";
-import { ledgerOf, runVerificationOf, type LedgerVerification, type RunVerification } from "./api/assurance";
+import { ledgerOf, runVerificationOf, type LedgerRow, type LedgerVerification, type RunVerification } from "./api/assurance";
 import { getJson } from "./api/shell";
 import { whenText } from "./lifecycle";
+import { nameOf } from "./names";
 
 /**
  * What a check of the record may claim. The chains are hashed and not signed with a key, so no screen says the record
@@ -76,6 +77,8 @@ export function runCheckLine(r: RunCheck): string {
 
 export type LedgerCheck = LedgerVerification & {
   verdict: Verdict;
+  /** The audit trail's own verdict; null when the answer does not carry the trail. */
+  trail: Verdict | null;
   /** How many runs the question covers. */
   total: number | null;
   /** How many of them this check left out; null when the answer says it stopped and not by how many. */
@@ -92,12 +95,25 @@ export type LedgerCheck = LedgerVerification & {
 /** The most runs one check takes (the door's own ceiling, `LEDGER_MAX`). */
 export const MOST_RUNS = 5000;
 
+/** What the audit trail's part of the answer comes to. A trail called not valid without a row to point at is short, not broken. */
+function trailVerdict(l: LedgerVerification): Verdict | null {
+  const a = l.audit;
+  if (!a) return null;
+  const read: Verdict = !a.valid ? (a.broken_at !== null || !a.missing ? "broken" : "incomplete") : a.missing ? "incomplete" : a.rows ? "no_break" : "nothing";
+  return worse(read, known(a.verdict));
+}
+
+/** One row of the walk: a run whose record is short is never "no break found". */
+export const rowVerdict = (l: Pick<LedgerCheck, "short">, r: Pick<LedgerRow, "run" | "chain" | "complete">): Verdict =>
+  r.chain === "broken" ? "broken" : r.complete === false || l.short.some((s) => s.run === r.run) ? "incomplete" : "no_break";
+
 export function ledgerCheckOf(v: unknown): LedgerCheck {
   const o = obj(v);
   const l = ledgerOf(v);
   const left = whole(o.not_checked) ?? (l.truncated ? null : 0);
   const cut = l.truncated || left !== 0;
-  const broken = l.breaks.length > 0 || l.counts.broken > 0 || l.audit?.valid === false;
+  const trail = trailVerdict(l);
+  const broken = l.breaks.length > 0 || l.counts.broken > 0 || trail === "broken";
   // An audit trail the answer does not carry was not checked, so the whole is not either.
   const short = (Array.isArray(o.short) ? o.short : []).map((s) => ({
     run: text(obj(s).run),
@@ -107,9 +123,9 @@ export function ledgerCheckOf(v: unknown): LedgerCheck {
   }));
   const incomplete = Math.max(short.length, whole(obj(o.counts).incomplete) ?? 0);
   // `valid` false with no other sign is the service knowing something this console does not read: never "no break found".
-  const read: Verdict = broken ? "broken" : cut || !l.audit || incomplete || !l.valid ? "incomplete" : l.runs ? "no_break" : "nothing";
+  const read: Verdict = broken ? "broken" : cut || !l.audit || trail === "incomplete" || incomplete || !l.valid ? "incomplete" : l.runs ? "no_break" : "nothing";
   const verdict = worse(read, known(o.verdict));
-  return { ...l, verdict, short, incomplete, total: whole(o.total), not_checked: left, checked_to: text(o.checked_to), trail_checked_to: text(obj(o.audit).checked_to) };
+  return { ...l, verdict, trail, short, incomplete, total: whole(o.total), not_checked: left, checked_to: text(o.checked_to), trail_checked_to: text(obj(o.audit).checked_to) };
 }
 
 export async function readLedgerCheck(q: { from?: string; to?: string; agent?: string; limit?: number } = {}): Promise<LedgerCheck> {
@@ -119,8 +135,9 @@ export async function readLedgerCheck(q: { from?: string; to?: string; agent?: s
 
 /** How many runs were checked, of how many, and how many were left out. */
 export function runsChecked(l: LedgerCheck): string {
-  if (!l.runs) return "No run was created in this view.";
-  const all = l.total === null ? of(l.runs, "run") : `${count(l.runs)} of ${of(l.total, "run")}`;
+  const whose = l.agent ? ` of ${nameOf(l.agent)}` : "";
+  if (!l.runs) return `No run${whose} was created in this view.`;
+  const all = `${l.total === null ? of(l.runs, "run") : `${count(l.runs)} of ${of(l.total, "run")}`}${whose}`;
   const left = l.not_checked === null ? " The rest were not checked." : l.not_checked ? ` ${of(l.not_checked, "newer run")} not checked.` : "";
   const broken = l.breaks.length ? ` ${of(l.breaks.length, "run does", "runs do")} not check out.` : "";
   const short = l.incomplete ? ` ${of(l.incomplete, "run record is", "run records are")} incomplete.` : "";
@@ -130,7 +147,8 @@ export function runsChecked(l: LedgerCheck): string {
 export function trailLine(l: LedgerCheck): string {
   const a = l.audit;
   if (!a) return "The audit trail was not checked.";
-  if (!a.valid) return `The audit trail breaks at row ${a.broken_at}.`;
+  if (l.trail === "incomplete") return a.rows ? "The audit trail starts after Saros was in use: its first rows are missing." : "The audit trail is empty, though Saros has been in use.";
+  if (l.trail === "broken") return a.broken_at === null ? "The audit trail does not check out." : `The audit trail breaks at row ${a.broken_at}.`;
   return a.rows ? `${of(a.rows, "audit row")} checked${upTo(l.trail_checked_to)}; ${END_UNSEEN}` : "The audit trail has no row.";
 }
 
@@ -138,6 +156,7 @@ export function ledgerTitle(l: LedgerCheck): string {
   if (l.verdict === "broken") return "The record does not check out";
   if (l.verdict === "incomplete") {
     if (!l.audit) return "Check incomplete: the audit trail was not read";
+    if (l.trail === "incomplete") return "Rows of the audit trail are missing";
     if (l.not_checked !== 0 || l.truncated) return "Check incomplete: not every run was read";
     return l.incomplete ? "The record is incomplete" : "Check incomplete";
   }

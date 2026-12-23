@@ -16,8 +16,8 @@ import { DrillLink, useDrill } from "./drill";
 import { holds, useSession } from "@/lib/use-session";
 import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
-import { getRetention, type ChainReading, type LedgerBreak, type LedgerRow, type RetentionView } from "@/lib/api/assurance";
-import { END_UNSEEN, MOST_RUNS, VERDICT_META, ledgerLine, ledgerTitle, readLedgerCheck, readRunCheck, runCheckLabel, runCheckLine, type LedgerCheck, type RunCheck } from "@/lib/record-check";
+import { getRetention, type LedgerBreak, type LedgerRow, type RetentionView } from "@/lib/api/assurance";
+import { END_UNSEEN, MOST_RUNS, VERDICT_META, ledgerLine, ledgerTitle, readLedgerCheck, readRunCheck, rowVerdict, runCheckLabel, runCheckLine, trailLine, type LedgerCheck, type RunCheck, type Verdict } from "@/lib/record-check";
 import { whenText } from "@/lib/lifecycle";
 
 /**
@@ -31,9 +31,10 @@ import { whenText } from "@/lib/lifecycle";
  * a key, so nothing here is green or says the record holds.
  */
 
-export function ChainStatus({ chain }: { chain: ChainReading }) {
-  const m = VERDICT_META[chain === "broken" ? "broken" : "no_break"];
-  return <Status tone={m.tone}>{m.label}</Status>;
+/** One run's verdict as a status: a record that is short says so, whatever its chain. */
+export function ChainStatus({ verdict }: { verdict: Verdict }) {
+  const m = VERDICT_META[verdict];
+  return <Status tone={m.tone}>{verdict === "incomplete" ? "Record incomplete" : m.label}</Status>;
 }
 
 /** A reading, as the run page shows it. Presentational. `ledger` false leaves out the link to the Ledger page (drawn on that page). */
@@ -104,7 +105,7 @@ const RunLink = ({ run }: { run: string }) => (
 );
 
 /** One row of the walk, drawn in a modal: what the walk read, where it broke, and the run's own chain read again now. */
-function LedgerEntry({ row, breaks }: { row: LedgerRow; breaks: LedgerBreak[] }) {
+function LedgerEntry({ row, verdict, breaks }: { row: LedgerRow; verdict: Verdict; breaks: LedgerBreak[] }) {
   return (
     <div className="flex flex-col gap-3 p-4">
       <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12px]">
@@ -120,7 +121,7 @@ function LedgerEntry({ row, breaks }: { row: LedgerRow; breaks: LedgerBreak[] })
         <dd className="text-fg">{row.state || "—"}</dd>
         <dt className="text-faint">Reading</dt>
         <dd className="flex flex-wrap items-center gap-2">
-          <ChainStatus chain={row.chain} />
+          <ChainStatus verdict={verdict} />
           {row.broken_at !== null && <span className="text-[11.5px] text-err">at entry {row.broken_at}</span>}
         </dd>
         <dt className="text-faint">Entries</dt>
@@ -158,10 +159,9 @@ function LedgerEntry({ row, breaks }: { row: LedgerRow; breaks: LedgerBreak[] })
 /** The walk, run by run. A row opens its entry in a modal. */
 export function LedgerWalk({ ledger }: { ledger: LedgerCheck }) {
   const drill = useDrill();
-  const short = new Set((ledger.short ?? []).map((s) => s.run));
   if (!ledger.walk.length) return <p className="text-[12px] text-faint">No run was created in this view.</p>;
   const openRow = (r: LedgerRow) =>
-    drill.open(<LedgerEntry row={r} breaks={ledger.breaks.filter((b) => b.run === r.run)} />, {
+    drill.open(<LedgerEntry row={r} verdict={rowVerdict(ledger, r)} breaks={ledger.breaks.filter((b) => b.run === r.run)} />, {
       title: `Ledger entry ${r.seq}`,
       subtitle: [r.agent, r.run].filter(Boolean).join(" · "),
       href: runHref(r.run),
@@ -209,7 +209,7 @@ export function LedgerWalk({ ledger }: { ledger: LedgerCheck }) {
               </td>
               <td data-label="State" className="px-3 py-1.5 text-dim">{r.state}</td>
               <td data-label="Reading" className="px-3 py-1.5">
-                {short.has(r.run) ? <Status tone="warn">Record incomplete</Status> : <ChainStatus chain={r.chain} />}
+                <ChainStatus verdict={rowVerdict(ledger, r)} />
                 {r.broken_at !== null && <span className="block text-[10.5px] text-err">at entry {r.broken_at}</span>}
               </td>
               <td data-label="Entries" className="tnum px-3 py-1.5 text-right text-dim">{r.entries}</td>
@@ -266,17 +266,19 @@ function LedgerShort({ ledger }: { ledger: LedgerCheck }) {
 /** The audit trail's chain, walked whole. Presentational. */
 function AuditTrail({ ledger }: { ledger: LedgerCheck }) {
   const a = ledger.audit;
+  const verdict = ledger.trail ?? "incomplete";
   if (!a) return <p className="text-[12px] text-err">The answer did not include the audit trail&rsquo;s reading.</p>;
   return (
     <div className="flex flex-col gap-1.5 text-[11.5px] leading-[1.5]">
       <span className="flex flex-wrap items-center gap-2">
-        <Status tone={a.valid ? "neutral" : "err"}>{!a.valid ? "Audit trail broken" : a.rows ? "No break found" : "Nothing to check"}</Status>
+        <Status tone={VERDICT_META[verdict].tone}>{verdict === "broken" ? "Audit trail broken" : verdict === "incomplete" ? "Rows missing" : VERDICT_META[verdict].label}</Status>
         <span className="tnum text-faint">
           {a.rows.toLocaleString("en-GB")} row{a.rows === 1 ? "" : "s"} checked{ledger.trail_checked_to ? `, up to ${whenText(ledger.trail_checked_to)}` : ""}. Not signed with a key; {END_UNSEEN}
         </span>
         {a.head && <DigestChip digest={a.head} label="Hash of the last audit row" />}
       </span>
-      {!a.valid && (
+      {verdict === "incomplete" && <p className="text-warn">{trailLine(ledger)}</p>}
+      {verdict === "broken" && (
         <p className="text-err">
           At row {a.broken_at}: {a.reason}
         </p>

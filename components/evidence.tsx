@@ -20,7 +20,6 @@ import { AgentPick } from "./access/agent-pick";
 import { getControls, saveFile, type CatalogueControl, type ControlsCatalogue } from "@/lib/api/l9";
 import { downloadEvidence, listFrameworks, type FrameworkInfo } from "@/lib/api/assurance";
 import { basisLabel, citedChain, gateOutcome, NOT_IN_FORMAT, packMoreOf, packSummary, readPack, type ShownPack } from "@/lib/evidence-pack";
-import { VERDICT_META } from "@/lib/record-check";
 import { controlPackHref, placeAsked } from "@/lib/evidence";
 import { EMPTY_PACK_FORM, decisionLine, noFiringLine, packLine, packProblem, packQuery, periodLine, stampLine, type PackForm } from "@/lib/assurance-words";
 import { whenText } from "@/lib/lifecycle";
@@ -388,7 +387,7 @@ export function EvidencePackView({ pack, withheld = false, scoped = false }: { p
                 </td>
                 <td className="px-3 py-1.5 text-dim">{cap(r.state)}</td>
                 <td className="px-3 py-1.5 lg:max-w-[360px]">
-                  {p.more?.verdicts[r.id] === "incomplete" ? <Status tone={VERDICT_META.incomplete.tone}>Record incomplete</Status> : <ChainStatus chain={r.chain} />}
+                  <ChainStatus verdict={r.chain === "broken" ? "broken" : (p.more?.verdicts[r.id] ?? "no_break")} />
                   {r.chain === "broken" && r.reason && <span className="block text-[10.5px] leading-[1.5] break-words text-faint">{r.reason}</span>}
                 </td>
                 <td className="px-3 py-1.5">{r.anchor ? <DigestChip digest={r.anchor} label="Last hash" /> : <span className="text-[11px] text-ghost">—</span>}</td>

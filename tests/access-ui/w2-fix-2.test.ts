@@ -112,7 +112,7 @@ describe("V2-02 (D-B) / W-access-ui-47: every caller of GET /api/agents and /api
     const pick = src("components/access/agent-pick.tsx");
     expect(pick).toContain("readAgents()");
     expect(pick).toContain('if (r.state === "error") asked.current = false;');
-    expect(pick).toContain('disabled={read?.state === "unavailable"}');
+    expect(pick).toContain('disabled={read?.state === "unavailable" && !options.length}'); // external agents are read from another door
     expect(pick).not.toContain("listAgents");
     // Before any read it draws the pick and no line.
     expect(text(createElement(AgentPick, { value: "", onChange: () => {}, all: "All agents" }))).not.toMatch(/could not|Not available/);

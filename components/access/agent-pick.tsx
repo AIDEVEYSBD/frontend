@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { labelIn, refreshNames, useHeldNames } from "@/lib/names";
 import { Field } from "../forms";
 import { Pick } from "../select";
 import { readAgents, type Read } from "@/lib/api/access-ui";
 import type { AgentSummary } from "@/lib/api/l2";
+import type { WorkloadName } from "@/lib/api/names";
 import { ReadNote } from "./parts";
 
 /**
@@ -13,6 +15,10 @@ import { ReadNote } from "./parts";
  * own figures need no agent list, and the console's first-load budget is six requests (REQ-639). A read that fails says
  * so under the pick and is asked again the next time the pick is reached; a door the service does not serve (the
  * router's 404 once I-05 unmounts `agents.py`) says not available. Neither offers an empty list as the estate's.
+ *
+ * That door lists the agents built here. The external ones, retired ones included (their records stay), come from the
+ * names every page shares (lib/names.ts). An agent a link names that neither list holds is still the one shown: the pick
+ * never reads as every agent while one is asked about.
  */
 export function AgentPick({ value, onChange, all }: { value: string; onChange: (v: string) => void; /** The first option, for no agent. */ all: string }) {
   const [read, setRead] = useState<Read<AgentSummary[]> | null>(null);
@@ -22,6 +28,7 @@ export function AgentPick({ value, onChange, all }: { value: string; onChange: (
     if (asked.current) return;
     asked.current = true;
     setAsking(true);
+    refreshNames();
     readAgents()
       .then((r) => {
         setRead(r);
@@ -34,15 +41,26 @@ export function AgentPick({ value, onChange, all }: { value: string; onChange: (
   useEffect(() => {
     if (value) want();
   }, [value, want]);
-  const agents = read?.state === "ok" ? read.data : [];
+  const names = useHeldNames();
+  const options = agentOptions(read?.state === "ok" ? read.data : [], names, value);
   return (
     <div onPointerEnter={want} onPointerDownCapture={want} onFocusCapture={want} data-agents={read === null ? "unread" : read.state}>
       <Field label="Agent">
-        <Pick value={value} onChange={onChange} loading={asking} disabled={read?.state === "unavailable"} options={[{ value: "", label: all }, ...agents.map((a) => ({ value: a.id, label: a.name }))]} />
+        <Pick value={value} onChange={onChange} loading={asking} disabled={read?.state === "unavailable" && !options.length} options={[{ value: "", label: all }, ...options]} />
       </Field>
       <AgentsNote read={read} />
     </div>
   );
+}
+
+/** The agents to pick from: those built here, then the external ones, each once, and the one asked about whatever the lists say. Pure. */
+export function agentOptions(built: readonly { id: string; name: string }[], names: ReadonlyMap<string, WorkloadName>, value: string): { value: string; label: string }[] {
+  const here = built.map((a) => ({ value: a.id, label: a.name }));
+  const listed = new Set(here.map((o) => o.value));
+  const external = [...names.values()].filter((n) => n.kind === "agent" && !listed.has(n.id)).map((n) => ({ value: n.id, label: n.label }));
+  external.sort((a, b) => a.label.localeCompare(b.label));
+  const all = [...here, ...external];
+  return value && !all.some((o) => o.value === value) ? [{ value, label: labelIn(names, value) }, ...all] : all;
 }
 
 /** Under an agent pick: not available (plainly, door and status), or the error naming the agents; nothing when read. */

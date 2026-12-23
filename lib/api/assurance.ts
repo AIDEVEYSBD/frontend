@@ -149,10 +149,16 @@ export interface LedgerRow {
   at: string;
   chain: ChainReading;
   broken_at: number | null;
+  /** Whether the record holds all that the run's state says it must; null when the answer does not say. */
+  complete: boolean | null;
 }
 
 export interface AuditVerification {
   valid: boolean;
+  /** The service's own conclusion: broken, incomplete, no_break or nothing; "" when the answer does not say. */
+  verdict: string;
+  /** Why rows must be gone though those left agree with each other; "" when nothing says so. */
+  missing: string;
   rows: number;
   /** The id of the first audit row that does not check out. */
   broken_at: number | null;
@@ -167,6 +173,8 @@ export interface LedgerVerification {
   valid: boolean;
   from: string | null;
   to: string | null;
+  /** The one agent whose runs were checked; null for every agent's. */
+  agent: string | null;
   runs: number;
   counts: { ok: number; broken: number };
   first_break: LedgerBreak | null;
@@ -191,6 +199,7 @@ export function ledgerOf(v: unknown): LedgerVerification {
     valid: o.valid === true,
     from: strOrNull(o.from),
     to: strOrNull(o.to),
+    agent: strOrNull(o.agent),
     runs: num(o.runs),
     counts: { ok: c.ok ?? 0, broken: c.broken ?? 0 },
     first_break: isObj(o.first_break) ? ledgerBreakOf(o.first_break) : null,
@@ -205,10 +214,11 @@ export function ledgerOf(v: unknown): LedgerVerification {
       at: str(r.at),
       chain: chainOf(r.chain),
       broken_at: numOrNull(r.broken_at),
+      complete: typeof r.complete === "boolean" ? r.complete : null,
     })),
     truncated: o.truncated === true,
     audit: isObj(o.audit)
-      ? { valid: a.valid === true, rows: num(a.rows), broken_at: numOrNull(a.broken_at), reason: strOrNull(a.reason), head: strOrNull(a.head), limits: strs(a.limits), scope: str(a.scope) }
+      ? { valid: a.valid === true, verdict: str(a.verdict), missing: str(a.missing), rows: num(a.rows), broken_at: numOrNull(a.broken_at), reason: strOrNull(a.reason), head: strOrNull(a.head), limits: strs(a.limits), scope: str(a.scope) }
       : null,
     rule: str(o.rule),
     limits: strs(o.limits),
