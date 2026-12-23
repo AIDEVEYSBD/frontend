@@ -22,6 +22,7 @@ let refuse: { status: number; error: string; field?: string } | null;
 let models: unknown[];
 let cases: unknown[];
 let nameDown: boolean;
+let named: object | null;
 
 beforeEach(() => {
   s = stage();
@@ -31,6 +32,7 @@ beforeEach(() => {
   models = MODELS;
   cases = [];
   nameDown = false;
+  named = null;
   drawn.wizard = drawn.drill = null;
   vi.stubGlobal(
     "fetch",
@@ -42,7 +44,7 @@ beforeEach(() => {
         const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         if (body.dry_run) {
           if (nameDown) return json(503, { error: "The service is starting." });
-          const problems = body.name === taken ? [{ field: "name", error: `'${taken}' is taken.` }] : [];
+          const problems = body.name === taken ? [{ field: "name", error: `'${taken}' is taken.`, ...(named ? { code: "listed", listed: named } : {}) }] : [];
           return json(200, { valid: !problems.length, problems });
         }
         sent.push({ method, url, body });
@@ -163,6 +165,13 @@ describe("the name of a use case listed already", () => {
     await s.wait(500);
     await press();
     expect((sent[0].body.agent as { id: string }).id).toBe("firewall");
+  });
+  it("is offered from the service's own refusal when the list could not be read", async () => {
+    cases = [];
+    named = { id: "firewall.2", name: "Firewall rule review", short_name: "firewall" };
+    await open();
+    await type("Firewall rule review");
+    expect(offer()?.props["data-listed-offer"]).toBe("firewall");
   });
   it("is chosen already when the form opens from its card", async () => {
     taken = "";

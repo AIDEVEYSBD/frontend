@@ -26,7 +26,7 @@ export const wire = (over: Record<string, unknown> = {}): Record<string, unknown
   sent: {
     agent: { language: "python", mode: "sdk", policy: { model: "m-1", models: ["m-1"], grants: ["finding.record"], data_class: "internal", screening_mode: "monitor" }, use_case: { name: "Invoices", autonomy: "L2", gates: [] } },
   },
-  shows: { models: ["Model One"], daily_limit: { amount_usd: 100, default: true }, limits: {}, screening_mode: "monitor", gates: [{ at_or_above: "write", approvers: [] }], gate_at: null, tools: [{ name: "finding.record", risk: "write" }], subagents: [], data_class: "internal", use_case: { name: "Invoices", autonomy: "L2", gates: [] }, roles: [], sign_in: null, access: [] },
+  shows: { models: ["Model One"], default_model: null, fallbacks: [], approves_use_case: "Invoices", daily_limit: { amount_usd: 100, default: true }, limits: {}, screening_mode: "monitor", gates: [{ at_or_above: "write", approvers: [] }], gate_at: null, tools: [{ name: "finding.record", risk: "write" }], subagents: [], data_class: "internal", use_case: { name: "Invoices", autonomy: "L2", gates: [] }, roles: [], sign_in: null, access: [] },
   in_the_way: [], can_approve: [{ name: "Pat Admin", email: "pat@example.com" }],
   you: { can_edit: true, can_send: false, can_withdraw: true, can_approve: false, why_not: "You asked for this, so someone else approves it." },
   decided_by: null, decided_at: "", reason: "", connect_ref: "invoice-triage",

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/components/drill", async (real) => ({ ...(await real<object>()), DrillModal: (p: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; foot?: ReactNode; actions?: ReactNode }) => <div>{p.title}{p.subtitle}{p.actions}{p.children}<footer>{p.foot}</footer></div> }));
 
-import { RequestView, limitsWords, nextLine } from "@/components/add/request-view";
+import { RequestView, coversLine, modelWords, limitsWords, nextLine } from "@/components/add/request-view";
 import { RequestsView, waitingFor } from "@/components/add/entry";
 import { NO_RIGHT_LINE, addLabel, mayAdd } from "@/lib/may-add";
 import { batchCheck, kindLabel, serviceItems } from "@/components/inbox/model";
@@ -43,6 +43,27 @@ describe("the approver's screen", () => {
     expect(buttons(html)).toEqual(["Edit", "Withdraw"]);
     expect(html).toContain("You asked for this, so someone else approves it.");
     expect(html).toContain("Pat Admin can approve it.");
+  });
+});
+
+describe("what the approval covers", () => {
+  it("leaves out a use case approved already", () => {
+    const r = request();
+    expect(coversLine({ ...r, shows: { ...r.shows, approves_use_case: "" } })).toBe("One approval covers the agent and its team. Its use case is approved already.");
+  });
+  it("names the default model first and what stands in", () => {
+    const r = request();
+    expect(modelWords({ ...r, shows: { ...r.shows, models: ["a", "b"], default_model: "b", fallbacks: ["a"] } })).toBe("b, a. If the first fails: a");
+    expect(modelWords({ ...r, shows: { ...r.shows, models: [] } })).toBe("Any model offered");
+  });
+  it("says what a web app's owner gets", () => {
+    const with_ = (owner_gets: unknown) => view(request(webWire({ you: approver, shows: { ...(webWire().shows as object), owner_gets } })));
+    expect(with_({ role: "Viewer", where: ["Everywhere"] })).toContain("Viewer, Everywhere");
+    expect(with_({ role: null, where: [] })).toContain("A role once an access admin picks one");
+  });
+  it("opens the request from the listed use case's row and from its agent's", () => {
+    const r = request({ app_id: "scan", connect_ref: "scan-agent", listed: { id: "scan.2", name: "Code scan" } });
+    expect(["scan", "scan-agent", "scan.2", "x"].map((id) => waitingFor([r], id)?.id)).toEqual(["r-1", "r-1", "r-1", undefined]);
   });
 });
 

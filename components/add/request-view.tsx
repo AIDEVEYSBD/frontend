@@ -27,6 +27,22 @@ export const STATE_CHIP: Record<RequestState, { tone: ChipTone; word: string }> 
 
 const who = (p: { name: string; email: string }): string => (p.name && p.email && p.name !== p.email ? `${p.name} (${p.email})` : p.name || p.email);
 const sentence = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/** The models, the one it uses by default first, and what stands in when that fails. */
+export function modelWords(r: AddRequest): string {
+  const { models, default_model: first, fallbacks } = r.shows;
+  if (!models.length) return "Any model offered";
+  const names = first && models.includes(first) ? [first, ...models.filter((m) => m !== first)] : models;
+  return `${names.join(", ")}${fallbacks.length ? `. If the first fails: ${fallbacks.join(", ")}` : ""}`;
+}
+
+/** What one approval covers. */
+export function coversLine(r: AddRequest): string {
+  if (r.kind === "webapp") return "One approval covers the app, its sign-in, its team and the access below.";
+  const what = KIND_NAME[r.kind];
+  if (r.shows.approves_use_case === "") return `One approval covers the ${what} and its team. Its use case is approved already.`;
+  return `One approval covers the ${what}, its use case and its team.`;
+}
+
 /** From which risk on a person approves first, and the use case's own named steps. */
 export function gateWords(r: AddRequest): string {
   const held = [r.shows.gate_at, ...r.shows.gates.map((g) => g.at_or_above)].filter(Boolean);
@@ -53,6 +69,7 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
   const s = r.shows;
   const head: [string, ReactNode][] = [
     ["What it is", `${KIND_NAME[r.kind][0].toUpperCase()}${KIND_NAME[r.kind].slice(1)}`],
+    ...(r.listed ? [["For the listed use case", r.listed.name] as [string, ReactNode]] : []),
     ["Owner", who(r.owner)],
     ["Team", r.team.map((p) => p.name || p.email).join(", ") || "Nobody"],
   ];
@@ -61,13 +78,17 @@ export function requestRows(r: AddRequest): [string, ReactNode][] {
     return [
       ...head,
       ["Who gets access", s.access.length ? <Lines key="a" lines={s.access.map((a) => `${who(a)}: ${s.roles.find((x) => x.name === a.role)?.label ?? a.role}, ${a.where.join(", ") || "place not said"}`)} /> : "Nobody yet"],
+      ...(s.owner_gets ? [["The owner gets", s.owner_gets.role ? `${s.roles.find((x) => x.name === s.owner_gets?.role)?.label ?? s.owner_gets.role}${s.owner_gets.where ? `, ${s.owner_gets.where}` : ""}` : "A role once an access admin picks one"] as [string, ReactNode]] : []),
       ["Roles", s.roles.map((x) => x.label).join(", ") || "None"],
       ["People sign in at", s.sign_in ? <Lines key="s" lines={s.sign_in.redirect_uris} /> : "No sign-in"],
+      ...(s.sign_in?.post_logout_redirect_uris.length ? [["After signing out", <Lines key="o" lines={s.sign_in.post_logout_redirect_uris} />] as [string, ReactNode]] : []),
+      ...(s.sign_in?.backchannel_logout_uri ? [["Sign-out notices", s.sign_in.backchannel_logout_uri] as [string, ReactNode]] : []),
+      ...(s.sign_in?.home_url ? [["Home page", s.sign_in.home_url] as [string, ReactNode]] : []),
       ...tail,
     ];
   return [
     ...head,
-    ["Models", s.models.length ? s.models.join(", ") : "Any model offered"],
+    ["Models", modelWords(r)],
     ["Limits", limitsWords(r)],
     ["Rules asked for", s.screening_mode ? MODE_LABEL[s.screening_mode] : "Not said"],
     ["Tools", s.tools.length ? s.tools.map((t) => (t.risk ? `${t.name} (${t.risk})` : t.name)).join(", ") : "None"],
@@ -180,12 +201,11 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
   const approve = () => act("approve", () => answerRequest(r.id, { decision: "approve", digest: r.digest, ...(agent && mode ? { screening_mode: mode } : {}), ...(day && Number(amount) !== day.amount_usd ? { cost_per_day_usd: Number(amount) } : {}) }));
   const refuse = () => act("refuse", () => answerRequest(r.id, { decision: "reject", digest: r.digest, reason: reason.trim() }));
   const chip = STATE_CHIP[r.state];
-  const makes = agent ? "One approval covers the agent, its use case and its team." : "One approval covers the app, its sign-in, its team and the access below.";
   const edits = Boolean(onEdit) && r.you.can_edit && (r.kind === "agent" || r.kind === "webapp");
   return (
     <DrillModal
       title={r.name}
-      subtitle={answers ? makes : undefined}
+      subtitle={answers ? coversLine(r) : undefined}
       actions={<Chip tone={chip.tone}>{chip.word}</Chip>}
       size="lg"
       onClose={() => !busy && onClose()}
