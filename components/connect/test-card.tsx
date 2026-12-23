@@ -6,8 +6,15 @@ import { said, testConnection, type Check, type ConnectPage, type TestResult } f
 import { Bone, Button, ButtonLink, Card, CardHead, Chip, Icon, MONO, StepLine, Well, type ChipTone } from "../kit/primitives";
 import { CheckChip, Code, Copy, Failed, HINT, Line, Lines, PAD, SMALL, exact, localTimes, whoText } from "./parts";
 
+/** What an outcome was about: the keys that work and the place. With any of it changed, an earlier green proves nothing and is dropped. */
+export const testedOf = (page: ConnectPage): string => [page.placement ?? "", ...(page.keys ?? []).map((k) => `${k.id} ${k.state}`)].join("|");
+
 /** Test: one button here, one command where the app runs, and the same one answer from both. */
-export function TestCard({ page, primary }: { page: ConnectPage; primary: boolean }) {
+export function TestCard(props: { page: ConnectPage; primary: boolean }) {
+  return <Tested key={testedOf(props.page)} {...props} />;
+}
+
+function Tested({ page, primary }: { page: ConnectPage; primary: boolean }) {
   const [state, setState] = useState<{ busy: boolean; got: TestResult | null; error: string }>({ busy: false, got: null, error: "" });
   const { busy, got, error } = state;
   const run = () => {
