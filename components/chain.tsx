@@ -13,6 +13,7 @@ import { DigestChip } from "./digest-chip";
 import { Figures, Section } from "./section";
 import { GroupHeader } from "./page-tabs";
 import { DrillLink, useDrill } from "./drill";
+import { holds, useSession } from "@/lib/use-session";
 import { soon } from "@/lib/soon";
 import { AgentPick } from "./access/agent-pick";
 import { getRetention, verifyLedger, verifyRun, type ChainReading, type LedgerBreak, type LedgerRow, type LedgerVerification, type RetentionView, type RunVerification } from "@/lib/api/assurance";
@@ -423,10 +424,25 @@ function LedgerPage() {
   );
 }
 
+/** The check of the whole record, asked for only by who may run it: a refused read goes on the audit trail. */
+function LedgerGate() {
+  const { session, loaded } = useSession();
+  if (!loaded || (session && !holds(session, "audit.read")))
+    return (
+      <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-5 py-7">
+        <GroupHeader group="assurance" tab="ledger">
+          Checks every run&rsquo;s hash chain and the audit trail.
+        </GroupHeader>
+        <p className="m-0 text-[12.5px] text-dim">{loaded ? "Only someone who may read the audit trail can check the record, such as an auditor." : "Reading…"}</p>
+      </div>
+    );
+  return <LedgerPage />;
+}
+
 export function LedgerView() {
   return (
     <Suspense>
-      <LedgerPage />
+      <LedgerGate />
     </Suspense>
   );
 }
