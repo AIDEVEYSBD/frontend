@@ -183,3 +183,11 @@ describe("inbox kind sso_app, a sign-in app change (W3-approvals-ui-A-50)", () =
     expect(sent[0].body).toMatchObject({ decision: "approve" });
   });
 });
+
+/* Owner, 23-12: a live web app's new sign-in address waits for a second admin, who reads it beside the one it replaces. */
+it("a change of a live app's sign-in shows the address it replaces", () => {
+  const subject = { protocol: "oidc", op: "patch", client_id: "sso_1", app: "desk", expected_version: 2, reason: "moved",
+    fields: { redirect_uris: ["https://new.example.com/cb"] }, was: { redirect_uris: ["https://desk.example.com/cb"] } };
+  const t = textOf(html(createElement(GovernanceDialog, { item: change("ar-was", subject, "Sign-in change") as never, ...noop })));
+  expect(t).toMatch(/What changes.*https:\/\/new\.example\.com\/cb.*As it is now.*https:\/\/desk\.example\.com\/cb/);
+});

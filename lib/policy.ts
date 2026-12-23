@@ -36,6 +36,7 @@ export const TARGET_LABEL: Record<string, string> = {
   attestation: "Attestation period",
   peer: "Peer data classes",
   limit: "Limit",
+  limit_raise: "Raise of a reached limit",
   budget: "Budget",
   tool_budget: "Tool budget",
   egress_hosts: "Allowed egress hosts",
