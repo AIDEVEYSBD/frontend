@@ -111,7 +111,9 @@ const fieldLabel = "text-[11.5px] font-medium text-dim";
  * model fails, and its limits. Every model is picked from the deployment's offer (GET /api/config); a name the
  * deployment no longer offers stays, marked, so a save never drops it unseen.
  */
-function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, onLimitText, restrict, onRestrict, daily, onDaily }: {
+function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, onLimitText, restrict, onRestrict, daily, onDaily, unread }: {
+  /** Its stored limits can't be read: a save sets them again. */
+  unread: boolean;
   /** The daily limit, when it stands under Run limits: shown here, changed there. */
   daily: DailyLimit | null;
   onDaily: () => void;
@@ -230,6 +232,7 @@ function ModelRouting({ draft, onChange, catalogue, catalogueError, limitText, o
         {problem && <span className="text-[11.5px] text-err md:col-span-2">{problem}</span>}
       </div>
       <div className="grid gap-x-5 gap-y-3 border-t border-line px-3 pt-3 pb-3 sm:grid-cols-3">
+        {unread && <span role="alert" className="text-[11.5px] text-err sm:col-span-3">The stored limits can&apos;t be read, so its calls are refused. Saving sets them again.</span>}
         {LIMITS.map(({ name, label, whole }) => {
           const t = limitText[name];
           const bad = t === null ? "" : limitProblem(t, whole);
@@ -387,6 +390,8 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
       setReason("");
       setEffective("");
       setProposals((n) => n + 1);
+      // The page behind says what waits.
+      void onSaved();
     } catch (e) {
       await refused(e);
     } finally {
@@ -454,7 +459,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
             )}
           </div>
         </section>
-        <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} daily={awaiting ? null : elsewhere} onDaily={() => void onSaved()} />
+        <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} daily={awaiting ? null : elsewhere} onDaily={() => void onSaved()} unread={agent.limits_unread === true} />
         {reviewing && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
         <ScreeningProfile agent={agent} awaiting={awaiting} onSaved={onSaved} onDirty={onScreeningDirty} />
         <DiagnoseBlocks agent={agent} awaiting={awaiting} onSaved={onSaved} />

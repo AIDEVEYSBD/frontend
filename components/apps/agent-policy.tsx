@@ -20,6 +20,7 @@ import { detectorsOf, effectiveFlags, flaggedSummary } from "@/lib/screening-det
 import { dailyLimitOf, dailyLimitWords, setElsewhere } from "@/lib/daily-limit";
 import { LIMIT_KEY, unsetWords, type AppLimits } from "@/lib/limits-page";
 import { useAppLimits } from "../limits/app-edit";
+import { WaitingLimits } from "../limits/waiting";
 import { LIMITS, gateLine, limitWords, modelWords } from "@/lib/agent-policy-view";
 import type { AttachedRow } from "@/lib/attached";
 import { useMayApprove } from "@/lib/may-answer";
@@ -86,7 +87,7 @@ export function policyRows(a: AttachedRow, controls: ScreeningControls | null, c
     ["Default model", modelWords(a.model ?? "", null)],
     ["Models it may name", (a.models ?? []).length ? (a.models ?? []).join(", ") : "Any offered"],
     ["If a model fails", (a.fallbacks ?? []).length ? (a.fallbacks ?? []).map((f, i) => `${i + 1}. ${f}`).join("  ") : "Nothing else is tried"],
-    ["Limits", LIMITS.filter(({ name }) => name !== "cost_per_day_usd" || !setElsewhere(daily)).map(({ name, label }) => `${label}: ${name === "cost_per_day_usd" && daily?.default ? dailyLimitWords(daily) : a.limits?.[name] ? limitWords(name, a.limits[name]) : unsetWords(now, LIMIT_KEY[name])}`).join(" · ")],
+    ["Limits", a.limits_unread ? <span key="limits" className="text-err">Can&apos;t be read, so its calls are refused. Set them again under Edit policy.</span> : LIMITS.filter(({ name }) => name !== "cost_per_day_usd" || !setElsewhere(daily)).map(({ name, label }) => `${label}: ${name === "cost_per_day_usd" && daily?.default ? dailyLimitWords(daily) : a.limits?.[name] ? limitWords(name, a.limits[name]) : unsetWords(now, LIMIT_KEY[name])}`).join(" · ")],
   ];
 }
 
@@ -182,6 +183,7 @@ export function AgentPolicy({ id, name, retired, onChanged, onBlocked }: { id: s
         {gate.off && !retired && <p className="m-0 text-[12px] text-dim">{gate.why}</p>}
         <section className="rounded-md border border-line bg-surface px-4 py-3">
           <ReviewRows rows={setElsewhere(daily) ? [...rows, ["Dollars a day", <RunLimitLine key="day" daily={daily} onChanged={() => void changed()} />]] : rows} />
+          <WaitingLimits app={limits} />
         </section>
       </section>
       {!retired && <DailyLimitBlock id={a.id} name={name} version={a} onEdit={gate.off ? undefined : () => setEditing(true)} onChanged={() => void changed()} />}

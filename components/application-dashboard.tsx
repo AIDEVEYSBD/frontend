@@ -4,7 +4,9 @@ import { BlockAsk } from "./apps/unblock";
 import { DailyLimitBlock } from "./apps/daily-limit";
 import { RunLimitLine } from "./apps/run-limit-line";
 import { EditAppLimit, useAppLimits } from "./limits/app-edit";
-import { unsetWords, type AppLimits } from "@/lib/limits-page";
+import { WaitingLimits } from "./limits/waiting";
+import { unreadApp, unsetWords, type AppLimits } from "@/lib/limits-page";
+import { useSession } from "@/lib/use-session";
 import { ShellPageHeader } from "@/components/shell/header";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -569,12 +571,13 @@ function ConversationTable({ rows, loaded, failed = "", opening, onOpen }: { row
 }
 
 /** A chatbot's or RAG app's policy as its record's Policy tab reads it: one row per field, a limit it does not set said as the default that holds. */
-export function appPolicyRows(cls: Application["class"], p: Application["policy"], daily: DailyLimit | null = null, /** Its limits as they stand, defaults included; null when they are not read. */ now: AppLimits | null = null): [string, string][] {
+export function appPolicyRows(cls: Application["class"], p: Application["policy"], daily: DailyLimit | null = null, /** Its limits as they stand, defaults included; null when they are not read. */ now: AppLimits | null = null, /** Its limits that are stored damaged. */ unread: string[] = []): [string, string][] {
+  const damaged = "Can't be read, so its calls are refused. Set it again.";
   const rows: [string, string][] = [
     ["Data class", p.data_class],
     ["Models it may name", p.models.join(", ") || "None"],
-    ["Requests a minute", p.rate_per_minute === null ? unsetWords(now, "calls_per_minute") : p.rate_per_minute.toLocaleString("en-GB")],
-    ["Budget", p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : daily ? dailyLimitWords(daily) : unsetWords(now, "usd_per_day")],
+    ["Requests a minute", unread.includes("rate_per_minute") ? damaged : p.rate_per_minute === null ? unsetWords(now, "calls_per_minute") : p.rate_per_minute.toLocaleString("en-GB")],
+    ["Budget", unread.includes("budget") ? damaged : p.budget ? `${money(p.budget.amount_usd)} a ${p.budget.period}` : daily ? dailyLimitWords(daily) : unsetWords(now, "usd_per_day")],
   ];
   if (cls === "rag") rows.push(["Knowledge stores", p.knowledge_stores.join(", ") || "None"]);
   return rows;
@@ -582,7 +585,10 @@ export function appPolicyRows(cls: Application["class"], p: Application["policy"
 
 /** The policy's rows, with the way to change its two limits beside them, for whoever may. */
 function PolicyLimits({ app, removed, onChanged }: { app: Application; removed: boolean; onChanged: () => void }) {
-  const { app: now, reload } = useAppLimits(app.id);
+  const { app: read, reload } = useAppLimits(app.id);
+  const { can } = useSession();
+  // The Limits page can't list an app whose stored limits are damaged; they are set again here all the same.
+  const now = app.unread?.length ? unreadApp(app.id, app.name, "application", can("configure")) : read;
   const daily = dailyLimitOf(app.daily_limit);
   const done = () => {
     reload();
@@ -590,19 +596,22 @@ function PolicyLimits({ app, removed, onChanged }: { app: Application; removed: 
   };
   const edits: Record<string, string> = removed ? {} : { "Requests a minute": "calls_per_minute", ...(setElsewhere(daily) ? {} : { Budget: "usd_per_day" }) };
   return (
-    <ReviewRows
-      rows={appPolicyRows(app.class, app.policy, daily, now).map(([k, v]) => [
-        k,
-        edits[k] ? (
-          <span key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {v}
-            <EditAppLimit app={now} limitKey={edits[k]} onDone={done} />
-          </span>
-        ) : (
-          v
-        ),
-      ])}
-    />
+    <>
+      <ReviewRows
+        rows={appPolicyRows(app.class, app.policy, daily, now, app.unread).map(([k, v]) => [
+          k,
+          edits[k] ? (
+            <span key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {v}
+              <EditAppLimit app={now} limitKey={edits[k]} onDone={done} />
+            </span>
+          ) : (
+            v
+          ),
+        ])}
+      />
+      <WaitingLimits app={now} />
+    </>
   );
 }
 

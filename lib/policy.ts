@@ -336,7 +336,7 @@ function sortedLimits(limits: Record<string, unknown>): Record<string, number> {
 }
 
 export function attachedSplit(
-  row: { grants: string[]; gate_at: string; injection: string; secret_name?: string | null; model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, unknown>; diagnose_blocks?: boolean },
+  row: { grants: string[]; gate_at: string; injection: string; secret_name?: string | null; model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, unknown>; limits_unread?: boolean; diagnose_blocks?: boolean },
   draft: { grants: string[]; gate_at: string; injection: string; secret_name: string; model?: string; models?: string[]; fallbacks?: string[]; limits?: Record<string, unknown>; diagnose_blocks?: boolean },
 ): { reviewed: Record<string, unknown>; direct: { injection?: string; secret_name?: string } } {
   const reviewed: Record<string, unknown> = {};
@@ -346,7 +346,8 @@ export function attachedSplit(
   if (draft.model !== undefined && draft.model !== (row.model ?? "")) reviewed.model = draft.model;
   if (draft.models !== undefined && draft.models.join() !== (row.models ?? []).join()) reviewed.models = draft.models;
   if (draft.fallbacks !== undefined && draft.fallbacks.join() !== (row.fallbacks ?? []).join()) reviewed.fallbacks = draft.fallbacks;
-  if (draft.limits !== undefined && JSON.stringify(sortedLimits(draft.limits)) !== JSON.stringify(sortedLimits(row.limits ?? {}))) reviewed.limits = sortedLimits(draft.limits);
+  // Stored limits that can't be read are set again by any save of them, Saros's default included.
+  if (draft.limits !== undefined && (row.limits_unread || JSON.stringify(sortedLimits(draft.limits)) !== JSON.stringify(sortedLimits(row.limits ?? {})))) reviewed.limits = sortedLimits(draft.limits);
   // Diagnosing a blocked call doubles what such a call costs, so it is reviewed like the limits (brief 67).
   if (draft.diagnose_blocks !== undefined && draft.diagnose_blocks !== (row.diagnose_blocks ?? false)) reviewed.diagnose_blocks = draft.diagnose_blocks;
   const direct: { injection?: string; secret_name?: string } = {};

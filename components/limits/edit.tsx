@@ -95,7 +95,14 @@ export function LimitDialog({ limit, onClose, onDone }: { limit: Limit; onClose:
         </Labelled>
       )}
       <Text label="Reason (optional)" value={reason} onChange={setReason} />
-      {limit.source === "set" && (
+      {limit.removable && (
+        <span>
+          <Button variant="secondary" h={28} disabled={busy} onClick={() => void send(null)}>
+            Remove this limit
+          </Button>
+        </span>
+      )}
+      {limit.source === "set" && !limit.removable && (
         <span>
           <Button variant="secondary" h={28} disabled={busy} onClick={() => void send(null)}>
             Back to starting value ({numberWords(limit.start, limit.unit)})

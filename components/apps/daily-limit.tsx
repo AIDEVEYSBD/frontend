@@ -75,7 +75,8 @@ function Reading() {
 export function SpendingView({ s, onEdit, onChanged }: { s: Spending; onEdit?: () => void; onChanged?: () => void }) {
   return (
     <div className="flex flex-col rounded-md border border-line bg-surface">
-      {s.limits.length === 0 && <p className="m-0 px-4 py-3 text-[12.5px] text-dim">This app has no limit of its own.</p>}
+      {s.unread && <p role="alert" className="m-0 border-b border-line px-4 py-3 text-[12.5px] text-err last:border-b-0">Its own limits can&apos;t be read, so its calls are refused. A platform admin must set them again.</p>}
+      {s.limits.length === 0 && !s.unread && <p className="m-0 px-4 py-3 text-[12.5px] text-dim">This app has no limit of its own.</p>}
       {s.limits.map((l) => (
         <LimitRow key={l.key} l={l} alone={s.limits.length === 1} raisers={s.raisers} onEdit={onEdit} onChanged={onChanged} />
       ))}

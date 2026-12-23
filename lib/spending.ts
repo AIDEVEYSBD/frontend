@@ -35,6 +35,8 @@ export interface Spending {
   name: string;
   as_of: string;
   limits: OwnLimit[];
+  /** What is stored as its limits can't be read: its calls are refused until they are set again. */
+  unread: boolean;
   counting_since: string;
   restarted_by: string;
   restarted_used_usd: number | null;
@@ -79,6 +81,7 @@ export function spendingOf(body: unknown): Spending {
     name: text(o.name),
     as_of: text(o.as_of),
     limits,
+    unread: o.unread === true,
     counting_since: text(o.counting_since),
     restarted_by: text(o.restarted_by),
     restarted_used_usd: num(o.restarted_used_usd),

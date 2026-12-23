@@ -39,8 +39,20 @@ const RESTART_FIELD: Record<string, { label: string; words: (v: unknown) => stri
   used_usd: { label: "Used when asked", words: (v) => (typeof v === "number" ? amountWords("cost_usd", v) : "not recorded") },
 };
 
-/** One field of a restart (`spend_restart`) in words; null for any other kind of change or field. */
+const RULE_UNIT: Record<string, string> = { calls: "tool calls", seconds: "seconds of tool calls", cost_usd: "dollars of tool calls", call_seconds: "seconds for one tool call" };
+
+/** A tool limit a person set, in words: "2 tool calls of desk.* a day, for every app". */
+function ruleWords(v: unknown): string {
+  const r = obj(v);
+  if (typeof r.amount !== "number") return "removed";
+  const tool = text(r.tool);
+  const per = r.metric === "call_seconds" ? "" : r.window_kind === "run" ? " in one run" : ` a ${text(r.window_kind)}`;
+  return `${r.amount.toLocaleString("en-GB")} ${RULE_UNIT[text(r.metric)] ?? text(r.metric)}${tool && tool !== "*" ? ` of ${tool}` : ""}${per}, for ${r.workload_id === "*" ? "every app" : text(r.workload_id)}`;
+}
+
+/** One field of a restart (`spend_restart`) or of a tool limit in words; null for any other kind of change or field. */
 export function restartField(kind: string, field: string): { label: string; words: (v: unknown) => string } | null {
+  if (kind === "tool_budget" && field === "rule") return { label: "Limit", words: ruleWords };
   return kind === "spend_restart" ? (RESTART_FIELD[field] ?? null) : null;
 }
 

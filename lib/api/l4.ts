@@ -96,6 +96,8 @@ export interface Application {
   policy: Policy;
   /** The service's sentence when it could not read the stored policy, else "". `policy` then holds nothing of it: say this in its place. */
   unreadable: string;
+  /** Its limits that can't be read (`budget`, `rate_per_minute`): its calls are refused until they are set again. */
+  unread?: string[];
   blocked: boolean;
   block: { reason: string; by: string; at: string } | null;
   created_at: string;
@@ -325,6 +327,7 @@ export function applicationOf(v: ApplicationView | Rec): Application {
     source: a.source === "application" ? "application" : "workflow",
     policy: policyOf(a.policy),
     unreadable: str(a.unreadable) || (a.source === "application" && !(a.policy && typeof a.policy === "object") ? "Its policy could not be read." : ""),
+    unread: Array.isArray(a.unread) ? a.unread.map(str).filter(Boolean) : [],
     blocked: a.blocked === true,
     block: block ? { reason: str(block.reason), by: str(block.by), at: str(block.at) } : null,
     created_at: str(a.created_at),

@@ -38,6 +38,8 @@ export interface Limit {
   atAdd: boolean;
   editable: boolean;
   mayEdit: boolean;
+  /** One a person added: it can be taken away, and has no starting value. */
+  removable: boolean;
   note: string;
   /** Why it cannot be changed here. */
   fixed: string;
@@ -83,6 +85,7 @@ export function settingsOf(body: unknown): Settings {
       atAdd: l.at_add === true,
       editable: l.editable === true,
       mayEdit: l.editable === true && l.may_edit === true,
+      removable: l.removable === true,
       note: str(l.note),
       fixed: str(l.fixed),
       unit: str(l.unit),
@@ -326,7 +329,7 @@ export function numberWords(value: number | null, unit: string): string {
 export const exactWords = (value: number | null, unit: string): string => (unit === "bytes" && value !== null && !Number.isInteger(tidy((value / (bytesScale(value).by)) * 10)) ? `${figure(value)} bytes` : "");
 
 /** The number in force, or what 0 means where 0 switches the limit off. */
-export const inForceWords = (l: Pick<Limit, "value" | "unit" | "off">): string => (l.value === 0 && l.off ? l.off : numberWords(l.value, l.unit));
+export const inForceWords = (l: Pick<Limit, "value" | "unit" | "off">): string => (l.value === null ? "Can't be read" : l.value === 0 && l.off ? l.off : numberWords(l.value, l.unit));
 
 /** What happens at the limit, as chosen; the words a choice is offered in. */
 export const ACT_WORDS: Record<string, string> = { alert: "Alert only", raise: "Alert only", hold: "Hold for a person", stop: "Stop" };
@@ -408,6 +411,18 @@ export const lowestOf = (a: AppLimits): AppLimit | null => (a.lowest ? (a.limits
 
 /** The number in force: an approver's raise while it lasts. */
 export const nowInForce = (l: Pick<AppLimit, "value" | "raisedTo">): number | null => l.raisedTo ?? l.value;
+
+/** An app whose stored limits can't be read, as the edit dialogs take one: nothing is known of its numbers, and setting one replaces what is stored. */
+export function unreadApp(id: string, name: string, kind: string, mayEdit: boolean): AppLimits {
+  const one = (key: string, title: string, unit: string, field: string): AppLimit => ({
+    key, name: title, unit, value: null, own: true, default: null, at: "", metric: "", window: "", act: "", used: null, left: null, reached: false, roomAt: "", raisedTo: null, uncounted: 0,
+    restartable: false, setIn: "policy", field, limitId: "", waiting: null,
+  });
+  return {
+    id, name, kind, approved: false, signin: "", policy: { limits: null, rate: null, budget: null }, countingSince: "", lowest: "", mayEdit,
+    limits: [one("usd_per_day", "Dollars", "USD", "budget"), one("calls_per_minute", "Calls a minute", "a minute", "rate_per_minute")],
+  };
+}
 
 /** What holds for an app without a number of its own: "$16,000 by default, alert only". Never "no limit": there is always one. */
 export const defaultWords = (l: Pick<AppLimit, "value" | "unit" | "at">): string => `${numberWords(l.value, l.unit)} by default${l.at === "Alert only" ? ", alert only" : ""}`;

@@ -2,9 +2,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/shell";
+import type { AttachedRow } from "@/lib/attached";
+import { attachedSplit } from "@/lib/policy";
+import { restartField } from "@/lib/waiting";
 import {
   OPEN_FIRST, startsRefusing, appsOf, appsShown, atWords, changeBody, differs, exactWords, fromTyped, grouped, inForceWords, limitsReadOf, lowestOf, movedTo, nowOf, numberWords, policyChange,
-  policyField, scaleFor, scalesOf, settingsOf, sourceWords, typedIn, typedProblem, usedWords, waitingHref, waitingWords, type Limit,
+  policyField, scaleFor, scalesOf, settingsOf, sourceWords, typedIn, typedProblem, unreadApp, usedWords, waitingHref, waitingWords, type Limit,
 } from "@/lib/limits-page";
 
 const me = { permissions: ["view", "configure"] as string[] };
@@ -23,6 +26,9 @@ vi.mock("@/components/shell/resource", () => ({
 }));
 const { AppCard, GroupCard, LimitRows, LimitsView, UNREADABLE } = await import("@/components/limits/view");
 const { mayChange } = await import("@/components/limits/app-edit");
+const { WaitingLimits } = await import("@/components/limits/waiting");
+const { policyRows } = await import("@/components/apps/agent-policy");
+const { appPolicyRows } = await import("@/components/application-dashboard");
 
 const row = (more: object = {}) => ({
   key: "runs_at_once", name: "Runs one app may have open", group: "runs", at: "Refused", whole: true, off: "", acts: [], act: null, at_add: false, editable: true, may_edit: true, note: "", fixed: "",
@@ -67,6 +73,8 @@ describe("a limit's number in words", () => {
     [300, "seconds", "5 minutes"], [86400, "seconds", "24 hours"], [2592000, "seconds", "30 days"], [1440, "minutes", "24 hours"], [3000, "milliseconds", "3 seconds"], [1, "searches", "1 search"], [45, "seconds", "45 seconds"], [90, "seconds", "90 seconds"], [60, "minutes", "1 hour"], [6, "hours", "6 hours"], [1, "days", "1 day"],
     [1, "tries", "1 try"], [100, "entries", "100 entries"], [1, "runs", "1 run"], [null, "runs", "not known"],
   ])("%s %s reads %s", (value, unit, words) => expect(numberWords(value, unit)).toBe(words));
+
+  it("a stored amount that can't be read says so, never a number", () => expect(inForceWords({ value: null, unit: "USD", off: "" })).toBe("Can't be read"));
 
   it("says the exact bytes only where the words round them", () => {
     expect(exactWords(1_300_000, "bytes")).toBe("1,300,000 bytes");
@@ -251,5 +259,40 @@ describe("the page", () => {
     expect(a.limits.map((l) => mayChange(a, l, false))).toEqual([true, true, false, false]);
     expect(a.limits.map((l) => mayChange(a, l, true))).toEqual([true, true, true, false]);
     expect(a.limits.map((l) => mayChange({ ...a, mayEdit: false }, l, false))).toEqual([false, false, false, false]);
+  });
+});
+
+describe("an app's own page", () => {
+  it("says what waits on a limit, with a link to the request, and nothing when nothing waits", () => {
+    const one = appsOf({ apps: [app()] }).apps[0];
+    expect(renderToStaticMarkup(createElement(WaitingLimits, { app: one }))).toBe("");
+    one.limits[0].waiting = { change: "pc-9", by: "Ana Roy", value: 250, act: "", request: false };
+    const html = renderToStaticMarkup(createElement(WaitingLimits, { app: one }));
+    expect(html).toContain("pc-9");
+    expect(text(createElement(WaitingLimits, { app: one }))).toContain("Dollars a day Waiting: $250");
+  });
+
+  it("limits that can't be read are said as that, and any save sets them again", () => {
+    const agent = { id: "sast", grants: [], gate_at: "", injection: "block", models: [], fallbacks: [], limits: {}, limits_unread: true } as unknown as AttachedRow;
+    const said = policyRows(agent, null, "", null).find(([k]) => k === "Limits")![1];
+    expect(text(createElement("div", null, said))).toContain("Can't be read, so its calls are refused");
+    const draft = { grants: [], gate_at: "", injection: "block", secret_name: "", limits: {} };
+    expect(attachedSplit(agent, draft).reviewed).toEqual({ limits: {} });
+    expect(attachedSplit({ ...agent, limits_unread: false }, draft).reviewed).toEqual({});
+    const rows = appPolicyRows("chatbot", { data_class: "internal", models: [], rate_per_minute: null, budget: null, knowledge_stores: [] } as unknown as Parameters<typeof appPolicyRows>[1], null, null, ["budget"]);
+    expect(rows.find(([k]) => k === "Budget")![1]).toContain("Can't be read");
+    expect(rows.find(([k]) => k === "Requests a minute")![1]).not.toContain("Can't be read");
+    const now = unreadApp("bot", "Help bot", "application", true);
+    expect(now.limits.every((l) => mayChange(now, l, false))).toBe(true);
+    expect(policyChange(now, "budget", null, "day")).toEqual({ proposed: { budget: null }, read: { budget: null } });
+  });
+
+  it("a tool limit a person set can be removed, and its change reads in words", () => {
+    const [l] = settingsOf({ ...BODY, limits: [row({ key: "tool_rule:tb-1", removable: true, source: "set" })] }).limits;
+    expect(l.removable).toBe(true);
+    const words = restartField("tool_budget", "rule")!.words;
+    const rule = { workload_id: "*", tool: "desk.*", metric: "calls", window_kind: "day", amount: 2000 };
+    expect(words(rule)).toBe("2,000 tool calls of desk.* a day, for every app");
+    expect(words(null)).toBe("removed");
   });
 });

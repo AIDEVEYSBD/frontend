@@ -4,8 +4,8 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  OPEN_FIRST, appsOf, appsShown, atWords, countWords, exactWords, grouped, inForceWords, lowestOf, nowInForce, numberWords, settingsOf, sourceWords, usedWords, waitingHref, waitingWords,
-  type AppLimit, type AppLimits, type Apps, type Group, type Limit, type Settings, type Waiting,
+  OPEN_FIRST, appsOf, appsShown, atWords, countWords, exactWords, grouped, inForceWords, lowestOf, nowInForce, numberWords, settingsOf, sourceWords, usedWords, waitingWords,
+  type AppLimit, type AppLimits, type Apps, type Group, type Limit, type Settings,
 } from "@/lib/limits-page";
 import { recordHref } from "@/lib/agent-link";
 import { useSession } from "@/lib/use-session";
@@ -15,13 +15,13 @@ import { useToast } from "../kit/Toast";
 import { Empty, HINT, RowBones } from "../access/manage/parts";
 import { countingSince } from "../apps/daily-limit";
 import { ReadState } from "../security/area";
-import { ChangeLink } from "../policy";
 import { Pick } from "../select";
 import { PageBody } from "../shell/page";
 import { ShellPageHeader } from "../shell/header";
 import { useResource, type Resource } from "../shell/resource";
 import { AppLimitEdit, RestartCount, appsPath, endedWords, mayChange } from "./app-edit";
 import { LimitDialog, type Ended } from "./edit";
+import { WaitingChip } from "./waiting";
 import { stamp } from "@/lib/when";
 
 /**
@@ -98,25 +98,6 @@ function useSaid(reload: () => void): (ended: Ended) => void {
       reload();
     },
     [show, reload],
-  );
-}
-
-/** What waits, linked to where it is answered. */
-function WaitingChip({ waiting, words }: { waiting: Waiting; words: string }) {
-  const chip = <Chip tone="warn">{words}</Chip>;
-  const title = waiting.by ? `Asked by ${waiting.by}` : undefined;
-  return (
-    <span title={title} data-waiting={waiting.change}>
-      {waiting.request ? (
-        <Link href={waitingHref(waiting)} className="focusable rounded-sm">
-          {chip}
-        </Link>
-      ) : (
-        <ChangeLink id={waiting.change} className="focusable rounded-sm">
-          {chip}
-        </ChangeLink>
-      )}
-    </span>
   );
 }
 
