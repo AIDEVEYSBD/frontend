@@ -63,3 +63,15 @@ describe("totals when a policy register was not read and its rows are missing al
     expect([t.blocked.partial, t.fired.partial, t.spend.partial]).toEqual([true, true, true]);
   });
 });
+
+describe("a call the model gave no token count for", () => {
+  const spend = { calls: 3, cost_usd: 1.5, unpriced_calls: 1, tokens_unknown_calls: 1 };
+  it("does not read as a missing price", () => {
+    const f = totalsOf([], undefined, spend).spend;
+    expect(f).toMatchObject({ partial: false, note: "1 call stopped or without a token count" });
+    expect(totalsOf([], undefined, { ...spend, cost_usd: null }).spend.value).toBe("not known");
+  });
+  it("leaves a call that has no price as it was", () => {
+    expect(totalsOf([], undefined, { ...spend, unpriced_calls: 2 }).spend).toMatchObject({ partial: true, note: "1 call with no price set" });
+  });
+});
