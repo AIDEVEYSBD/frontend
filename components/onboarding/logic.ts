@@ -87,7 +87,8 @@ export interface Draft {
   stores: string[];
   /* screening */
   preset: string;
-  screeningMode: ScreeningMode;
+  /** What it asks for; empty: nothing asked. The person who approves it chooses either way. */
+  screeningMode: ScreeningMode | "";
   /* limits */
   rpm: string;
   tokensPerDay: string;
@@ -144,7 +145,7 @@ export function emptyDraft(kind: Kind, owner = ""): Draft {
     answers: "text",
     stores: [],
     preset: "",
-    screeningMode: "enforce",
+    screeningMode: "",
     rpm: "",
     tokensPerDay: "",
     costPerDay: "",
@@ -375,12 +376,12 @@ export function unpriced(d: Draft, models: CatalogueModel[] | null): string[] {
 
 /* ═══════════════════ request bodies ═══════════════════ */
 
-/** The screening fields of a policy: the preset's softened controls and, only when monitor is chosen, the mode (stored only when set). */
+/** The screening fields of a policy: the preset's softened controls and the mode it asks for, only when one is picked (stored only when set). */
 export function screeningFields(d: Draft, presets: { name: string; screening: Record<string, "flag" | "block"> }[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const preset = presets.find((p) => p.name === d.preset);
   if (preset) out.screening = preset.screening;
-  if (d.screeningMode === "monitor") out.screening_mode = "monitor";
+  if (d.screeningMode) out.screening_mode = d.screeningMode;
   return out;
 }
 
@@ -437,9 +438,9 @@ export function applicationBody(d: Draft): Record<string, unknown> {
     data_class: d.ceiling,
     rate_per_minute: positive(d.rpm),
     budget: budget ? { amount_usd: budget, period: d.budgetPeriod } : null,
-    // Presets soften an agent's controls; an application's policy takes none. The mode is sent only when monitor is
-    // chosen, so the service, not the console, says whether it takes one.
-    ...(d.screeningMode === "monitor" ? { screening_mode: "monitor" } : {}),
+    // Presets soften an agent's controls; an application's policy takes none. The mode is sent only when one
+    // is picked, so the service, not the console, says whether it takes one.
+    ...(d.screeningMode ? { screening_mode: d.screeningMode } : {}),
   };
   if (rag) policy.knowledge_stores = d.stores;
   else {
@@ -649,6 +650,8 @@ export interface UseCaseGateWire {
 
 /* ═══════════════════ what a new key may do ═══════════════════ */
 
+const REFUSED_UNTIL = "Its calls are refused until a platform admin approves it. You can test its connection now.";
+
 /**
  * The one line the result screen and the status page say about a new key. An agent's key works once its attachment is
  * approved. An application's follows the deployment's `application_approval` control (RW-34): `record`, it works now and
@@ -657,9 +660,9 @@ export interface UseCaseGateWire {
  */
 export function keyLine(kind: Kind, approvedNow: boolean, appApproval: "record" | "enforce" | null): string {
   if (approvedNow) return "It works now.";
-  if (kind === "agent") return "It works once the attachment is approved.";
+  if (kind === "agent") return REFUSED_UNTIL;
   if (appApproval === "record") return "It works now; its approval is recorded and shown until someone gives it.";
-  if (appApproval === "enforce") return "It is refused until the application is approved.";
+  if (appApproval === "enforce") return REFUSED_UNTIL;
   return "Whether it works before approval is the deployment's application_approval control, which this service does not list.";
 }
 

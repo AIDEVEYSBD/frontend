@@ -119,16 +119,15 @@ export interface Move {
   why: string;
 }
 
-/** What may be done to a change now, by whom. Permission is the button's own; this is the change's state and separation of duties. */
-export function movesOf(c: Pick<PolicyChange, "state" | "proposed_by">, who: Who | null): { approve: Move; reject: Move; rollback: Move } {
-  const mine = signedBy(c.proposed_by, who);
+/** What may be done to a change now. `barred`: why this person may not approve it, in the service's words ("" when they may; lib/may-answer). */
+export function movesOf(c: Pick<PolicyChange, "state">, barred: string): { approve: Move; reject: Move; rollback: Move } {
   const label = CHANGE_STATE_META[c.state].label.toLowerCase();
   return {
     approve:
       c.state !== "pending"
         ? { open: false, why: `it is ${label}` }
-        : mine
-          ? { open: false, why: "You proposed it; another administrator approves" }
+        : barred
+          ? { open: false, why: barred }
           : { open: true, why: "" },
     reject: c.state === "pending" || c.state === "approved" ? { open: true, why: "" } : { open: false, why: `it is ${label}` },
     rollback: c.state === "applied" ? { open: true, why: "" } : { open: false, why: `it is ${label}: only an applied change is rolled back` },

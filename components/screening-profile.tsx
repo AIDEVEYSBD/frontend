@@ -6,8 +6,9 @@ import { setAttachedPolicy, type AttachedPatch } from "@/lib/api/l2";
 import { proposePolicyChange, type PolicyChange } from "@/lib/api/l9";
 import { effectiveAt, effectiveProblem, proposedLine } from "@/lib/policy";
 import type { AttachedRow } from "@/lib/attached";
-import { MODE_LABEL, MODE_HIDDEN_FROM_REVIEW, OUTSIDE_BLOCKS_LINE, SCREENING_MODES, modeNotApplied, modeOf, reviewShowsMode, securityPath, type ScreeningMode } from "@/lib/api/security-ui";
+import { MODE_LABEL, MODE_SAYS, MODE_HIDDEN_FROM_REVIEW, OUTSIDE_BLOCKS_LINE, SCREENING_MODES, modeNotApplied, modeOf, reviewShowsMode, securityPath, type ScreeningMode } from "@/lib/api/security-ui";
 import { detectorState, detectorsOf, effectiveFlags, policyFor, setControl, setDetector, type Detector, type Injection } from "@/lib/screening-detectors";
+import { ruleModeOf } from "@/lib/rule-mode";
 import { useResource } from "@/components/shell/resource";
 import { Button } from "./ui";
 import { Failure } from "./pending";
@@ -61,6 +62,7 @@ export async function proposeScreening(
   if (askedMode) {
     try {
       const made = await propose({ ...base, proposed: { screening_mode: askedMode } });
+      if (made.state === "failed") throw new Error(made.error || "the service could not apply it");
       if (!reviewShowsMode(made)) throw new Error(`${MODE_HIDDEN_FROM_REVIEW} (${made.id})`);
       last = made;
       onFiled(made, "mode");
@@ -73,8 +75,8 @@ export async function proposeScreening(
 
 /** What each mode does, in the one short line shown under the switch. */
 export const MODE_LINE: Record<ScreeningMode, string> = {
-  enforce: "A detector that fires blocks the call, unless it is set to flag below.",
-  monitor: "Every detection is recorded and flagged; child safety still blocks.",
+  enforce: `${MODE_SAYS.enforce} A detector set to flag below only flags.`,
+  monitor: MODE_SAYS.monitor,
 };
 
 /** Two or three choices side by side; the chosen one is filled, never greyed. */
@@ -188,8 +190,11 @@ export function ScreeningProfile({ agent, awaiting, onSaved, onDirty }: {
   /** What the policy flags now, its injection alias included: what the rows start from. */
   const stored = useMemo(() => effectiveFlags(storedScreening, storedInjection), [storedScreening, storedInjection]);
   const storedOff = agent.screening_off === true;
-  const registered = useResource<{ screening_mode?: unknown }>(securityPath("registerOne", { params: { id: agent.id } }));
-  const storedMode = registered.status === "ready" ? modeOf(registered.data?.screening_mode) : null;
+  const registered = useResource<{ screening_mode?: unknown; enforcement?: unknown }>(securityPath("registerOne", { params: { id: agent.id } }));
+  const rule = registered.status === "ready" ? ruleModeOf(registered.data) : null;
+  const storedMode = registered.status !== "ready" ? null : rule ? rule.mode : modeOf(registered.data?.screening_mode);
+  /** The service states a mode, or states that nobody chose one: either way it can be chosen here. */
+  const stated = Boolean(rule || storedMode);
   /** The mode as edited; null follows the stored policy. */
   const [modeDraft, setModeDraft] = useState<ScreeningMode | null>(null);
   const mode = modeDraft ?? storedMode;
@@ -287,9 +292,9 @@ export function ScreeningProfile({ agent, awaiting, onSaved, onDirty }: {
     <section aria-label="Screening" className="flex flex-col gap-2 rounded-sm border border-line">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-raise/55 px-3 py-2">
         <span className="text-[12.5px] font-semibold text-fg">Screening</span>
-        {storedMode && (
+        {stated && (
           <Choice
-            label="Screening mode"
+            label="Content and risk rules"
             value={mode}
             disabled={busy}
             options={SCREENING_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] }))}
@@ -311,13 +316,14 @@ export function ScreeningProfile({ agent, awaiting, onSaved, onDirty }: {
         )}
       </div>
       {mode && <span className="px-3 text-[11.5px] text-dim" data-mode-line>{MODE_LINE[mode]}</span>}
+      {!mode && rule && <span className="px-3 text-[11.5px] text-warn">{rule.line || "Not chosen yet"}</span>}
       {registered.status === "error" && registered.error && (
         <div className="px-3">
           <Failure inline what="The screening mode could not be read" message={registered.error.text} />
         </div>
       )}
-      {registered.status !== "loading" && registered.status !== "error" && !storedMode && !storedOff && <span className="px-3 text-[11.5px] text-dim">This service has no monitor mode yet: a detector that fires blocks, unless set to flag.</span>}
-      {!storedMode && storedOff && (
+      {registered.status !== "loading" && registered.status !== "error" && !stated && !storedOff && <span className="px-3 text-[11.5px] text-dim">This service has no monitor mode yet: a detector that fires blocks, unless set to flag.</span>}
+      {!stated && storedOff && (
         <span className="flex flex-wrap items-center gap-2 px-3 text-[11.5px] text-err">
           {off ? "screening_off is set: this service asks no screener for this agent, so nothing is detected or alerted on." : "Screening goes back on when this is saved."}
           {off && (

@@ -2,6 +2,7 @@
  * The AI paths' defaults: what each step of the onboarding bundle starts with, so a person can go straight to Review,
  * and the one-line summary each step shows until "Change" opens it. Pure.
  */
+import { MODE_LABEL } from "@/lib/api/security-ui";
 import type { CatalogueModel, Draft, StepId } from "../onboarding/logic";
 import { newCaseName } from "../onboarding/logic";
 import type { What } from "./logic";
@@ -50,7 +51,7 @@ export function summaryOf(step: StepId, d: Draft, what: What): string {
     case "prompt":
       return `${none(d.systemPrompt) ? "Its own instructions" : "No instructions of its own"} · ${d.stores.length ? `${d.stores.length} document source${d.stores.length === 1 ? "" : "s"}` : what === "rag" ? "no documents yet" : "no documents"}`;
     case "screening":
-      return `${d.preset ? `Screening: ${d.preset}` : "Standard screening"} · ${d.screeningMode === "monitor" ? "flags what it finds, blocks nothing" : "blocks what it finds"}`;
+      return `${d.preset ? `Screening: ${d.preset}` : "Standard screening"} · ${d.screeningMode ? `asks for ${MODE_LABEL[d.screeningMode]}` : "the approver chooses how its rules apply"}`;
     case "limits": {
       const parts = [d.rpm && `${d.rpm} requests a minute`, d.tokensPerDay && `${d.tokensPerDay} tokens a day`, d.costPerDay && `$${d.costPerDay} a day`, d.budget && `$${d.budget} a ${d.budgetPeriod}`].filter(Boolean);
       return parts.length ? parts.join(" · ") : "No limits beyond the platform's own";

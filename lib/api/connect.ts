@@ -75,7 +75,7 @@ export interface ConnectPage {
   /** Who registers its sign-in and can run Test sign-in: its team can do neither. */
   access_admins: Who;
   signin_unread: boolean;
-  approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null } | null;
+  approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null; /** Its calls are refused until it is approved. */ enforced?: boolean } | null;
   owed: OwedItem[];
   notices: Notice[];
   channels: { on: string[]; says: string };
@@ -84,12 +84,18 @@ export interface Check {
   id: string;
   label: string;
   state: CheckState;
+  /** Waiting for a person to approve, which is not a fault. */
+  waits?: boolean;
   said: string;
   fix: string | null;
   who: Who | null;
 }
 export interface TestResult {
   ok: boolean;
+  /** Nothing is wrong, and a person still has to approve before its calls are answered. */
+  waiting?: boolean;
+  /** The result in one sentence. */
+  summary?: string;
   checks: Check[];
   not_tested: string;
 }

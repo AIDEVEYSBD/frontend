@@ -87,6 +87,7 @@ const SteerPanel = dynamic(() => import("./steer").then((m) => m.SteerPanel));
 const KillDialog = dynamic(() => import("./kill-dialog").then((m) => m.KillDialog));
 const RunFindings = dynamic(() => import("./run-findings").then((m) => m.RunFindings));
 const RunAuthorityPanel = dynamic(() => import("./run-authority").then((m) => m.RunAuthorityPanel));
+const RunLetThrough = dynamic(() => import("./run-let-through").then((m) => m.RunLetThrough));
 const RunSubagents = dynamic(() => import("./run-subagents").then((m) => m.RunSubagents));
 const SubagentRail = dynamic(() => import("./run-subagents").then((m) => m.SubagentRail));
 const SubagentLines = dynamic(() => import("./run-subagents").then((m) => m.SubagentLines));
@@ -2627,6 +2628,8 @@ export function Theater({
           <RunBoundaryPanel key={`boundary:${traceOf ?? runId ?? ""}`} spec={spec} facts={limits.facts} entries={record} source={source} marks={marks} onShowRefusals={showRefusals} onOpenEntry={setTraced} open={strip === "boundary"} onToggle={(o) => setStrip(o ? "boundary" : "")} />
         </>
       )}
+      {/* What its app's Monitor and alert mode let through: only an agent's or app's run has any. */}
+      {external && <RunLetThrough run={(traceOf ?? runId)!} live={runLive ?? live} />}
       {/* Who started the run and what they held then, and where it stops for a person. Read only when opened. */}
       {(traceOf ?? runId) && (
         <RunStrip title="Authority" summary="who started it, what they held, its gates" open={strip === "authority"} onToggle={() => setStrip(strip === "authority" ? "" : "authority")}>

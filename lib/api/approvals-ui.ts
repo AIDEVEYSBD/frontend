@@ -32,6 +32,8 @@
 import { gateOf, type Gate } from "@/lib/api/l5";
 import { getJson, isAbort, request, sendJson, type ApiError } from "@/lib/api/http";
 import type { BudgetHold } from "@/lib/api/pending";
+import type { ScreeningMode } from "@/lib/api/security-ui";
+import { approveOff } from "@/lib/rule-mode";
 import {
   answeredOf,
   batchCalls,
@@ -234,10 +236,14 @@ export interface Extras {
   note?: string;
   reason?: string;
   raise_to?: number;
+  /** An agent's or application's approval: the approver's amount for a daily limit that was filled in by default. */
+  cost_per_day_usd?: number;
   /** A workload budget hold's raise lasts this many hours (1-720; the service's default is 24). */
   for_hours?: number;
   /** A gate's answer in its own shape (form fields, or `{verdicts}`, or `{aborted, reason}`), instead of a yes or no. */
   answer?: Record<string, unknown>;
+  /** Approving an agent or application: how its content and risk rules apply, the approver's choice. */
+  mode?: ScreeningMode;
   /** A pinned tool list's approval: each tool's risk, the data class, the read tools that send data outside. */
   tool?: { risks: Record<string, string>; max_data_class: string; outbound?: string[] };
 }
@@ -254,10 +260,14 @@ export function refusalExtras(reason: string): Extras {
 /** A refusal decided here, before anything is sent: the answer would not carry what its address binds to. */
 const unsent = (message: string): Outcome => ({ ok: false, status: 0, message, notServed: false, conflict: false });
 
+/** An agent's or application's own approval, which carries the choice of how its rules apply. */
+export const isWorkload = (i: Pick<InboxItem, "kind">): boolean => i.kind === "attachment" || i.kind === "workload";
+
 /** Why an approval cannot be sent as it stands, or "" when it can. */
 function missing(i: InboxItem, decision: string, x: Extras): string {
   if (decision !== "approve") return "";
   if ((i.kind === "attachment" || i.kind === "workload") && !digestOf(i)) return "The policy digest to approve was not read, so nothing was sent. Read the inbox again.";
+  if (isWorkload(i) && !x.mode) return `Nothing was sent. ${approveOff("")}`;
   if (i.kind === "tool_gateway" && !digestOf(i)) return "The gateway's digest as shown was not read, so nothing was sent. Read the inbox again.";
   if (i.kind === "tool_server" && !toolBindingOf(i)) return "The tool server's registration as shown was not read, so nothing was sent. Read the inbox again.";
   if (i.kind === "tool_server" && !credentialsWaiting(i) && !x.tool) return "A tool list is approved with each tool's risk and data class set, so nothing was sent.";
@@ -266,14 +276,14 @@ function missing(i: InboxItem, decision: string, x: Extras): string {
 
 /** What the service's inbox needs beside the decision, per kind: a digest, a refusal's reason, a hold's new limit, a tool list's risks. */
 export function serviceBody(i: InboxItem, decision: string, x: Extras): Record<string, unknown> {
-  const { answer, tool, note, ...rest } = x;
+  const { answer, tool, note, mode, ...rest } = x;
   if (answer) return { decision: "answer", answer, ...(keepsNote(i, "answer") ? { note: note ?? "" } : {}) };
   const digest = digestOf(i);
   // A note goes only with a decision the item's `keeps_note` lists (the service refuses any other with 400); a refusal's
   // words travel as `reason` where that path takes one.
   const kept = note !== undefined && keepsNote(i, decision) ? { note } : {};
   const bound = decision === "approve" ? toolBindingOf(i) : null;
-  return { decision, ...rest, ...kept, ...(digest ? { digest } : {}), ...(i.kind === "tool_server" && tool ? tool : {}), ...(bound ?? {}) };
+  return { decision, ...rest, ...kept, ...(digest ? { digest } : {}), ...(decision === "approve" && isWorkload(i) && mode ? { screening_mode: mode } : {}), ...(i.kind === "tool_server" && tool ? tool : {}), ...(bound ?? {}) };
 }
 
 /** Answer one item through the service's inbox (`POST {answer_path}`). `decision` is one of the item's `decisions`. */

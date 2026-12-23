@@ -254,30 +254,30 @@ describe("the calls, against a stand-in door", () => {
 
 describe("who may approve a pin", () => {
   it("refuses the person who registered it while two-person approval is on", () => {
-    expect(approveAccess(server(), FIRST_ADMIN, true)).toEqual({ ok: false, reason: "a second person must approve", credentials: false });
-    expect(approveAccess(server({ status: "changed" }), FIRST_ADMIN, true)).toEqual({ ok: false, reason: "a second person must approve", credentials: false });
+    expect(approveAccess(server(), FIRST_ADMIN, "Ada registered it, so somebody else approves it.")).toEqual({ ok: false, reason: "Ada registered it, so somebody else approves it.", credentials: false });
+    expect(approveAccess(server({ status: "changed" }), FIRST_ADMIN, "Ada registered it, so somebody else approves it.")).toEqual({ ok: false, reason: "Ada registered it, so somebody else approves it.", credentials: false });
   });
 
   it("lets only a platform admin approve, as the registry does", () => {
-    expect(approveAccess(server(), { ...SECOND_ADMIN, roles: ["operator"] }, false)).toEqual({ ok: false, reason: "only a platform admin approves a tool server", credentials: false });
+    expect(approveAccess(server(), { ...SECOND_ADMIN, roles: ["operator"] }, "")).toEqual({ ok: false, reason: "only a platform admin approves a tool server", credentials: false });
   });
 
   it("lets anyone else approve, and lets the registrant approve when two-person is off", () => {
-    expect(approveAccess(server(), SECOND_ADMIN, true)).toEqual({ ok: true, reason: "", credentials: false });
-    expect(approveAccess(server(), FIRST_ADMIN, false)).toEqual({ ok: true, reason: "", credentials: false });
-    expect(approveAccess(server({ status: "changed" }), SECOND_ADMIN, true).ok).toBe(true);
+    expect(approveAccess(server(), SECOND_ADMIN, "")).toEqual({ ok: true, reason: "", credentials: false });
+    expect(approveAccess(server(), FIRST_ADMIN, "")).toEqual({ ok: true, reason: "", credentials: false });
+    expect(approveAccess(server({ status: "changed" }), SECOND_ADMIN, "").ok).toBe(true);
   });
 
   it("approves an approved pin again only to set its risks (the registry takes that), and never a refused server", () => {
-    expect(approveAccess(server({ status: "approved" }), SECOND_ADMIN, false).ok).toBe(true);
-    expect(approveAccess(server({ status: "refused" }), SECOND_ADMIN, false).reason).toMatch(/refused at admission/);
-    expect(approveAccess(server({ status: "refused" }), SECOND_ADMIN, false).ok).toBe(false);
+    expect(approveAccess(server({ status: "approved" }), SECOND_ADMIN, "").ok).toBe(true);
+    expect(approveAccess(server({ status: "refused" }), SECOND_ADMIN, "").reason).toMatch(/refused at admission/);
+    expect(approveAccess(server({ status: "refused" }), SECOND_ADMIN, "").ok).toBe(false);
   });
 
   it("waits to know who is asking before two-person can be decided", () => {
     // The platform-admin rule needs to know who is asking, so nobody may approve before the session has answered.
-    expect(approveAccess(server(), null, true)).toEqual({ ok: false, reason: "who you are is not known yet", credentials: false });
-    expect(approveAccess(server(), null, false).ok).toBe(false);
+    expect(approveAccess(server(), null, "")).toEqual({ ok: false, reason: "who you are is not known yet", credentials: false });
+    expect(approveAccess(server(), null, "").ok).toBe(false);
   });
 
   it("matches a signature by email when both carry one, else by name", () => {

@@ -8,6 +8,7 @@ import { Embedded } from "../shell/views";
 import { ApplicationDashboard } from "../application-dashboard";
 import { AgentPolicy } from "./agent-policy";
 import { Governance } from "./governance";
+import { ModeBar } from "./rule-mode";
 import { RecordBody, RotateDialog } from "../onboarding/record";
 import { RecordRows } from "../onboarding/register";
 import { AcceptanceRecord } from "../acceptance";
@@ -27,7 +28,7 @@ import { OwnConsole } from "./own-console";
 import { OwnConsoleAndRunner } from "./own-console-form";
 import { AgentsInsideAction } from "./agents-inside-action";
 import { MadeOfActions } from "./made-of";
-import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
+import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, unapprovedWord, waitingAcceptance, waitingApproval, type AppRow, type Tab } from "./rows";
 
 /**
  * One onboarded thing's record: one tab per subject, only those that apply to it. Opened in place from Apps and agents
@@ -45,11 +46,22 @@ import { KIND_WORDS, TAB_WORDS, halfLine, tabsFor, waitingAcceptance, waitingApp
  * record was opened to attest it.
  */
 export function RecordTabs({ row, tab, onTab, onChanged, onSoftChange, attest }: { row: AppRow; tab: Tab; onTab: (t: Tab) => void; onChanged: () => void; onSoftChange?: () => void; attest?: boolean }) {
-  const soft = onSoftChange ?? (() => {});
+  // A change made in a tab (an approval) moves the mode shown above the tabs, which is then read again.
+  const [tick, setTick] = useState(0);
+  const soft = () => {
+    setTick((n) => n + 1);
+    onSoftChange?.();
+  };
   const tabs = tabsFor(row);
   const shown = tabs.includes(tab) ? tab : tabs[0];
+  const reg = row.register;
   return (
     <div className="flex flex-col">
+      {reg && (reg.kind === "agent" || reg.kind === "application") && !reg.retired && (
+        <div className="px-[22px] pt-4 pb-2 empty:hidden">
+          <ModeBar subject={{ id: row.id, name: row.name, kind: reg.kind, approved: !waitingApproval(row) }} initial={reg.rule_mode ?? null} tick={tick} onChanged={onChanged} />
+        </div>
+      )}
       <div role="tablist" aria-label={`${row.name} record`} className="flex flex-wrap gap-x-1 border-b border-line px-[22px]">
         {tabs.map((t) => (
           <button
@@ -117,7 +129,7 @@ function Overview({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
       {line && <p className="m-0 text-[12.5px] text-warn">{line}</p>}
       <span className="flex flex-wrap items-center gap-2">
         <Chip>{KIND_WORDS[row.kind]}</Chip>
-        {waitingApproval(row) && <Chip tone="warn">Waiting for approval</Chip>}
+        {waitingApproval(row) && <Chip tone="warn">{unapprovedWord(row)}</Chip>}
         {waitingAcceptance(row) && <Chip tone="warn">Waiting for acceptance</Chip>}
         {a?.blocked && !row.register?.disconnected && <Chip tone="err">Blocked</Chip>}
         {row.kind === "declared" && (
@@ -359,7 +371,7 @@ function Approvals({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[13px] font-semibold">Approval</h3>
         <p className="m-0 text-[12.5px] text-dim">
-          {!a ? "No approval is asked of it." : a.state === "approved" ? `Approved${a.by ? ` by ${a.by}` : ""}.` : `Waiting for approval${a.proposed_by.length ? `; proposed by ${a.proposed_by.join(", ")}` : ""}.`}
+          {!a ? "No approval is asked of it." : a.state === "approved" ? `Approved${a.by ? ` by ${a.by}` : ""}.` : `${unapprovedWord(row)}${a.proposed_by.length ? `; proposed by ${a.proposed_by.join(", ")}` : ""}. ${a.works ? "Its calls go on meanwhile." : "Its calls are refused until then."} A platform admin approves it.`}
           {r?.use_case ? ` Its use case "${r.use_case.name}" is ${r.use_case.state.replace(/_/g, " ")}.` : ""}
         </p>
         <span className="flex flex-wrap gap-2">

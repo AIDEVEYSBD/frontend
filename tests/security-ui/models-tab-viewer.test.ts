@@ -57,7 +57,7 @@ const conn = (over: Partial<Connection>): Connection => ({
   ...over,
 });
 
-const actions = (c: Connection) => html(createElement(ConnectionActions, { c, mine: false, busy: false, onOpen: () => {}, onApprove: () => {} }));
+const actions = (c: Connection) => html(createElement(ConnectionActions, { c, barred: "", busy: false, onOpen: () => {}, onApprove: () => {} }));
 
 describe("Models tab for a viewer", () => {
   it("disables every clearance checkbox, fallback pick and button, and says which permission they need", () => {
