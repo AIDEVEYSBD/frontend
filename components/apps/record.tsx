@@ -23,6 +23,9 @@ import { useSession } from "@/lib/use-session";
 import { workloadHref } from "@/lib/workloads";
 import { useAgentLinks } from "@/lib/use-agent-links";
 import { Connect } from "../connect/connect";
+import { canApprove, exact } from "../connect/parts";
+import { useConnectPage } from "../connect/use-page";
+import type { Who } from "@/lib/api/connect";
 import { OwnConsole } from "./own-console";
 import { OwnConsoleAndRunner } from "./own-console-form";
 import { AgentsInsideAction } from "./agents-inside-action";
@@ -348,18 +351,31 @@ function Keys({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
   );
 }
 
+/** Its approval in words: who gave it and when, or who asked and who can give it. The people come from the service's own rule. */
+export function approvalLine(row: AppRow, approvers: Who | null): string {
+  const a = row.register?.approval;
+  if (!a) return "No approval is asked of it.";
+  if (a.state === "approved") return `Approved${a.by ? ` by ${a.by}` : ""}${a.at ? `, ${exact(a.at)}` : ""}.`;
+  if (a.state === "rejected") return "Rejected. Change its policy and send it for approval again.";
+  const asked = a.proposed_by.length ? `; asked for by ${a.proposed_by.join(", ")}` : "";
+  const who = approvers ? ` ${canApprove(approvers)}` : "";
+  return `${unapprovedWord(row)}${asked}. ${a.works ? "Its calls go on meanwhile." : "Its calls are refused until then."}${who}`;
+}
+
 /** Where its approvals stand, and its use case's acceptance record with every action the record takes. */
 function Approvals({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
   const { session, can } = useSession();
   const [opening, setOpening] = useState(false);
   const r = row.register;
   const a = r?.approval;
+  const waits = waitingApproval(row) && a?.state !== "rejected";
+  const { page } = useConnectPage(waits ? row.id : null);
   return (
     <>
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[13px] font-semibold">Approval</h3>
         <p className="m-0 text-[12.5px] text-dim">
-          {!a ? "No approval is asked of it." : a.state === "approved" ? `Approved${a.by ? ` by ${a.by}` : ""}.` : `${unapprovedWord(row)}${a.proposed_by.length ? `; proposed by ${a.proposed_by.join(", ")}` : ""}. ${a.works ? "Its calls go on meanwhile." : "Its calls are refused until then."} A platform admin approves it.`}
+          {approvalLine(row, page?.approval?.approvers ?? null)}
           {r?.use_case ? ` Its use case "${r.use_case.name}" is ${r.use_case.state.replace(/_/g, " ")}.` : ""}
         </p>
         <span className="flex flex-wrap gap-2">
@@ -368,7 +384,7 @@ function Approvals({ row, onChanged }: { row: AppRow; onChanged: () => void }) {
               Approval progress
             </ButtonLink>
           )}
-          {waitingApproval(row) && (
+          {waits && page?.approval?.approvers?.link && (
             <ButtonLink href="/approvals" variant="ghost" h={32}>
               Open Approvals
             </ButtonLink>

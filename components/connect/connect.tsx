@@ -9,7 +9,7 @@ import { KeyValue, RelTime, Tag } from "../kit/meta";
 import { Bone, Button, ButtonLink, Callout, Card, CardHead, Icon, Segmented, StepLine, Well } from "../kit/primitives";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { useToast } from "../kit/Toast";
-import { CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
+import { canApprove, CheckChip, Code, Copy, Failed, Group, HINT, Line, Lines, OwedChip, PAD, SMALL, exact, localTimes, stopsText, whoText } from "./parts";
 import { KeyCard, SecretCard } from "./secrets";
 
 /**
@@ -137,7 +137,7 @@ export function headline(page: ConnectPage): ReactNode {
             <b>It waits for approval</b> since {exact(waits.since)}. Its calls are refused until then, and testing its connection works now.
           </>
         )}{" "}
-        Who can approve: {whoText(waits.approvers)}.
+        {canApprove(waits.approvers)}
       </>
     );
   const { state, stops, last_at } = page.standing;

@@ -72,6 +72,12 @@ export function whoText(who: Who | null | undefined): string {
   return `${who.role}: ${shown}${people.length > 3 ? ` and ${people.length - 3} more` : ""}`;
 }
 
+/** Who can approve, as a sentence. The service says so itself when nobody can. */
+export function canApprove(who: Who | null | undefined): string {
+  if (!who) return "";
+  return who.role.startsWith("Nobody") ? `${who.role}.` : `Who can approve: ${whoText(who)}.`;
+}
+
 /** One line of a list: what, its state, and one action. It wraps on a phone. */
 export function Line({ title, chip, children, right, first = false }: { title: ReactNode; chip?: ReactNode; children?: ReactNode; right?: ReactNode; first?: boolean }) {
   return (
