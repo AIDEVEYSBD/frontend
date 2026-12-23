@@ -12,7 +12,7 @@ describe("the no-access screen says what the service answered, never a fixed lis
     expect(c.signedInAs).toBe("New Person (new.person)");
     expect(c.roles).toEqual([{ name: "Platform admin", may: "Change access; See everything" }, { name: "Case reviewer", may: "" }]);
     expect(c.ask).toContain("Admin One");
-    expect(c.second).toMatch(/second administrator approves/);
+    expect(c.second).toMatch(/making someone a platform admin takes two/i);
     expect(noAccessCopy({ name: "N", email: "" }, { roles: [], admins: ["Admin One"], second_person: false }).second).toBe("");
     expect(noAccessCopy({ name: "N", email: "" }, null).second).toBe("");
   });

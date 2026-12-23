@@ -118,7 +118,7 @@ export function AppPolicyDialog({ app, limit, reload, onClose, onDone }: { app: 
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  const waits = useWaits();
+  const waits = useWaits("policy", "loosen");
   const whole = limit.unit !== "USD";
   const one: Scale = { id: limit.unit, label: limit.unit === "USD" ? "dollars" : limit.unit, by: 1 };
   const send = async (value: number | null) => {

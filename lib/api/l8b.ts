@@ -1,6 +1,7 @@
 import { request } from "./shell";
 import { errorText, type Schemas } from "./client";
 import { DoorError, type PauseInfo } from "./l5";
+import { refuseWaiting } from "../waiting";
 import { agentSavedOf, conditionOf, gateRefusalBodyOf, type AgentSaved, type Condition, type GateRefusal, type OverrideRequest, type VersionPoint } from "./l8";
 
 /**
@@ -775,6 +776,7 @@ async function call<T>(req: DoorRequest, parse: (v: unknown) => T): Promise<T> {
     json = null;
   }
   if (!res.ok) throw refusalOf(res, text, json, req.method, req.path);
+  refuseWaiting(json); // an older, looser version waits for a second admin
   return parse(json);
 }
 

@@ -1,5 +1,5 @@
 "use client";
-import { sendWord, useWaits } from "@/lib/use-waits";
+import { sendWord, useWaits, waitsWords } from "@/lib/use-waits";
 import { BlockAsk } from "./apps/unblock";
 import { RunLimitLine } from "./apps/run-limit-line";
 import { dailyLimitOf, setElsewhere, type DailyLimit } from "@/lib/daily-limit";
@@ -304,7 +304,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   const [screeningDirty, setScreeningDirty] = useState(false);
   const onScreeningDirty = useCallback((d: boolean) => setScreeningDirty(d), []);
   const gate = useGate("configure");
-  const waits = useWaits();
+  const waits = useWaits("policy", "loosen");
   const awaiting = agent.approval?.state !== "approved";
   const stated = dailyLimitOf((agent as AttachedRow & { daily_limit?: unknown }).daily_limit);
   const elsewhere = setElsewhere(stated) ? stated : null;
@@ -400,7 +400,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
   return (
     <DrillModal
       title={`Policy for ${agent.name}`}
-      subtitle={awaiting ? `Waiting for approval: saves at once${waits ? ", and whoever saves it cannot approve it" : ""}.` : waits === false ? "Changes apply at once." : waits ? "Changes go to review: a second person approves them." : "Changes may wait for a second person."}
+      subtitle={awaiting ? `Waiting for approval: saves at once${waits ? ", and whoever saves it cannot approve it" : ""}.` : waits === false ? "Changes apply at once." : `A tighter policy applies at once. Any other change ${waitsWords(waits)}.`}
       size="xl"
       onClose={() => {
         if (!saving) onClose();

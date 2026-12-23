@@ -155,12 +155,11 @@ export function recordsView(kind: Kind, w: WorkloadRead, uc: UseCaseRead | null,
     });
   }
   if (uc?.state === "awaiting_approval") {
-    const mine = Boolean(me && uc.registered_by?.email?.toLowerCase() === me);
     waiting.push({
       key: "use_case_approval",
       title: `Use case ${uc.name}`,
       permission: "approve",
-      barred: mine ? "You registered this use case, so someone else approves it" : "",
+      barred: "", // one admin decides a use case, whoever registered it
       change: { kind: "use_case", id: uc.id },
       approveLine: "Recorded with your name; runs of its workload may then start.",
       approve: () => approveUseCase(uc.id),

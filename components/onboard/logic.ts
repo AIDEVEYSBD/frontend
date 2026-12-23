@@ -221,8 +221,11 @@ export function setupBody(d: SigninDraft): AppSetup {
   return body;
 }
 
-/** The line the review step closes with: one approval, who cannot approve it. */
-export function reviewLine(d: Pick<SigninDraft, "access">): string {
+/** The line the review step closes with. `waits`: a new app going live takes two admins here (null: not known). */
+export function reviewLine(d: Pick<SigninDraft, "access">, waits: boolean | null): string {
+  const access = d.access.length ? "the app, its sign-in and the access above" : "the app and its sign-in";
+  if (waits === false) return `This sets up ${access} at once.${d.access.length ? "" : " Give people access next."}`;
+  if (waits === null) return `This sets up ${access}. It may wait for a second person.`;
   return d.access.length
     ? "This goes for approval as one request: the app, its sign-in and the access above. The admin who approves cannot be one of the people given access here."
     : "This goes for approval as one request: the app and its sign-in. Give people access once it is approved.";

@@ -33,10 +33,10 @@ export function Guide({ name, sent, onClose, line }: { name: string; sent: AppSe
     ? [`SAROS_ISSUER=${one(t.issuer)}`, `SAROS_CLIENT_ID=${one(t.client_id)}`, ...(sent.clientSecret ? ["SAROS_CLIENT_SECRET="] : []), `SAROS_REDIRECT_URI=${one(t.redirect_uris).split(" ")[0] ?? ""}`, `SAROS_SCOPES="${one(t.scopes)}"`].join("\n")
     : "";
   return (
-    <DrillModal title={`Guide for ${name}`} subtitle={line ?? `${SENT_LINE}: request ${sent.requestId ?? "not named"}`} size="lg" onClose={onClose}>
+    <DrillModal title={`Guide for ${name}`} subtitle={line ?? (sent.requestId ? `${SENT_LINE}: request ${sent.requestId}` : "The app is set up")} size="lg" onClose={onClose}>
       <div className="flex flex-col gap-4 p-4" data-dialog="app-guide">
         <p className="text-[12.5px] text-fg">
-          Send these values to the app&apos;s team with the integration guide. Sign-in works once the request is approved, and a person gets in once they hold a grant of
+          Send these values to the app&apos;s team with the integration guide. {sent.requestId ? "Sign-in works once the request is approved. " : ""}A person gets in once they hold a grant of
           one of the app&apos;s roles (Users and access).
         </p>
         {sent.clientSecret && (

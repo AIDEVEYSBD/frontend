@@ -6,6 +6,8 @@ import { Button, Mono, Tag, Status } from "./ui";
 import { Banner } from "./overlays";
 import { useDoorBuilt } from "@/lib/use-doors";
 import { DoorError } from "@/lib/api/l5";
+import { SentForApproval } from "@/lib/waiting";
+import { waits } from "./inbox/waiting";
 import { unsupportedOf, unsupportedReason, type UnsupportedPart } from "@/lib/unsupported";
 import { UnsupportedParts } from "./unsupported";
 import { deploy, gateRefusalOf, retiredRefusalOf, type Condition, type Deployed, type GateRefusal, type OverrideRequest } from "@/lib/api/l8";
@@ -216,6 +218,11 @@ export function DeployDialog({
       setDone(d);
       onDeployed(d);
     } catch (e) {
+      if (e instanceof SentForApproval) {
+        onClose();
+        waits(e.waiting);
+        return;
+      }
       const gate = gateRefusalOf(e);
       const gone = retiredRefusalOf(e);
       if (gate) setRefusal(gate);

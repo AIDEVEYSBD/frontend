@@ -677,7 +677,7 @@ export function digestOf(i: Pick<InboxItem, "kind" | "detail">): string {
 /** The kinds approved with the digest the approver reviewed, refused with 409 when it changed: tool servers and tool gateways (RW-60). */
 export const DIGEST_BOUND: ReadonlySet<string> = new Set(["tool_server", "tool_gateway"]);
 
-/** Whether a tool server's credentials wait for a second platform admin: the item's served `state`. */
+/** Whether a tool server's credentials wait for a platform admin: the item's served `state`. */
 export const credentialsWaiting = (i: Pick<InboxItem, "kind" | "state">): boolean => i.kind === "tool_server" && i.state === "credentials_waiting";
 
 /**

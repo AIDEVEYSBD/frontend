@@ -23,9 +23,9 @@ describe("who approves an access change", () => {
   it("says the asker may, where one person decides", () => {
     expect(beforeLine("self")).toBe("It waits in Approvals. You can approve it yourself, unless it gives you access.");
     expect(sentLine(true, "self")).toContain("approve it yourself");
-    expect(sentLine(true, "self")).not.toContain("second admin");
-    expect(beforeLine(["Ana"])).toBe("A second admin approves it before it applies: Ana.");
-    expect(beforeLine([])).toContain("nobody else can yet");
+    expect(sentLine(true, "self")).not.toContain("another platform admin");
+    expect(beforeLine(["Ana"])).toBe("Another platform admin approves it before it applies: Ana.");
+    expect(beforeLine([])).toContain("there is none yet");
   });
 });
 

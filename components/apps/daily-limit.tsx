@@ -193,7 +193,7 @@ export async function restartCount(id: string, reason: string, read: number | nu
 }
 
 export function RestartDialog({ id, name, s, onClose, onAgain, onDone }: { id: string; name: string; s: Spending; onClose: () => void; /** Read the figures again, the dialog still open. */ onAgain: () => void; onDone: () => void }) {
-  const second = useWaits();
+  const second = useWaits("loosen");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const go = async (reason: string) => {

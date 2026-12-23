@@ -137,7 +137,7 @@ describe("a restart waiting for a second person, and the shared budgets that are
     expect(diffCells(d, "spend_restart")).toEqual({ from: "not recorded", to: "$310" });
     expect(diffCells(d)).toEqual({ from: "unset", to: "310" });
     expect(targetLine({ kind: "spend_restart", id: "a1" })).toBe("Start counting again, a1");
-    expect(rollbackWords("spend_restart", true).confirm).toBe("Roll back");
+    expect(rollbackWords(true).confirm).toBe("Roll back");
     expect(pageHref({ kind: "policy_change", id: "c1", detail: { target_kind: "spend_restart", target_id: "a1" }, subject: { type: "spend_restart", id: "a1" } } as unknown as Parameters<typeof pageHref>[0])).toBe("/workloads/a1?tab=policy#daily-limit");
   });
   it("an old change of a shared budget still reads", () => {

@@ -346,6 +346,10 @@ export interface DeploymentControl {
   unit: string;
   default: ControlValue;
   value: ControlValue;
+  /** One of the changes that can take two admins; drawn in their own panel. */
+  secondAdmin?: boolean;
+  /** Another setting decides this now; kept for what was written before, and not drawn. */
+  replaced?: boolean;
 }
 
 export interface DeploymentControls {
@@ -373,7 +377,7 @@ function deploymentControlOf(v: unknown): DeploymentControl | null {
   const fallback = valueOf(o.default, kind);
   // A row with no value to show, or a choice with nothing to pick, is not drawn as if it were set.
   if (value === null || fallback === null || (kind === "choice" && options.length === 0)) return null;
-  return { key, label: str(o.label) || key, about: str(o.about), kind, options, min: numOrNull(o.min), max: numOrNull(o.max), unit: str(o.unit), default: fallback, value };
+  return { key, label: str(o.label) || key, about: str(o.about), kind, options, min: numOrNull(o.min), max: numOrNull(o.max), unit: str(o.unit), default: fallback, value, ...(o.second_admin === true ? { secondAdmin: true } : {}), ...(o.replaced === true ? { replaced: true } : {}) };
 }
 
 export function deploymentControlsOf(v: unknown): DeploymentControls {

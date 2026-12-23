@@ -15,6 +15,12 @@ import type { Scopes, Where } from "@/lib/api/access-ui";
 export const STEPS = ["Name", "Team", "Review"] as const;
 export const KIND_NAME: Record<RequestKind, string> = { agent: "agent", webapp: "web app", chatbot: "chatbot", rag: "chatbot with documents" };
 
+/** What somebody may approve alone after asking for it themselves. `alone`: a platform admin, where a new app or agent takes one admin. */
+export const approvesOwn = (alone: boolean, can: (permission: "configure" | "approve" | "iam") => boolean): { agent: boolean; webapp: boolean } => {
+  const agent = alone && can("configure") && can("approve");
+  return { agent, webapp: agent && can("iam") };
+};
+
 /** A use case Saros lists already that has no agent yet: an agent added to it takes its place on the register. */
 export interface ListedCase {
   id: string;

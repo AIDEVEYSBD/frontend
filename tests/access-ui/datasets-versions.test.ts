@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import answers from "./fixtures/knowledge-answers.json";
-import { approveDatasetVersion, datasetHistoryOf, readDraftsWait, type DatasetHistory } from "@/lib/api/access-ui";
+import { approveDatasetVersion, datasetHistoryOf, type DatasetHistory } from "@/lib/api/access-ui";
 
 /*
  * W-access-ui-03 (fix round 2): a dataset's versions, grants and approval (api/knowledge.md §9.8), over knowledge's own answers
@@ -16,7 +16,7 @@ vi.mock("@/lib/use-session", () => ({
   useSession: () => ({ session: session.email ? { email: session.email, sub: session.sub, permissions: ["view", "approve"] } : null, loaded: true, failure: null, can: () => true, signOut: async () => {} }),
 }));
 
-const { DatasetVersions, UPLOADER_LINE, approveBlock, approveOutcome, grantsText } = await import("@/components/access/dataset-versions");
+const { DatasetVersions, approveOutcome, grantsText } = await import("@/components/access/dataset-versions");
 
 const root = path.join(__dirname, "..", "..");
 const src = (p: string) => readFileSync(path.join(root, p), "utf8");
@@ -26,8 +26,6 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const D = answers.datasets;
 const draft = datasetHistoryOf(D.detail_with_draft.body) as DatasetHistory;
 const dsId = D.uploaded.body.id;
-/** Off for a reason, in either form the shell's Button draws (`disabled=""`, or `aria-disabled="true"` with the reason as its description). */
-const offWithReason = (button: string, why: string) => /\sdisabled=""|\saria-disabled="true"/.test(button.match(/^<button[^>]*>/)?.[0] ?? "") && button.includes(why);
 /** The Approve button of version `v`'s row, as rendered. */
 const approveButton = (markup: string, v: number) => (markup.split(`data-version="${v}"`)[1] ?? "").split("</tr>")[0].match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Approve(?:(?!<\/button>)[\s\S])*<\/button>/)?.[0] ?? "";
 
@@ -67,58 +65,20 @@ describe("W-access-ui-03: the dataset's versions, grants and Approve", () => {
     expect(text(html(createElement(DatasetVersions, { id: "ds-old", history: old, onApproved: () => {} })))).toContain("migration 0203");
   });
 
-  it("the uploader sees Approve disabled with the reason (the service's 403 second_person, said first)", () => {
+  it("one admin approves a version left waiting, the one who uploaded it too; none on an approved version", () => {
     session.email = "admin@example.com";
     session.sub = "admin-sub";
-    expect(approveBlock(draft.versions[0], "admin-sub", true)).toMatch(/^You uploaded this version, so another person must approve it/);
-    expect(D.approve_by_uploader).toMatchObject({ status: 403, body: { code: "second_person" } });
-    // The line is the service's own refusal (datasets/versions.py SECOND_PERSON), capitalised.
-    expect(UPLOADER_LINE.toLowerCase()).toBe(`${(D.approve_by_uploader.body as { error: string }).error}.`.toLowerCase());
-    const b = approveButton(html(createElement(DatasetVersions, { id: dsId, history: draft, onApproved: () => {}, draftsWait: true })), 2);
-    expect(offWithReason(b, "You uploaded this version, so another person must approve it")).toBe(true);
-    // No Approve on an approved version.
-    expect(approveButton(html(createElement(DatasetVersions, { id: dsId, history: draft, onApproved: () => {}, draftsWait: true })), 1)).toBe("");
-  });
-
-  it("W3-access-ui-08: a button off for a reason counts as off in either form, and one with neither attribute does not", () => {
-    const why = "You uploaded this version, so another person must approve it";
-    expect(offWithReason(`<button type="button" disabled="" title="${why}">Approve</button>`, why)).toBe(true);
-    expect(offWithReason(`<button type="button" aria-disabled="true" aria-describedby="r1" title="${why}">Approve<span id="r1" class="sr-only">${why}</span></button>`, why)).toBe(true);
-    // The mutant: the reason drawn, but the button still pressable.
-    expect(offWithReason(`<button type="button" title="${why}">Approve</button>`, why)).toBe(false);
-    // Off without its reason is not this state either.
-    expect(offWithReason(`<button type="button" aria-disabled="true">Approve</button>`, why)).toBe(false);
-  });
-
-  it("W3-access-ui-23: blocked only while drafts wait, matched by subject; the controls are read from the service", async () => {
-    const v = draft.versions[0];
-    expect(v.uploadedBy?.sub).toBe("admin-sub");
-    expect(approveBlock(v, "admin-sub", false)).toBeNull(); // control off: on
-    expect(approveBlock(v, "admin-sub", true)).toBe(UPLOADER_LINE); // control on: off, with the service's reason
-    expect(approveBlock(v, "other-sub", true)).toBeNull(); // the same address under another subject is another person
-    expect(approveBlock(v, "admin-sub", null)).toBeNull(); // controls not read: the service's 403 speaks
-    session.email = "admin@example.com";
-    session.sub = "other-sub";
-    expect(offWithReason(approveButton(html(createElement(DatasetVersions, { id: dsId, history: draft, onApproved: () => {}, draftsWait: true })), 2), "another person")).toBe(false);
-    session.sub = "admin-sub";
-    expect(offWithReason(approveButton(html(createElement(DatasetVersions, { id: dsId, history: draft, onApproved: () => {}, draftsWait: false })), 2), "another person")).toBe(false);
-    // The controls read: second_person_admin on and second_person not off.
-    const answer = (spa: string, sp: string) => ({ controls: [{ key: "second_person_admin", value: spa }, { key: "second_person", value: sp }, { key: "write_tools", value: "allow" }] });
-    const urls: string[] = [];
-    for (const [spa, sp, want] of [["on", "on", true], ["off", "on", false], ["on", "off", false]] as const) {
-      vi.stubGlobal("fetch", vi.fn(async (url: string) => (urls.push(String(url)), json(200, answer(spa, sp)))));
-      expect(await readDraftsWait()).toEqual({ state: "ok", data: want });
-    }
-    expect(new Set(urls)).toEqual(new Set(["/api/controls/settings"]));
-    vi.stubGlobal("fetch", vi.fn(async () => json(200, { controls: [] })));
-    expect(await readDraftsWait()).toEqual({ state: "ok", data: false });
+    expect(draft.versions[0].uploadedBy?.sub).toBe("admin-sub");
+    const out = html(createElement(DatasetVersions, { id: dsId, history: draft, onApproved: () => {} }));
+    expect(approveButton(out, 2)).not.toMatch(/\sdisabled=""|aria-disabled="true"/);
+    expect(approveButton(out, 2)).toContain("Approve");
+    expect(approveButton(out, 1)).toBe("");
   });
 
   it("another approver sees Approve enabled, and the click sends POST /api/datasets/{id}/versions/{v}/approve", async () => {
     session.email = "second@example.com";
     session.sub = "second-sub";
-    expect(approveBlock(draft.versions[0], "second-sub", true)).toBeNull();
-    const b = approveButton(html(createElement(DatasetVersions, { id: dsId, history: draft, onApproved: () => {}, draftsWait: true })), 2);
+    const b = approveButton(html(createElement(DatasetVersions, { id: dsId, history: draft, onApproved: () => {} })), 2);
     expect(b).not.toMatch(/disabled=""|aria-disabled="true"/);
     const sent: { url: string; method: string }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {

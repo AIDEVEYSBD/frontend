@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/l6";
 import { approveAccess, boundApprovalBody, changeLine, formProblem, heldReason, pinChange, railOf, RESERVED_IDS, reviewedOf, sameReview, samePerson, STATUS_META, toolHints, type Me } from "@/lib/mcp-registry";
 import { approveToolServer, boundRegistryOf, listToolServers } from "@/lib/api/onboarding";
+import { SentForApproval } from "@/lib/waiting";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -426,6 +427,14 @@ describe("approving bound to the view reviewed (W-onboarding-C-02)", () => {
     const f = door(200, { server: { id: "desk", status: "approved" } });
     await approveToolServer("desk", boundApprovalBody({ registration: REG, pin: PIN }, DECIDED));
     expect(sent(f).body).toEqual({ ...DECIDED, registration_digest: REG, digest: PIN });
+  });
+
+  it("throws what waits when the approval lets a live agent do more, so nothing is said to be approved", async () => {
+    const change = { id: "pc-1", state: "pending", reason: "", diff: { changes: [{ field: "risks", label: "risk of each tool", from: { close: "write" }, to: { close: "read" } }] } };
+    door(202, { error: "Sent for approval", said: "Sent for approval", change, waiting: ["risks"] });
+    const e = (await approveToolServer("desk", DECIDED).catch((x) => x)) as SentForApproval;
+    expect(e).toBeInstanceOf(SentForApproval);
+    expect(e.waiting).toEqual({ id: "pc-1", reason: "", rows: [{ label: "risk of each tool", from: "close: write", to: "close: read" }] });
   });
 
   it("reads a 409 changed as the registry's refusal with control changed, approving nothing (as admission.py _still_as_reviewed answers it)", async () => {

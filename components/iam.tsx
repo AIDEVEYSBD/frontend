@@ -290,7 +290,9 @@ function IamPage({ machinesOnly }: { machinesOnly: boolean }) {
     act(`user:${p.sub}`, () => setUserAccess(p.sub, disabled, byName, revokeKeys), (d) =>
       disabled
         ? { tone: "warn", text: `${p.name || p.email} is held out${revokedPart(d, revokeKeys)}.`, keys: liveKeysOf(d) }
-        : { tone: "ok", text: `${p.name || p.email} is let back in.` },
+        : (d as { pending?: unknown }).pending
+          ? { tone: "warn", text: `${p.name || p.email} stays out until another platform admin approves letting them back in.` }
+          : { tone: "ok", text: `${p.name || p.email} is let back in.` },
     );
 
   /** An identity opens in a modal over the page; "Assign owner" opens only the owner dialog. */

@@ -260,6 +260,7 @@ export function EffectBlock({ of: e }: { of: { read: Read<Effect> | null; retry:
       {read && read.state !== "ok" && <Problems list={[`This cannot be saved: ${sentenceOf(read)}`]} />}
       {read?.state === "ok" && (
         <div style={BOX} data-effect="">
+          {read.data.why && <p style={{ ...BODY, padding: "10px 12px", borderBottom: "1px solid var(--ar-raised)" }}>{read.data.why}</p>}
           <p role="status" style={{ ...BODY, padding: "10px 12px", color: T.text, fontWeight: 500 }}>{effectLine(read.data)}</p>
           {read.data.rows.slice(0, all ? undefined : 5).map((r) => (
             <div key={`${r.principal.kind}:${r.principal.id}:${r.app}`} style={{ padding: "8px 12px", borderTop: "1px solid var(--ar-raised)", minWidth: 0 }}>

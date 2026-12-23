@@ -126,7 +126,7 @@ export function LimitsDialog({ edit, s, apps, onClose, onDone }: { edit: Edit | 
   // Who would be signed out at once: asked only for Saros itself, where Saros keeps the sessions.
   const count = !own && s.signIn === "oidc" && !bad.length;
   const ending = useRead(() => (count ? readSessionsEnding(i, m) : Promise.resolve({ state: "ok" as const, data: 0 })), [count, i, m]).read;
-  const waits = useWaits();
+  const waits = useWaits("loosen");
   const label = edit?.label ?? (app ? appName(app, apps) : "the app");
   const send = async (body: Parameters<typeof setSessionLimits>[0], did: string) => {
     setBusy(true);

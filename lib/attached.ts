@@ -155,7 +155,7 @@ export const SNIPPETS: Record<SnippetLanguage, (c: SnippetContext) => string> = 
 
 af = AgentFactory(
     endpoint="${c.origin}",
-    api_key="${KEY(c)}",                     # this agent's key; it works once a second person approves
+    api_key="${KEY(c)}",                     # this agent's key; it works once it is approved
     agent="${c.agent}",
 )
 
@@ -171,7 +171,7 @@ with af.run(input={"<input-field>": "<value>"}) as run:                       # 
 
 const af = new AgentFactory({
   endpoint: "${c.origin}",
-  apiKey: "${KEY(c)}",                       // this agent's key; it works once a second person approves
+  apiKey: "${KEY(c)}",                       // this agent's key; it works once it is approved
   agent: "${c.agent}",
 });
 
@@ -200,11 +200,11 @@ export interface A2AStep {
 export const A2A_STEPS: A2AStep[] = [
   {
     title: "Attach the agent, and have it approved",
-    body: "Attach it, set its policy, and have a second person approve it.",
+    body: "Attach it, set its policy, and have it approved.",
     // People attach and approve, through the console and its sign-in: these are the console's addresses.
     snippet: (c) => `POST ${publicOrigin()}/api/attached                      { "name": "…", "mode": "a2a", "grants": ["<tool>"], "gate_at": "write" }
 →    { "agent": { "id": "${c.agent}", "policy_digest": "sha256:…" }, "key": "${KEY(c)}" }
-POST ${publicOrigin()}/api/attached/${c.agent}/approve   { "digest": "sha256:…" }      (someone else)`,
+POST ${publicOrigin()}/api/attached/${c.agent}/approve   { "digest": "sha256:…" }      (an admin who may approve it)`,
     lang: "http",
   },
   {

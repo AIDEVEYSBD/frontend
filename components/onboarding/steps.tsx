@@ -520,7 +520,7 @@ const GATE_AT: { value: GateAt; label: string }[] = [
 ];
 
 export function ToolsStep({ draft, set, choices, readOnly = false }: StepProps) {
-  const waits = useWaits();
+  const waits = useWaits("go_live", "loosen", "policy", "lockdown", "platform_admin");
   const toggle = (name: string) => set({ grants: draft.grants.includes(name) ? draft.grants.filter((g) => g !== name) : [...draft.grants, name] });
   return (
     <div className="flex flex-col gap-4">

@@ -132,8 +132,8 @@ function RunnerDialog({ s, onClose, onDone }: { s: Standing; onClose: () => void
     if (!reason.trim()) return setProblems(["Say why, for the person who approves it."]);
     setBusy(true);
     try {
-      await proposePolicyChange({ target: { kind: "workload_runner", id: s.me.id }, proposed: { runner: picked === NOBODY ? "" : picked }, reason: reason.trim() });
-      onDone("The change was sent. Nothing changes until a second person approves it.");
+      const made = await proposePolicyChange({ target: { kind: "workload_runner", id: s.me.id }, proposed: { runner: picked === NOBODY ? "" : picked }, reason: reason.trim() });
+      onDone(made.state === "applied" ? "Saved: its runs count there from now." : "The change was sent. Nothing changes until a second admin approves it.");
     } catch (e) {
       setProblems([(e as Error).message || "The change could not be sent. Try again."]);
     } finally {

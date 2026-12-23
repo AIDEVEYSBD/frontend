@@ -222,7 +222,7 @@ function ModeDialog({ w, applicationDoor, onClose, onDone }: { w: WorkloadMode; 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
   const [outcome, setOutcome] = useState<ModeOutcome | null>(null);
-  const twoPeople = useTwoPeople();
+  const twoPeople = useTwoPeople("policy", "loosen");
   const reviewed = w.kind === "application" || w.approved !== false;
   const fields = modeFieldsOf(w, mode, { ...(w.modes ?? {}), ...families });
   const change = Object.keys(fields).length ? screeningChange(w, fields, reason.trim(), applicationDoor) : null;
