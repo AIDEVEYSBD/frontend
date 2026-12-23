@@ -1,11 +1,13 @@
 "use client";
 
+import { bucketName } from "@/lib/when";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { said, statusOf } from "@/lib/api/connect";
 import { COST_WINDOWS, readAppCosts, readAppFiles, readAppFinding, readAppFindings, readAppRun, readAppRuns, saveFile, type AppCosts, type AppFile, type AppRun, type AppRunRecord, type AppRuns, type CostWindow, type Spent } from "@/lib/api/connect-records";
 import { FINDING_STATUSES, SEVERITIES, type Finding } from "@/lib/api/pending";
 import { entryWords } from "@/lib/entry-words";
 import { OwnAppProvider } from "@/lib/own-app";
+import { ownOnlyOf, type OwnOnly } from "@/lib/own-only";
 import { clock } from "@/lib/run-fold";
 import { LIST_STATES } from "@/lib/run-list";
 import { fmtUsd } from "@/lib/run-tree";
@@ -19,6 +21,7 @@ import { Bone, Button, Callout, Card, CardHead, MONO, SearchField, Segmented, Sp
 import { RunTreeBody } from "../run-tree";
 import { InsideView } from "../run-subagents";
 import { Pick } from "../select";
+import { OwnOnlyLine } from "../own-only";
 import { StartedBy, startedByOf } from "../started-by";
 import { RUN_STATE, Status } from "../ui";
 import { Failed, HINT, PAD, SMALL } from "./parts";
@@ -90,6 +93,14 @@ function Bones({ rows = 4, what }: { rows?: number; what: string }) {
 
 const Empty = ({ children }: { children: ReactNode }) => <p style={{ ...SMALL, padding: PAD }}>{children}</p>;
 
+/** "5 runs and 1 shadow run, newest first": every run of the app, the shadow runs apart as on every other page. */
+export function runsHeld(answer: Pick<AppRuns, "totals"> | null | undefined): string {
+  const t = answer?.totals;
+  if (typeof t?.runs !== "number") return "Newest first";
+  const shadows = t.shadows ?? 0;
+  return `${[t.runs - shadows || !shadows ? count(t.runs - shadows, "run") : "", shadows ? count(shadows, "shadow run") : ""].filter(Boolean).join(" and ")}, newest first`;
+}
+
 export type RecordsView = "runs" | "findings" | "cost";
 
 /** One of the three parts, with the run and the finding each opening over the page. */
@@ -131,6 +142,7 @@ function Runs({ reference, onOpen }: { reference: string; onOpen: (id: string) =
   const first = useRead<AppRuns>(key, () => readAppRuns(reference, { ...asked, cursor: "" }));
   const [more, setMore] = useState<{ key: string; runs: AppRun[]; next: string | null; busy: boolean; error: string } | null>(null);
   const later = more?.key === key ? more : null;
+  const own = ownOnlyOf(first.data?.own_only);
   const rows = [...(first.data?.runs ?? []), ...(later?.runs ?? [])];
   const next = later ? later.next : (first.data?.next ?? null);
   const load = async () => {
@@ -153,8 +165,9 @@ function Runs({ reference, onOpen }: { reference: string; onOpen: (id: string) =
         </span>
       </div>
       <Card as="section" aria-label="Runs">
-        <CardHead title="Runs" sub={typeof first.data?.totals?.total === "number" ? `${n(first.data.totals.total)} in all, newest first` : "Newest first"} />
-        {first.error ? <Unread what="The runs" error={first.error} again={first.again} /> : !first.data ? <Bones what="the runs" /> : <RunRows rows={rows} narrowed={Boolean(asked.q || asked.state)} onOpen={onOpen} />}
+        <CardHead title="Runs" sub={own && !rows.length ? "Newest first" : runsHeld(first.data)} />
+        {own && <OwnOnlyLine own={own} none={!rows.length && !asked.q && !asked.state} className="px-[22px] py-3" />}
+        {first.error ? <Unread what="The runs" error={first.error} again={first.again} /> : !first.data ? <Bones what="the runs" /> : <RunRows rows={rows} narrowed={Boolean(asked.q || asked.state)} own={own} onOpen={onOpen} />}
         {later?.error && <div style={{ padding: PAD }}><Failed>The next runs could not be read. {later.error}</Failed></div>}
         {next && (
           <div style={{ padding: PAD }}>
@@ -168,9 +181,10 @@ function Runs({ reference, onOpen }: { reference: string; onOpen: (id: string) =
   );
 }
 
-export function RunRows({ rows, narrowed, onOpen }: { rows: AppRun[]; narrowed: boolean; onOpen: (id: string) => void }) {
+export function RunRows({ rows, narrowed, own = null, onOpen }: { rows: AppRun[]; narrowed: boolean; own?: OwnOnly | null; onOpen: (id: string) => void }) {
   const { narrow } = useViewport();
-  if (!rows.length) return <Empty>{narrowed ? "No run of this app matches." : "This app has not run yet."}</Empty>;
+  if (!rows.length && own && !narrowed) return null; // the line above says it
+  if (!rows.length) return <Empty>{narrowed ? `No run ${own ? "you can see" : "of this app"} matches.` : "This app has not run yet."}</Empty>;
   return (
     <>
       {!narrow && <TableHead template={RUNS_WIDE} cols={[{ label: "Run" }, { label: "State" }, { label: "Started by" }, { label: "Took", align: "right" }, { label: "Cost", align: "right" }]} />}
@@ -469,7 +483,7 @@ export function CostBody({ costs }: { costs: AppCosts }) {
         <Card as="section" aria-label="Cost over time">
           <CardHead title="Over time" sub={costs.series.bucket === "hour" ? "Cost per hour" : "Cost per day"} />
           <div style={{ padding: PAD }}>
-            <Sparkbars h={72} bars={points.map((p) => ({ value: p.cost_usd ?? 0, title: `${p.at.slice(0, costs.series.bucket === "hour" ? 16 : 10).replace("T", " ")}: ${money(p.cost_usd)}, ${count(p.calls, "call")}` }))} />
+            <Sparkbars h={72} bars={points.map((p) => ({ value: p.cost_usd ?? 0, title: `${bucketName(p.at, costs.series.bucket === "hour")}: ${money(p.cost_usd)}, ${count(p.calls, "call")}` }))} />
           </div>
         </Card>
       )}

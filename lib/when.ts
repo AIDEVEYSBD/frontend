@@ -30,6 +30,28 @@ function here(at: At, month: "short" | "long", zone?: string): string {
   return `${f.format(t).replace(" at ", ", ")} ${zoneName(t, f.resolvedOptions().timeZone)}`;
 }
 
+/** The reader's own time zone, for a service that cuts days in it (`tz=`). */
+export const readersZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** A time of day in the reader's zone and naming it: "14:00 IST". */
+export function clockHere(at: At): string {
+  const t = ms(at);
+  if (!Number.isFinite(t)) return "";
+  const f = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${f.format(t)} ${zoneName(t, f.resolvedOptions().timeZone)}`;
+}
+
+/** Where a span of figures begins: the hour with its zone, else the day. */
+export const spanFrom = (at: At, unit: string): string => (unit === "hour" ? clockHere(at) : new Date(ms(at)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
+
+/** A day, or an hour of one, in the reader's zone: "18 Nov", "18 Nov, 14:00 IST". */
+export function bucketName(at: string, hourly: boolean): string {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return at;
+  const day = new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return hourly ? `${day}, ${clockHere(t)}` : day;
+}
+
 /** For a list or a table. */
 export function stamp(at: At, { zone = true }: { zone?: boolean } = {}): string {
   if (zone) return here(at, "short");

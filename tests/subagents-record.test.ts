@@ -16,7 +16,7 @@ describe("the agents inside, on the record", () => {
   });
   it("a finding says which agent filed it, or that nobody said", () => {
     expect(filedByWords({ run: "r", subagent: "sweep", subagent_parent: "discovery" })).toBe("By sweep, under discovery");
-    expect(filedByWords({ run: "r", subagent: null })).toBe("Agent not reported");
+    expect(filedByWords({ run: "r", subagent: null })).toBe("Agent inside the app: not reported");
     expect(filedByWords({ run: null })).toBe("Filed outside a run");
   });
 });

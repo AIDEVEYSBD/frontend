@@ -2,7 +2,8 @@
 import { RowOf } from "@/components/block-boundary";
 import { TraceExport, traceUnread } from "@/components/security/trace-export";
 import { OwnOnlyLine } from "./own-only";
-import { ownOnlyOf } from "@/lib/own-only";
+import { plural } from "./kit/format";
+import { noneOf, ownOnlyOf, runsOf, type OwnOnly } from "@/lib/own-only";
 import { Failure, AnswerFailure } from "./pending";
 import { Named } from "./named";
 import { displayIn, useNames } from "@/lib/names";
@@ -38,7 +39,7 @@ import { Checkbox } from "./forms";
 import { api, notBuiltDoorOf, notBuiltText, type RunRow as LedgerRow } from "@/lib/api/client";
 import { queueOf, readQueue as readQueueSummary, type QueueSummary } from "@/lib/api/l2";
 import { ApiError, getJson } from "@/lib/api/shell";
-import { WorkloadFiguresBody, WorkloadRows, roomWorkloadsOf, workloadDrillOptions } from "./security/room-workloads";
+import { RUNS_HIDDEN, WorkloadFiguresBody, WorkloadRows, roomWorkloadsOf, workloadDrillOptions } from "./security/room-workloads";
 import { readBatchReadings, type BatchReading } from "@/lib/api/security-ui";
 import { getLifecycle, STAGE_NAMES, type Lifecycle, type StageName } from "@/lib/api/l8";
 import { STAGE_LABEL, spineOf } from "@/lib/lifecycle";
@@ -174,6 +175,8 @@ interface AgentRow {
   /** The agent's benchmark (newest finished evaluation); an empty list when it has none. Null when the answer carries none, and `not_built.evals` then says why, in the platform's words. */
   evals: Benchmark[] | null;
   byWindow: Record<Win, AgentWindow>;
+  /** The figures are of the reader's own runs alone: others may have run it, so a 0 is never drawn. */
+  runs_hidden?: boolean;
   /* The window's figures, laid on by `rewindow` from `byWindow`. */
   runs7d: number;
   avgMs7d: number | null;
@@ -906,6 +909,7 @@ export function Control() {
       : null,
   );
   const locked = Boolean(lockdown?.on);
+  const held = ownOnlyOf(data?.own_only);
   const statusLine = locked
     ? `lockdown${lockdown?.reason ? ` · ${lockdown.reason}` : ""}${data && t!.active > 0 ? ` · ${t!.active} in flight` : ""}`
     : estateAnswer?.state === "pending"
@@ -918,7 +922,9 @@ export function Control() {
         ? `${t!.active} run${t!.active === 1 ? "" : "s"} in flight`
         : t!.pending > 0
           ? `quiet — ${t!.pending} awaiting a person`
-          : `all quiet · last activity ${ago(data.runs[0]?.at ?? null)}`;
+          : held
+            ? data.runs[0] ? `last run you can see ${ago(data.runs[0].at)}` : "no runs you can see"
+            : `all quiet · last activity ${ago(data.runs[0]?.at ?? null)}`;
 
   /* The inbox dialog for one run's gate; false when the inbox has no row for it yet. */
   const answerRun = useCallback(
@@ -933,7 +939,6 @@ export function Control() {
   const batchServed = useBatchReadings(picked);
   const { gates: pickedGates, check: batchCheck, override: batchOverride } = batchFrom(gates ?? [], picked, batchServed);
 
-  const held = ownOnlyOf(data?.own_only);
 
   return (
     <div className="relative mx-auto w-full max-w-[1520px] px-5 py-7">
@@ -1003,6 +1008,7 @@ export function Control() {
       {attentionMounted && (
       <div className="mt-4" ref={attentionBox}>
         <AttentionPanel
+          own={held}
           onAnswer={answerRun}
           onOpenRun={(id) => open({ kind: "run", id })}
           onNotice={notice}
@@ -1020,25 +1026,25 @@ export function Control() {
       <div className="mt-6 grid grid-cols-2 overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-4 xl:grid-cols-8">
         <Kpi off={regOff} label="Deployed agents" value={t ? String(t.deployed) : "…"} sub={t ? `${t.registered} registered` : ""}
           active={drill?.kind === "kpi" && drill.which === "deployed"} onOpen={() => open({ kind: "kpi", which: "deployed" })} />
-        <Kpi off={off} label="Active now" value={t ? String(t.active) : "…"} sub={t?.active ? "streaming live" : "nothing in flight"}
+        <Kpi off={off} label="Active now" value={t ? String(t.active) : "…"} sub={t?.active ? "streaming live" : held ? `none ${held.whose} in flight` : "nothing in flight"}
           tone={t?.active ? "run" : undefined} active={drill?.kind === "kpi" && drill.which === "active"}
           onOpen={() => open({ kind: "kpi", which: "active" })} />
-        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : "no gates open"}
+        <Kpi off={off} label="Gates waiting" value={t ? String(t.pending) : "…"} sub={t?.pending ? "a person is next" : held ? "none you can see" : "no gates open"}
           tone={t?.pending ? "warn" : undefined} active={drill?.kind === "kpi" && drill.which === "pending"}
           onOpen={() => open({ kind: "kpi", which: "pending" })} />
-        <Kpi off={off} label="Runs" value={cut("runs")?.totals ? String(cut("runs")!.totals.runs7d) : "…"} sub="started in the window"
+        <Kpi off={off} label="Runs" value={cut("runs")?.totals ? String(cut("runs")!.totals.runs7d) : "…"} sub={held ? `${held.whose}, in the window` : "started in the window"}
           win={wf("runs")} onWin={() => tile("runs")} spark={cut("runs")?.days.map((d) => d.runs)} active={drill?.kind === "kpi" && drill.which === "runs"}
           onOpen={() => open({ kind: "kpi", which: "runs" })} />
-        <Kpi off={off} label="Spend" value={cut("spend")?.totals ? fmtCost(cut("spend")!.totals.cost7d) : "…"} sub={cut("spend")?.totals ? [`${fmtTokens(cut("spend")!.totals.tokens7d)} tokens`, unpricedLine(cut("spend")!.totals.unpriced7d)].filter(Boolean).join(" · ") : ""}
+        <Kpi off={off} label="Spend" value={cut("spend")?.totals ? fmtCost(cut("spend")!.totals.cost7d) : "…"} sub={cut("spend")?.totals ? [`${fmtTokens(cut("spend")!.totals.tokens7d)} tokens`, held && `runs ${held.whose}`, unpricedLine(cut("spend")!.totals.unpriced7d)].filter(Boolean).join(" · ") : ""}
           win={wf("spend")} onWin={() => tile("spend")} spark={cut("spend")?.days.map((d) => d.cost ?? 0)} active={drill?.kind === "kpi" && drill.which === "spend"}
           onOpen={() => open({ kind: "kpi", which: "spend" })} />
-        <Kpi off={off} label="Avg run time" value={cut("time")?.totals ? fmtMs(cut("time")!.totals.avgMs7d) : "…"} sub="ended runs, work time"
+        <Kpi off={off} label="Avg run time" value={cut("time")?.totals ? fmtMs(cut("time")!.totals.avgMs7d) : "…"} sub={held ? `ended runs ${held.whose}` : "ended runs, work time"}
           win={wf("time")} onWin={() => tile("time")} spark={cut("time")?.days.map((d) => d.avgMs ?? 0)} active={drill?.kind === "kpi" && drill.which === "time"}
           onOpen={() => open({ kind: "kpi", which: "time" })} />
-        <Kpi off={off} label="Guardrail denials" value={cut("denials")?.totals ? String(cut("denials")!.totals.denials7d) : "…"} sub="refused by a rule"
+        <Kpi off={off} label="Guardrail denials" value={cut("denials")?.totals ? String(cut("denials")!.totals.denials7d) : "…"} sub={held ? `in runs ${held.whose}` : "refused by a rule"}
           win={wf("denials")} onWin={() => tile("denials")} tone={cut("denials")?.totals.denials7d ? "err" : undefined} spark={cut("denials")?.days.map((d) => d.denials)}
           active={drill?.kind === "kpi" && drill.which === "denials"} onOpen={() => open({ kind: "kpi", which: "denials" })} />
-        <Kpi off={off} label="Kills" value={cut("kills")?.totals ? String(cut("kills")!.totals.kills7d) : "…"} sub="operator decisions"
+        <Kpi off={off} label="Kills" value={cut("kills")?.totals ? String(cut("kills")!.totals.kills7d) : "…"} sub={held ? `of runs ${held.whose}` : "operator decisions"}
           win={wf("kills")} onWin={() => tile("kills")} tone={cut("kills")?.totals.kills7d ? "err" : undefined} spark={cut("kills")?.days.map((d) => d.kills)}
           active={drill?.kind === "kpi" && drill.which === "kills"} onOpen={() => open({ kind: "kpi", which: "kills" })} />
       </div>
@@ -1262,7 +1268,7 @@ export function Control() {
                     {/* The name wraps whole (the hash at its end tells same-named agents apart); the id line stays one line, id first. */}
                     <span className="text-[13px] leading-snug font-semibold break-words text-fg">{a.name}</span>
                     <span className="truncate font-mono text-[10px] text-faint">
-                      {a.id} · {a.nodes} node{a.nodes === 1 ? "" : "s"} · {a.runs7d} run{a.runs7d === 1 ? "" : "s"} · {win}
+                      {a.id} · {a.nodes} node{a.nodes === 1 ? "" : "s"} · {a.runs_hidden ? (a.runs7d ? `${plural(a.runs7d, "run")} you can see` : RUNS_HIDDEN) : plural(a.runs7d, "run")} · {win}
                     </span>
                   </span>
 
@@ -1341,7 +1347,7 @@ export function Control() {
                   </span>
 
                   <span className="tnum text-right text-[12.5px] text-mist">{fmtMs(a.avgMs7d)}</span>
-                  <span className={`tnum text-right text-[12.5px] ${a.unpriced7d ? "text-warn" : "text-mist"}`} title={a.unpriced7d ? unpricedLine(a.unpriced7d) + ", not in the sum" : undefined}>{partialCost(a.cost7d, a.unpriced7d)}</span>
+                  <span className={`tnum text-right text-[12.5px] ${a.unpriced7d ? "text-warn" : "text-mist"}`} title={a.unpriced7d ? unpricedLine(a.unpriced7d) + ", not in the sum" : undefined}>{a.runs_hidden && !a.runs7d ? "—" : partialCost(a.cost7d, a.unpriced7d)}</span>
 
                   <span className="flex justify-end" onClick={(e) => e.stopPropagation()}>
                     <Button size="sm" variant="solid" tone="neutral" href={`/runs?agent=${encodeURIComponent(a.id)}`}>
@@ -1457,7 +1463,7 @@ export function Control() {
 ))}
             {!data && !off && <p className="px-3 py-4 text-[12px] text-faint">Reading the process table…</p>}
             {off && <p className="px-3 py-4 text-[12px] text-faint">Not read.</p>}
-            {data && !off && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">Nothing in flight.</p>}
+            {data && !off && data.live.length === 0 && <p className="px-3 py-4 text-[12px] text-faint">{noneOf(held, "Nothing in flight.")}</p>}
           </section>
           </>)}
 
@@ -1536,7 +1542,7 @@ export function Control() {
                   <Failure what="The inbox could not be read" message={gatesFailed} />
                 </div>
               )}
-              {gates && gates.length === 0 && !gatesFailed && <p className="px-3 py-4 text-[12px] text-faint">No gates open.</p>}
+              {gates && gates.length === 0 && !gatesFailed && <p className="px-3 py-4 text-[12px] text-faint">{noneOf(held, "No gates open.")}</p>}
               {gates === null && <p className="px-3 py-4 text-[12px] text-faint">Reading the inbox…</p>}
             </div>
           </section>
@@ -1544,7 +1550,7 @@ export function Control() {
           {data && (<>
           {/* Guardrails — the record of "no" */}
           <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
-            <PanelHead title="Guardrails" meta={`policy in action, ${win}`} />
+            <PanelHead title="Guardrails" meta={`${held ? `runs ${held.whose}` : "policy in action"}, ${win}`} />
             <div className={off ? "hidden" : "grid grid-cols-3 divide-x divide-line"}>
               {[
                 { label: "Denials", value: t?.denials7d ?? 0, tone: t?.denials7d ? "text-err" : "text-fg", drill: "denials" as const },
@@ -1556,7 +1562,7 @@ export function Control() {
                   type="button"
                   onClick={() =>
                     g.drill === "gates"
-                      ? modal.open(<GateAnswers window={win} />, { title: `Gates answered · ${win}`, href: `/explore?${GATE_ANSWERS}&window=${win}`, size: "md" })
+                      ? modal.open(<GateAnswers window={win} own={held} />, { title: `Gates answered · ${win}`, href: `/explore?${GATE_ANSWERS}&window=${win}`, size: "md" })
                       : open({ kind: "kpi", which: g.drill })
                   }
                   className="focusable flex cursor-pointer flex-col items-center gap-0.5 px-2 py-3 transition-colors hover:bg-raise/50"
@@ -1569,7 +1575,7 @@ export function Control() {
           </section>
 
           {/* Costs: the recorded spend */}
-          <FinOpsPanel finops={data?.finops ?? null} window={win} off={off} billingNotBuilt={Boolean(data?.not_built.billing)} />
+          <FinOpsPanel finops={data?.finops ?? null} window={win} own={held} runs={t?.runs7d ?? 0} off={off} billingNotBuilt={Boolean(data?.not_built.billing)} />
           </>)}
         </div>
       </div>
@@ -1595,7 +1601,7 @@ export function Control() {
 
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
           <PanelHead title="Model mix" meta={`${wf("mix")} — click a model`} right={<WindowPick value={wf("mix")} onChange={(w) => tile("mix", w)} inherited={!cardWin.mix} />} />
-          <ModelMix off={off} models={cut("mix")?.models ?? []} colours={modelColour} onPick={(id) => open({ kind: "model", id })} selected={drill?.kind === "model" ? drill.id : null} />
+          <ModelMix off={off} none={noneOf(held, "No model calls in this window.")} models={cut("mix")?.models ?? []} colours={modelColour} onPick={(id) => open({ kind: "model", id })} selected={drill?.kind === "model" ? drill.id : null} />
         </section>
 
         {/* The intake: what external systems have posted, and who is draining it */}
@@ -1621,7 +1627,7 @@ export function Control() {
         {/* The optimizing triangle: cost, accuracy, time. Every model sits
             where its own evidence pulls it. */}
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
-          <TradeoffTriangle
+          <TradeoffTriangle none={noneOf(held, "No model calls in this window.")}
             off={off}
             evalsWhy={data?.not_built.evals ?? ""}
             models={data?.models ?? []}
@@ -1719,9 +1725,10 @@ export function Control() {
         {/* The ledger */}
         <section className="mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-md border border-line bg-surface">
           <span title={data?.store || undefined}>
-            <PanelHead title="Execution ledger" meta="append-only, exportable" />
+            <PanelHead title="Execution ledger" meta={held ? `runs ${held.whose}` : "append-only, exportable"} />
           </span>
-          <div className={off ? "hidden" : "grid grid-cols-3 divide-x divide-line border-b border-line"}>
+          {held && data?.ledger.runs === 0 && <p className="border-b border-line px-3 py-2.5 text-[12px] text-faint">None you can see.</p>}
+          <div className={off || (held && data?.ledger.runs === 0) ? "hidden" : "grid grid-cols-3 divide-x divide-line border-b border-line"}>
             {[
               { label: "Entries", value: data ? String(data.ledger.entries) : "…" },
               { label: "Runs", value: data ? String(data.ledger.runs) : "…" },
@@ -1822,8 +1829,13 @@ function FinOpsPanel({
   finops,
   window,
   billingNotBuilt,
+  own = null,
+  runs,
   off = false,
 }: {
+  /** The reader sees only their own runs: the spend is of those, `runs` of them, and none is said as such. */
+  own?: OwnOnly | null;
+  runs: number;
   finops: ControlData["finops"] | null;
   window: Win;
   /** The platform names reading a cloud bill as not built (`not_built.billing`). */
@@ -1833,10 +1845,10 @@ function FinOpsPanel({
 }) {
   return (
     <section className="flex flex-col overflow-hidden rounded-md border border-line bg-surface">
-      <PanelHead title="Costs" meta="recorded spend, all apps" />
+      <PanelHead title="Costs" meta={own ? `recorded spend, runs ${own.whose}` : "recorded spend, all apps"} />
       {off && <p className="border-b border-line px-3 py-3 text-[12px] text-faint">Not read.</p>}
       <div className={off ? "hidden" : "flex flex-col items-center gap-0.5 border-b border-line px-1 py-2.5"}>
-        <span className="tnum text-[15px] leading-none font-semibold text-fg">{fmtCost(finops?.spend7d ?? null)}</span>
+        <span className="tnum text-[15px] leading-none font-semibold text-fg">{own && !runs ? "None you can see" : fmtCost(finops?.spend7d ?? null)}</span>
         <span className="text-[9.5px] text-faint">{[`Recorded · ${window}`, unpricedLine(finops?.unpriced7d ?? 0)].filter(Boolean).join(" · ")}</span>
       </div>
       <div className="flex items-center gap-2 px-3 py-2.5">
@@ -2103,12 +2115,15 @@ function ActivityChart({
 }
 
 function ModelMix({
+  none,
   models,
   colours,
   selected,
   onPick,
   off = false,
 }: {
+  /** What it says with no model call to show. */
+  none: string;
   /** The estate was not read: the panel says what it holds, and shows no figure. */
   off?: boolean;
   models: ModelRow[];
@@ -2120,7 +2135,7 @@ function ModelMix({
   const total = Math.max(1, models.reduce((s, m) => s + m.tokens, 0));
   const unpriced = models.reduce((s, m) => s + m.unpricedCalls, 0);
   if (off) return <p className="px-3 py-4 text-[12px] text-faint">Not read.</p>;
-  if (!models.length) return <p className="px-3 py-4 text-[12px] text-faint">No model calls in this window.</p>;
+  if (!models.length) return <p className="px-3 py-4 text-[12px] text-faint">{none}</p>;
   return (
     <div className="flex flex-col gap-2.5 p-3">
       <div className="flex h-2 w-full gap-px overflow-hidden rounded-full">
@@ -2274,7 +2289,7 @@ interface GateEntry {
 }
 
 /** The gates answered in the window (`GET /api/explore?kind=gate&outcome=approved,refused,answered`), newest first. */
-function GateAnswers({ window }: { window: Win }) {
+function GateAnswers({ window, own }: { window: Win; own: OwnOnly | null }) {
   const [read, setRead] = useState<{ rows: GateEntry[]; total: number; error: string } | null>(null);
   useEffect(() => {
     let stop = false;
@@ -2290,7 +2305,7 @@ function GateAnswers({ window }: { window: Win }) {
   }, [window]);
   if (read === null) return <p className="px-4 py-3 text-[11.5px] text-faint">Reading the journals…</p>;
   if (read.error) return <Failure className="m-4" what="The gate answers could not be read" message={read.error} />;
-  if (!read.rows.length) return <p className="px-4 py-4 text-[12px] text-faint">No gate was answered in this window.</p>;
+  if (!read.rows.length) return <p className="px-4 py-4 text-[12px] text-faint">{noneOf(own, "No gate was answered in this window.")}</p>;
   return (
     <div className="flex flex-col">
       {read.total > read.rows.length && <p className="border-b border-line px-4 py-2 text-[10.5px] text-faint">The newest {read.rows.length} of {read.total}.</p>}
@@ -2557,10 +2572,10 @@ function renderDrill(
               </Button>
             }
           />
-          <Fact k="Runs" v={`${a.runs7d} in ${data.window} · ${a.runsTotal} total`} />
+          <Fact k={a.runs_hidden && a.runsTotal ? "Runs you can see" : "Runs"} v={a.runs_hidden && !a.runsTotal ? RUNS_HIDDEN : `${a.runs7d} in ${data.window} · ${a.runsTotal} total`} />
           {a.unpriced7d > 0 && <Fact k={`Calls with no price · ${data.window}`} v={String(a.unpriced7d)} tone="text-warn" />}
           <Fact k={`Avg time · ${data.window}`} v={fmtMs(a.avgMs7d)} />
-          <Fact k={`Spend · ${data.window}`} v={partialCost(a.cost7d, a.unpriced7d)} tone={a.unpriced7d ? "text-warn" : undefined} />
+          <Fact k={`Spend · ${data.window}`} v={a.runs_hidden && !a.runs7d ? "—" : partialCost(a.cost7d, a.unpriced7d)} tone={a.unpriced7d ? "text-warn" : undefined} />
           {a.pending > 0 && <Fact k="Awaiting approval" v={String(a.pending)} tone="text-warn" />}
 
           {a.evals === null && <Fact k="Benchmark" v={data.not_built.evals ? "Not built" : "not in the answer"} />}
@@ -2613,7 +2628,7 @@ function renderDrill(
 
           <div className="border-t border-line">
             <p className="px-4 pt-3 pb-1 text-[11px] font-semibold text-dim">Recent runs</p>
-            <RunList runs={mine.slice(0, 12)} onOpen={onOpen} empty="No recorded runs yet." />
+            <RunList runs={mine.slice(0, 12)} onOpen={onOpen} empty={a.runs_hidden ? `${RUNS_HIDDEN}.` : "No recorded runs yet."} />
           </div>
         </div>
       ),
@@ -2679,7 +2694,7 @@ function renderDrill(
                     {a.deployed_at ? `deployed ${ago(a.deployed_at)}` : "saved, not deployed"}
                   </span>
                 </span>
-                <span className="text-[10px] text-ghost">{a.runs7d} runs · {data.window}</span>
+                <span className="text-[10px] text-ghost">{a.runs_hidden && !a.runs7d ? RUNS_HIDDEN : `${plural(a.runs7d, "run")}${a.runs_hidden ? " you can see" : ""} · ${data.window}`}</span>
               </button>
             ))}
             {/* The attached agents and applications beside the native agents (W3-security-ui-02): the figure counts them too. */}
@@ -2698,7 +2713,7 @@ function renderDrill(
                   </span>
                 </span>
                 <span className="text-[10px] text-ghost">
-                  {w.byWindow[data.window] ? `${w.byWindow[data.window]!.runs ?? "unknown"} runs · ${data.window}` : ""}
+                  {w.runsHidden && !w.byWindow[data.window]?.runs ? RUNS_HIDDEN : w.byWindow[data.window] ? `${w.byWindow[data.window]!.runs ?? "unknown"} runs${w.runsHidden ? " you can see" : ""} · ${data.window}` : ""}
                 </span>
               </button>
             ))}
@@ -2728,7 +2743,7 @@ function renderDrill(
             ))}
           </div>
         ) : (
-          <p className="px-4 py-5 text-[12px] text-faint">Nothing in flight right now.</p>
+          <p className="px-4 py-5 text-[12px] text-faint">{noneOf(ownOnlyOf(data.own_only), "Nothing in flight right now.")}</p>
         ),
       };
     case "pending":
@@ -2738,12 +2753,12 @@ function renderDrill(
           <RunList
             runs={runs.filter((r) => r.state === "suspended")}
             onOpen={onOpen}
-            empty="No gates are open."
+            empty={noneOf(ownOnlyOf(data.own_only), "No gates are open.")}
           />
         ),
       };
     case "runs":
-      return { title: `Runs · ${data.window}`, body: <><TruncatedNote data={data} /><RunList runs={recent} onOpen={onOpen} empty="No runs in this window." /></> };
+      return { title: `Runs · ${data.window}`, body: <><TruncatedNote data={data} /><RunList runs={recent} onOpen={onOpen} empty={`No ${runsOf(ownOnlyOf(data.own_only))} in this window.`} /></> };
     case "spend": {
       const priciest = [...recent].filter((r) => (r.priced ?? 0) > 0).sort((a, b) => (b.priced ?? 0) - (a.priced ?? 0));
       return {
@@ -2763,7 +2778,7 @@ function renderDrill(
             </div>
             <p className="px-4 pt-3 pb-1 text-[11px] font-semibold text-dim">Costliest runs, by their priced calls</p>
             <TruncatedNote data={data} />
-            <RunList runs={priciest.slice(0, 10)} onOpen={onOpen} empty="No run in this window has a priced model call." />
+            <RunList runs={priciest.slice(0, 10)} onOpen={onOpen} empty={noneOf(ownOnlyOf(data.own_only), "No run in this window has a priced model call.")} />
           </div>
         ),
       };
@@ -2784,7 +2799,7 @@ function renderDrill(
             <div className="px-4 pt-2.5 pb-1">
               <span className="text-[11px] font-semibold text-dim">Slowest runs</span>
             </div>
-            <RunList runs={slowest.slice(0, 12)} onOpen={onOpen} empty="No run in this window has ended." />
+            <RunList runs={slowest.slice(0, 12)} onOpen={onOpen} empty={noneOf(ownOnlyOf(data.own_only), "No run in this window has ended.")} />
           </div>
         ),
       };
@@ -2804,7 +2819,7 @@ function renderDrill(
               </div>
             )}
             {refusals !== null && !refusals.error && hard.length === 0 && (
-              <p className="px-4 py-4 text-[12px] leading-[1.55] text-faint">No call was refused in this window.</p>
+              <p className="px-4 py-4 text-[12px] leading-[1.55] text-faint">{noneOf(ownOnlyOf(data.own_only), "No call was refused in this window.")}</p>
             )}
             {refusals !== null && refusals.total > hard.length && (
               <p className="border-b border-line px-4 py-2 text-[10.5px] text-faint">
@@ -2855,7 +2870,7 @@ function renderDrill(
                 <ControlRef control={KILL_CONTROL} size="md" />
               </span>
             </div>
-            <RunList runs={recent.filter((r) => r.state === "killed")} onOpen={onOpen} empty="No run was killed in this window." />
+            <RunList runs={recent.filter((r) => r.state === "killed")} onOpen={onOpen} empty={noneOf(ownOnlyOf(data.own_only), "No run was killed in this window.")} />
           </div>
         ),
       };
@@ -2932,6 +2947,7 @@ function cornersOf(models: ModelRow[], runs: RunRow[], agents: AgentRow[]): Corn
 }
 
 function TradeoffTriangle({
+  none,
   models,
   runs,
   agents,
@@ -2941,6 +2957,8 @@ function TradeoffTriangle({
   off = false,
   evalsWhy = "",
 }: {
+  /** What it says with no model call to show. */
+  none: string;
   /** The estate was not read: the key stays, and nothing is said about model calls that were not read. */
   off?: boolean;
   /** Why no agent has a benchmark, in the platform's words (`not_built.evals`); "" when it names none. */
@@ -3015,7 +3033,7 @@ function TradeoffTriangle({
                 </tr>
               ))}
               {!corners.length && !off && (
-                <tr><td colSpan={5} className="px-3 py-3 text-faint">No model calls in this window.</td></tr>
+                <tr><td colSpan={5} className="px-3 py-3 text-faint">{none}</td></tr>
               )}
             </tbody>
           </table>
@@ -3037,7 +3055,7 @@ function TradeoffTriangle({
           </div>
 
           {!ranked.length && !off && (
-            <p className="px-3 py-4 text-[12px] text-faint">No model calls in this window.</p>
+            <p className="px-3 py-4 text-[12px] text-faint">{none}</p>
           )}
 
           <div className="flex flex-col">

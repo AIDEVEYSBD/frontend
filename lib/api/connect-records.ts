@@ -5,6 +5,7 @@
 import { getBlob, getJson } from "./http";
 import type { Finding } from "./pending";
 import { treeOf, type RunTree } from "./l7";
+import { readersZone } from "@/lib/when";
 import { insideRunOf, type InsideRun } from "@/lib/subagent-flow";
 import type { LimitEntry } from "@/components/run-limits";
 
@@ -29,7 +30,10 @@ export interface AppRun {
 export interface AppRuns {
   runs: AppRun[];
   next: string | null;
-  totals?: { total: number } | null;
+  /** `runs` holds the `shadows` too. */
+  totals?: { runs: number; shadows: number } | null;
+  /** There when the reader sees only the runs they started (`ownOnlyOf`). */
+  own_only?: unknown;
 }
 export interface AppFile {
   id: string;
@@ -125,10 +129,24 @@ export function runRecordOf(body: unknown): AppRunRecord {
 export const readAppRuns = (ref: string, q: { state: string; q: string; cursor: string }) =>
   getJson<AppRuns>(`/api/connect/apps/${e(ref)}/runs${query({ ...q, limit: "25", totals: q.cursor ? "" : "true" })}`);
 export const readAppRun = (ref: string, id: string) => getJson(`/api/connect/apps/${e(ref)}/runs/${e(id)}`, { read: runRecordOf });
-export const readAppFindings = (ref: string, q: { severity: string; status: string }) => getJson<{ findings: Finding[]; total: number }>(`/api/connect/apps/${e(ref)}/findings${query({ ...q, limit: "500" })}`);
-export const readAppFinding = (ref: string, id: string) => getJson<Finding>(`/api/connect/apps/${e(ref)}/findings/${e(id)}`);
+/** Every finding of the app under these filters: page after page, at most FINDING_PAGES of them (the list says so when there are more). */
+const FINDING_PAGES = 10;
+export async function readAppFindings(ref: string, q: { severity: string; status: string }): Promise<{ findings: Finding[]; total: number }> {
+  type Page = { findings: Finding[]; total: number; next?: string | null };
+  const page = (cursor: string) => getJson<Page>(`/api/connect/apps/${e(ref)}/findings${query({ ...q, limit: "1000", cursor })}`);
+  const first = await page("");
+  const found = [...first.findings];
+  let { next } = first;
+  for (let read = 1; next && read < FINDING_PAGES; read++) {
+    const more = await page(next);
+    found.push(...more.findings);
+    next = more.next;
+  }
+  return { findings: found, total: first.total };
+}
+export const readAppFinding = (ref: string, id: string) => getJson<Finding>(`/api/connect/apps/${e(ref)}/findings/${e(id)}?filings=2000`);
 export const readAppFiles = (ref: string) => getJson<{ deliverables: AppFile[]; count: number }>(`/api/connect/apps/${e(ref)}/deliverables?limit=200`);
-export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(`/api/connect/apps/${e(ref)}/costs?window=${window}`);
+export const readAppCosts = (ref: string, window: CostWindow) => getJson<AppCosts>(`/api/connect/apps/${e(ref)}/costs?window=${window}&tz=${encodeURIComponent(readersZone())}`);
 
 /** Save one file as the browser saves any download. */
 export async function saveFile(path: string): Promise<void> {

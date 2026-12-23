@@ -2,7 +2,7 @@
 
 import { useOwnApp } from "@/lib/own-app";
 import Link from "next/link";
-import { titleOf } from "@/lib/names";
+import { nameOf, titleOf } from "@/lib/names";
 import { Suspense, createContext, lazy, useCallback, useContext, type ReactNode } from "react";
 import { OFFERS_PATH, workloadOffersOf, type WorkloadOffer } from "@/lib/workloads";
 import { useResource, type Resource } from "./shell/resource";
@@ -34,11 +34,11 @@ export const SEVERITY_META: Record<Severity, { label: string; tone: Tone; solid:
 };
 
 export const FINDING_STATUS_META: Record<FindingStatus, { label: string; tone: Tone; means: string }> = {
-  open: { label: "Open", tone: "warn", means: "Reported by a run and not yet looked at" },
+  open: { label: "Open", tone: "warn", means: "Reported by a run; nobody has decided on it" },
   confirmed: { label: "Confirmed", tone: "err", means: "A person agreed it is real; not yet fixed" },
   false_positive: { label: "False positive", tone: "neutral", means: "A person judged it not to be a real issue" },
   accepted: { label: "Risk accepted", tone: "neutral", means: "Real, and left as it is by decision" },
-  remediated: { label: "Remediated", tone: "ok", means: "Reported as fixed" },
+  remediated: { label: "Remediated", tone: "ok", means: "A person marked it fixed" },
 };
 
 export const ACCEPTANCE_STATUS_META: Record<Acceptance["status"], { label: string; tone: Tone }> = {
@@ -116,10 +116,9 @@ export function useWorkloadName(): (id: string) => string {
 export const workloadName = (id: string): string => titleOf(id) ?? WORKLOADS.find((w) => w.id === id)?.name ?? id;
 
 /**
- * The console's one date format (lib/when.ts), in UTC, without the zone word: `17 Nov 2026, 09:12`. Some callers write
- * " UTC" after it themselves; a caller that does not should call `stamp` instead. The full stamp is the caller's `title`.
+ * The console's one date format (lib/when.ts), in the reader's own zone and naming it: `17 Nov 2026, 14:42 IST`.
  */
-export const shortWhen = (iso: string | null | undefined): string => stamp(iso, { zone: false });
+export const shortWhen = (iso: string | null | undefined): string => stamp(iso);
 
 export const count = (n: number): string => n.toLocaleString("en-GB");
 
@@ -144,6 +143,20 @@ export function FindingStatusMark({ status }: { status: string }) {
 const DrillLink = lazy(() => import("./drill").then((m) => ({ default: m.DrillLink })));
 const FindingsDrill = lazy(() => import("./findings").then((m) => ({ default: m.FindingsDrill })));
 
+const WINDOW_LINE: Record<string, string> = { "24h": "last 24 hours", "7d": "last 7 days", "30d": "last 30 days", "90d": "last 90 days" };
+
+/** "Seen in 4 runs", and that it came back after being marked fixed. Nothing from a service that does not say. */
+export function SeenIn({ finding }: { finding: Pick<Finding, "seen"> }) {
+  const s = finding.seen;
+  if (!s) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-dim" data-seen={s.runs}>
+      <span className="tnum">{s.runs ? `Seen in ${count(s.runs)} run${s.runs === 1 ? "" : "s"}` : "Filed outside a run"}</span>
+      {s.again && <Tag tone="warn">Back after being fixed</Tag>}
+    </span>
+  );
+}
+
 /** What an href to the Findings page narrows to, in words: `SAST · High · Open · agent x · run y`. */
 export function findingsFilterLine(href: string, name: (id: string) => string = workloadName): string {
   const q = new URLSearchParams(href.split("?")[1] ?? "");
@@ -155,9 +168,14 @@ export function findingsFilterLine(href: string, name: (id: string) => string = 
   const st = q.get("status");
   if (st) parts.push(findingStatusMeta(st).label);
   const a = q.get("agent");
-  if (a) parts.push(`agent ${a}`);
+  if (a) parts.push(nameOf(a));
   const r = q.get("run");
   if (r) parts.push(`run ${r}`);
+  const said = q.get("verdict");
+  if (said) parts.push(said === "-" ? "no verdict from the app" : `the app said ${said}`);
+  const win = q.get("window");
+  if (win && win !== "all") parts.push(WINDOW_LINE[win] ?? win);
+  if (q.get("tests") === "true") parts.push("test apps included");
   const scope = q.get("scope");
   if (scope === "mine") parts.push("runs you started");
   if (scope === "team") parts.push("your team's runs");

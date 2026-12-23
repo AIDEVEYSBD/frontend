@@ -5,7 +5,7 @@ import { DrillLink } from "./drill";
 import { NotConnected, useDoor, Failure } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { FindingStatusMark, SEVERITIES, SEVERITY_META, SeverityTag, bySeverityThenRecent, count, severityMeta } from "./finding-marks";
-import type { Finding, FindingList } from "@/lib/api/pending";
+import type { Finding, FindingList, Severity } from "@/lib/api/pending";
 import { NONE_YOU_CAN_SEE } from "./shell/states";
 import { scopedOf } from "@/lib/api/access-ui";
 
@@ -23,7 +23,7 @@ const LIMIT = 200;
 export function filedByWords(finding: unknown): string {
   const f = (finding && typeof finding === "object" ? finding : {}) as { run?: unknown; subagent?: unknown; subagent_parent?: unknown };
   if (!f.run) return "Filed outside a run";
-  if (typeof f.subagent !== "string" || !f.subagent) return "Agent not reported";
+  if (typeof f.subagent !== "string" || !f.subagent) return "Agent inside the app: not reported";
   const parent = typeof f.subagent_parent === "string" && f.subagent_parent ? (f.subagent_parent === "." ? "the run" : f.subagent_parent) : "";
   return `By ${f.subagent}${parent ? `, under ${parent}` : ""}`;
 }
@@ -40,6 +40,8 @@ export function RunFindings({ run }: { run: string }) {
 
   const rows: Finding[] = answer?.state === "ok" && Array.isArray(answer.data?.findings) ? [...answer.data.findings].sort(bySeverityThenRecent) : [];
   const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length;
+  // Counted by the service over every finding of the run, not only the rows read here.
+  const perSeverity = (s: string): number | undefined => (answer?.state === "ok" ? answer.data?.by_severity?.[s as Severity] : undefined);
   // Known severities in their order, then any the vocabulary does not know.
   const groups = [...SEVERITIES, ...[...new Set(rows.map((f) => f.severity as string))].filter((s) => !(s in SEVERITY_META))]
     .map((s) => ({ severity: s, items: rows.filter((f) => f.severity === s) }))
@@ -54,7 +56,7 @@ export function RunFindings({ run }: { run: string }) {
             <span className="tnum text-[11px] text-faint">{rows.length === 0 && notBuilt(notBuiltOf(answer.data), "producer") ? "not built" : `${count(total)} reported`}</span>
             {groups.map((g) => (
               <span key={g.severity} className="flex items-center gap-1 text-[11px] text-dim">
-                <span className="tnum font-semibold text-fg">{count(g.items.length)}</span>
+                <span className="tnum font-semibold text-fg">{count(perSeverity(g.severity) ?? g.items.length)}</span>
                 {severityMeta(g.severity).label.toLowerCase()}
               </span>
             ))}
@@ -78,7 +80,7 @@ export function RunFindings({ run }: { run: string }) {
         <div key={g.severity} className="flex flex-col border-b border-line last:border-b-0">
           <div className="flex items-center gap-2 bg-canvas px-3 py-1.5">
             <SeverityTag severity={g.severity} />
-            <span className="tnum text-[11px] text-faint">{count(g.items.length)}</span>
+            <span className="tnum text-[11px] text-faint">{count(perSeverity(g.severity) ?? g.items.length)}</span>
           </div>
           <ul className="flex flex-col">
             {g.items.map((f) => (

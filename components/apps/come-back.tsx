@@ -1,6 +1,7 @@
 "use client";
 
 import { ConfirmModal } from "../drill";
+import { TestAppLine } from "./test-app";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { FIELD, HINT, LABEL, RadioCard } from "../kit/formParts";
@@ -389,6 +390,7 @@ export function RetiredRecord({ id, onChanged, missing }: { id: string; onChange
           Use the name again
         </Button>
       </span>
+      <TestAppLine id={n.id} name={n.label} onChanged={onChanged} />
       {asking && (
         <ComeBackDialog
           n={n}

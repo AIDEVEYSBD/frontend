@@ -1,4 +1,5 @@
 "use client";
+import { noneOf, type OwnOnly } from "@/lib/own-only";
 import { Allowed } from "./allowed";
 import { Failure } from "./pending";
 
@@ -311,7 +312,10 @@ export function AttentionPanel({
   onNotice,
   onLockdown,
   queue,
+  own: ownOnly = null,
 }: {
+  /** The reader sees only their own runs: an empty queue is only of what they can see. */
+  own?: OwnOnly | null;
   /** Open the inbox dialog for a run's gate. Resolves false when the gate is not in the inbox (yet). */
   onAnswer: (run: string) => boolean;
   onOpenRun: (run: string) => void;
@@ -584,7 +588,7 @@ export function AttentionPanel({
           </span>
         )}
         <span className="min-w-0 truncate text-[11px] text-faint">
-          {off ? "" : items === null ? "reading the queue…" : error ? `as it last answered · ${items.length} thing${items.length === 1 ? "" : "s"}` : items.length ? `${items.length} need${items.length === 1 ? "s" : ""} a person · most severe first` : "nothing needs a person"}
+          {off ? "" : items === null ? "reading the queue…" : error ? `as it last answered · ${items.length} thing${items.length === 1 ? "" : "s"}` : items.length ? `${items.length} need${items.length === 1 ? "s" : ""} a person · most severe first` : ownOnly ? "none you can see" : "nothing needs a person"}
         </span>
         <span className="grow" />
         <span className="shrink-0 text-[10.5px] whitespace-nowrap text-faint">{error ? "" : "Refreshes every 5 s"}</span>
@@ -676,7 +680,7 @@ export function AttentionPanel({
           );
         })}
         {items && items.length === 0 && !error && (
-          <p className="px-3 py-3 text-[12px] text-faint">Nothing is waiting on a person.</p>
+          <p className="px-3 py-3 text-[12px] text-faint">{noneOf(ownOnly, "Nothing is waiting on a person.")}</p>
         )}
       </div>
       {items && truncated && <p className="border-t border-line px-3 py-1.5 text-[11px] text-faint">More ended runs are on the Runs page.</p>}

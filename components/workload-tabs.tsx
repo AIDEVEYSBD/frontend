@@ -7,13 +7,13 @@ import { Banner } from "./overlays";
 import { Figures } from "./section";
 import { NotConnected, useDoor, Failure } from "./pending";
 import { FindingDetail, hasFindingDetail } from "./finding-detail";
-import { FindingStatusMark, RunLink, SEVERITY_META, SeverityBar, SeverityTag, acceptanceStatusMeta, count, countBySeverity, shortWhen } from "./finding-marks";
+import { FindingStatusMark, RunLink, SeverityBar, SeverityTag, acceptanceStatusMeta, count, shortWhen } from "./finding-marks";
 import { DeliverableDetailView, DeliverablesListView } from "./deliverables";
-import { DrillLink, DrillModal, DrillTable, useDrill } from "./drill";
-import { AgentLink, Card, Note, OfferMark, TakeLinkClicks } from "./workload-parts";
+import { DrillLink, DrillModal, useDrill } from "./drill";
+import { AgentLink, Card, Note, OfferMark } from "./workload-parts";
 import { getDeliverable, listDeliverables, type DeliverableList, type DeliverableView } from "@/lib/api/l8b";
 import { soon } from "@/lib/soon";
-import { SEVERITIES, type AcceptanceList, type Finding, type FindingList, type Severity, type WorkloadList } from "@/lib/api/pending";
+import type { AcceptanceList, Finding, FindingList, WorkloadList } from "@/lib/api/pending";
 import { profileOf, readOffer, workloadHref, type OfferReading, type WorkloadProfile } from "@/lib/workloads";
 
 /**
@@ -123,41 +123,10 @@ function FindingRow({ finding: f }: { finding: Finding }) {
   );
 }
 
-/** The findings of one severity, from the rows already read; a row opens its finding above. */
-function SeverityFindings({ rows }: { rows: Finding[] }) {
-  const drill = useDrill();
-  return (
-    <>
-      <DrillTable
-        rows={rows}
-        keyOf={(f) => f.id}
-        onRow={(f) => drill.open(<FindingBody finding={f} />, { title: f.title || f.id, href: findingHref(f.id), size: "lg" })}
-        empty="No finding of this severity among those read."
-        stack
-        columns={[
-          { label: "Finding", cell: (f) => <span className="font-medium break-words text-fg">{f.title || f.id}</span> },
-          { label: "Status", cell: (f) => <FindingStatusMark status={f.status} /> },
-          { label: "Updated", cell: (f) => <span className="tnum text-faint">{shortWhen(f.updated_at || f.created_at)}</span>, className: "whitespace-nowrap" },
-        ]}
-      />
-      {drill.element}
-    </>
-  );
-}
-
-const severityOf = (href: string): Severity | null => {
-  try {
-    const s = new URL(href, window.location.origin).searchParams.get("severity");
-    return SEVERITIES.find((x) => x === s) ?? null;
-  } catch {
-    return null;
-  }
-};
-
 export function WorkloadFindings({ profile }: { profile: WorkloadProfile }) {
   const id = profile.id;
   const { answer, reload } = useDoor<FindingList>("findings", { query: { workload: id, limit: FINDINGS_LIMIT } });
-  const drill = useDrill();
+  const bySeverity = answer?.state === "ok" ? answer.data?.by_severity : undefined;
   const all = `/findings?workload=${encodeURIComponent(id)}`;
   const openAll = (
     <Button size="sm" variant="solid" tone="neutral" href={all}>
@@ -168,21 +137,6 @@ export function WorkloadFindings({ profile }: { profile: WorkloadProfile }) {
   const rows: Finding[] = answer?.state === "ok" && Array.isArray(answer.data?.findings) ? answer.data.findings : [];
   const total = answer?.state === "ok" && typeof answer.data?.total === "number" ? answer.data.total : rows.length;
   const recent = [...rows].sort(recentFirst).slice(0, RECENT);
-
-  // A severity in the legend opens its findings over the tab; "Go to page" is the filtered Findings list.
-  const takeSeverity = (href: string): boolean => {
-    const s = severityOf(href);
-    if (!s) return false;
-    const of = rows.filter((f) => f.severity === s).sort(recentFirst);
-    drill.open(<SeverityFindings rows={of} />, {
-      title: `${SEVERITY_META[s].label} findings`,
-      subtitle: total > rows.length ? `${profile.name}: from the ${count(rows.length)} most recent of ${count(total)} findings read` : profile.name,
-      href,
-      count: of.length,
-      size: "lg",
-    });
-    return true;
-  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -211,18 +165,10 @@ export function WorkloadFindings({ profile }: { profile: WorkloadProfile }) {
             </p>
           ) : (
             <>
-              <TakeLinkClicks take={takeSeverity}>
-                <SeverityBar counts={countBySeverity(rows)} href={(s) => `${all}&severity=${s}`} />
-              </TakeLinkClicks>
-              {total > rows.length && (
-                <Note>
-                  Counts cover {count(rows.length)} of {count(total)} findings.
-                </Note>
-              )}
+              {bySeverity ? <SeverityBar counts={bySeverity} href={(s) => `${all}&severity=${s}`} /> : <p className="text-[12px] text-err">The service did not say how many per severity.</p>}
             </>
           ))}
       </Card>
-      {drill.element}
 
       <Card title="Most recent" hue="finding" meta={answer?.state === "ok" && rows.length ? `${count(recent.length)} of ${count(total)}` : undefined} pad={false}>
         {answer?.state !== "ok" && <p className="px-4 py-3 text-[12px] text-faint">{answer === null ? "Reading…" : answer.state === "pending" ? "Not built" : "Not read."}</p>}

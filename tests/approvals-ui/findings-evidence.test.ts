@@ -36,7 +36,7 @@ describe("a finding that cites no evidence", () => {
     expect(servesEvidenceFilter([finding()])).toBe(false);
     expect(servesEvidenceFilter([finding({ evidence_cited: true })])).toBe(true);
     const src = readFileSync("components/findings.tsx", "utf8");
-    expect(src).toMatch(/query: \{ run, agent, workload, status, evidence, scope, limit: LIMIT \}/);
+    expect(src).toContain("useFindingPages({ run, agent, workload, severity, status, verdict, evidence, scope");
     expect(src).toContain('{ value: "none", label: "No evidence cited" }');
   });
 });

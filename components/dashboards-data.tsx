@@ -1,7 +1,7 @@
 "use client";
 
-import { SEVERITIES, type Answer, type FindingsSummary } from "@/lib/api/pending";
-import { titleOf } from "@/lib/names";
+import type { FindingsSummary } from "@/lib/api/pending";
+import { appName } from "@/lib/names";
 import type { AgentTarget } from "@/lib/agent-link";
 import { CONTROLS, controlLabel, explainControl } from "@/lib/guardrails";
 import type { EstateFigures, RankRow } from "./overview-data";
@@ -59,7 +59,7 @@ export function windowDays(f: EstateFigures): number {
 
 /** Agents by what their priced calls cost in the window. */
 export function spendByAgent(f: EstateFigures, link?: (id: string) => AgentTarget): RankRow[] {
-  return f.rank.agents.map((a) => ({ key: a.id, label: titleOf(a.id) ?? a.name, value: a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
+  return f.rank.agents.map((a) => ({ key: a.id, label: appName(a.id, a.name), value: a.cost_usd ?? 0, href: link?.(a.id).href ?? undefined }));
 }
 
 /** Models by what their priced calls cost in the window. */
@@ -70,31 +70,22 @@ export function spendByModel(f: EstateFigures): RankRow[] {
 /* ═══════════════════ workload results ═══════════════════ */
 
 export interface ResultTotals {
-  runs: number;
+  /** Null when the reader may see none of the runs there were. */
+  runs: number | null;
   findings: number;
   /** Critical and high together. */
   severe: number;
   open: number;
   remediated: number;
-  /** Workloads the summary has runs or findings for. */
-  workloads: number;
+  /** Apps with a run in the window. */
+  apps: number;
 }
 
-const whole = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
-
-/** The summary's figures added across its workloads; null until the door answers with them. */
-export function resultTotals(answer: Answer<FindingsSummary> | null): ResultTotals | null {
-  if (answer?.state !== "ok" || !Array.isArray(answer.data?.workloads)) return null;
-  const t: ResultTotals = { runs: 0, findings: 0, severe: 0, open: 0, remediated: 0, workloads: 0 };
-  for (const w of answer.data.workloads) {
-    if (!w) continue;
-    const found = SEVERITIES.reduce((a, s) => a + whole(w.by_severity?.[s]), 0);
-    t.runs += whole(w.runs);
-    t.findings += found;
-    t.severe += whole(w.by_severity?.critical) + whole(w.by_severity?.high);
-    t.open += whole(w.by_status?.open);
-    t.remediated += whole(w.by_status?.remediated);
-    if (whole(w.runs) || found) t.workloads += 1;
-  }
-  return t;
+/** The summary's own totals; null while there is no answer to read them from. A severity or a status the answer leaves out has none. */
+export function resultTotals(s: FindingsSummary | null): ResultTotals | null {
+  if (!s) return null;
+  const { runs, findings, by_severity: sev, by_status: st } = s.totals;
+  // The apps those runs are of: an app with only findings has none.
+  const apps = s.workloads.filter((w) => (w.runs ?? 0) > 0).length;
+  return { apps, runs, findings, severe: (sev.critical ?? 0) + (sev.high ?? 0), open: st.open ?? 0, remediated: st.remediated ?? 0 };
 }
