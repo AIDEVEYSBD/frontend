@@ -35,3 +35,11 @@ describe("a failure shown to a reader", () => {
     expect(notDiscovered("nothing answered")).toBe("The server could not be discovered: nothing answered");
   });
 });
+
+describe("the artifact rail on a run's page", () => {
+  it("scrolls instead of squeezing its cards in a short window", async () => {
+    const { readFileSync } = await import("node:fs");
+    const rail = readFileSync("components/runs.tsx", "utf8").split("artifact rail ──")[1].match(/className="([^"]*xl:overflow-y-auto[^"]*)"/)?.[1] ?? "";
+    expect(rail).toContain("[&>*]:shrink-0");
+  });
+});
