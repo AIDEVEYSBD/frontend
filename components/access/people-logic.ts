@@ -264,6 +264,9 @@ export function sentLine(pending: boolean, who: Approvers, takes: "platform_admi
   return `Waiting for ${other}: ${who.join(", ")}. Nothing changes until one of them approves.`;
 }
 
+/** Whether what a change said is that it still waits (`sentLine`), so a page keeps it in view instead of showing it once. */
+export const stillWaits = (text: string): boolean => /\bWaiting for (another|approval)\b/.test(text);
+
 /** Who may approve the change just sent, as the service's own answer lists them (`approvers: {you, names}`). Null when it did not say. */
 export function saidApprovers(body: unknown): Approvers {
   const said = (body as { approvers?: { you?: unknown; names?: unknown } } | null)?.approvers;

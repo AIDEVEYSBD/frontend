@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { NEW_KEY, inPlace, searched, toggled, type PickOption } from "@/components/pick/logic";
-import { accessRows, approvers, appliesTo, filterRows, groupsOffered, addPeopleOffered, sentLine, signedInOf, teamsOf, words, type SignedIn } from "@/components/access/people-logic";
+import { accessRows, approvers, appliesTo, filterRows, groupsOffered, addPeopleOffered, outcomeLine, sentLine, signedInOf, stillWaits, teamsOf, words, type SignedIn } from "@/components/access/people-logic";
 import { addressProblems, httpsOnlyProblem, redirectProblem, setupBody, shortName, signinProblems, stepsFor, emptySignin, reviewLine } from "@/components/onboard/logic";
 import type { App, Grant, User } from "@/lib/api/access-ui";
 
@@ -136,5 +137,17 @@ describe("Onboard wizard: steps and address checks", () => {
     expect(reviewLine({ access: [] }, false)).not.toMatch(/approv/);
     expect(reviewLine({ access: [] }, null)).toMatch(/may wait/);
     expect(shortName("2nd Desk")).toBe("app-2nd-desk");
+  });
+});
+
+describe("a change that waits stays on the People page", () => {
+  it.each([null, "self", [], ["Admin Two"]] as const)("whoever may approve it (%j)", (who) => {
+    for (const takes of ["platform_admin", "any"] as const) expect(stillWaits(`Access for Desk. ${sentLine(true, who as never, takes)}`)).toBe(true);
+    expect(stillWaits(outcomeLine("Limits sent.", true, { approvers: { you: false, names: ["Bea"] } }))).toBe(true);
+  });
+  it("one that is done does not", () => {
+    expect(stillWaits(sentLine(false, null))).toBe(false);
+    expect(stillWaits(outcomeLine("Limits sent.", false, {}))).toBe(false);
+    expect(readFileSync("components/access/manage/people-page.tsx", "utf8")).toContain("if (stillWaits(text)) setNote(text);");
   });
 });
