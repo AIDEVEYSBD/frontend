@@ -469,11 +469,11 @@ export interface AcceptanceList {
  * PUT /api/acceptance/{use_case} (configure): opens the record of a registered use case, or replaces its
  * criteria and signers. A criterion sent with the `id` it already has keeps its result; one sent without
  * an id is new; one left out is removed with its result. `direction` is required when `threshold` is
- * given. `person` is an email address; each role names one person.
+ * given. Each role names one person by platform user id (`user_id`, from the people search); the service refuses an address.
  */
 export interface AcceptanceSet {
   criteria: { id?: string; text: string; metric?: string; threshold?: number; direction?: CriterionDirection }[];
-  signoffs: { role: string; person: string }[];
+  signoffs: { role: string; user_id: string }[];
 }
 
 /** POST /api/acceptance/{use_case}/results (configure): a measured result, entered against a finished run of the use case. */

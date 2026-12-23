@@ -6,6 +6,7 @@ import { Button, type Tone } from "./ui";
 import { Field, Input, Textarea } from "./forms";
 import { Pick } from "./select";
 import { Chips } from "./filters";
+import { PeopleFinder } from "./add/people";
 import { NotConnectedNote } from "./pending";
 import { runStateMeta, shortWhen, useWorkloadName } from "./finding-marks";
 import type { Permission } from "@/lib/permissions";
@@ -44,8 +45,6 @@ import {
 
 /** The run states a result may be entered against: the run has finished. The engine names a completed run `done`, and one closed at a gate `closed`. */
 const FINISHED = new Set(["done", "completed", "failed", "killed", "closed"]);
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** A number typed as text, or null when it is not one. A blank is not zero. */
 function numberOf(text: string): number | null {
@@ -199,8 +198,30 @@ interface CriterionDraft {
 interface SignerDraft {
   key: number;
   role: string;
-  person: string;
+  /** The platform user picked to sign it: the service binds a role to a person, never to an address. */
+  person: Signer | null;
+  /** Who the record names without a platform user behind the name (an older record): shown until someone is picked. */
+  was: string;
 }
+interface Signer {
+  user_id: string;
+  name: string;
+  email: string;
+}
+
+/** The form's signers from a record. A signer the record binds by address only has to be picked again. Pure. */
+export function signerDrafts(signoffs: readonly AcceptanceSignoff[], fresh: () => number): SignerDraft[] {
+  return signoffs.map((s) => ({
+    key: fresh(),
+    role: s.role,
+    person: s.person?.user_id ? { user_id: s.person.user_id, name: s.person.name || s.person.email, email: s.person.email } : null,
+    was: s.person?.user_id ? "" : (s.person?.email ?? ""),
+  }));
+}
+
+/** What a save sends for the signers: each role with the id of the person picked. Pure. */
+export const signoffsOf = (signers: readonly Pick<SignerDraft, "role" | "person">[]): AcceptanceSet["signoffs"] =>
+  signers.flatMap((s) => (s.person ? [{ role: s.role.trim(), user_id: s.person.user_id }] : []));
 
 const DIRECTIONS: { value: CriterionDirection | ""; label: string }[] = [
   { value: "", label: "No direction" },
@@ -246,7 +267,7 @@ export function CriteriaDialog({
       : [{ key: fresh(), text: "", metric: "", threshold: "", direction: "" }],
   );
   const [signers, setSigners] = useState<SignerDraft[]>(() =>
-    record && record.signoffs.length ? record.signoffs.map((s) => ({ key: fresh(), role: s.role, person: s.person?.email ?? "" })) : [{ key: fresh(), role: "", person: "" }],
+    record && record.signoffs.length ? signerDrafts(record.signoffs, fresh) : [{ key: fresh(), role: "", person: null, was: "" }],
   );
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -264,7 +285,7 @@ export function CriteriaDialog({
     if (r) roleCounts.set(r, (roleCounts.get(r) ?? 0) + 1);
   }
   const roleTwice = (s: SignerDraft) => (roleCounts.get(s.role.trim().toLowerCase()) ?? 0) > 1;
-  const signerOk = (s: SignerDraft) => Boolean(s.role.trim()) && !roleTwice(s) && EMAIL.test(s.person.trim());
+  const signerOk = (s: SignerDraft) => Boolean(s.role.trim()) && !roleTwice(s) && s.person !== null;
   const ready = Boolean(key) && criteria.length > 0 && criteria.every(criterionOk) && signers.length > 0 && signers.every(signerOk);
   const removed = record ? record.criteria.filter((c) => !criteria.some((d) => d.id === c.id)) : [];
   const removedWithResult = removed.filter((c) => typeof c.result === "number").length;
@@ -282,7 +303,7 @@ export function CriteriaDialog({
           ...(threshold !== null && c.direction ? { threshold, direction: c.direction } : {}),
         };
       }),
-      signoffs: signers.map((s) => ({ role: s.role.trim(), person: s.person.trim() })),
+      signoffs: signoffsOf(signers),
     };
     setBusy(true);
     setOutcome(null);
@@ -372,7 +393,7 @@ export function CriteriaDialog({
           <span className="text-[12.5px] font-semibold text-fg">Sign-off</span>
           <span className="text-[11.5px] text-faint">each accountable role and the one person who signs it</span>
           <span className="grow" />
-          <Button size="sm" variant="solid" tone="neutral" onClick={() => setSigners((all) => [...all, { key: fresh(), role: "", person: "" }])} disabled={busy}>
+          <Button size="sm" variant="solid" tone="neutral" onClick={() => setSigners((all) => [...all, { key: fresh(), role: "", person: null, was: "" }])} disabled={busy}>
             Add a role
           </Button>
         </div>
@@ -382,9 +403,26 @@ export function CriteriaDialog({
             <Field label="Role" error={need(tried && !s.role.trim(), "Name the role.") ?? need(tried && roleTwice(s), "Each role is named once.")}>
               <Input value={s.role} onChange={(v) => setSigner(s.key, { role: v })} disabled={busy} autoComplete="off" />
             </Field>
-            <Field label="Signed by" error={need(tried && !EMAIL.test(s.person.trim()), "The email address of the person who signs it.")} hint={tried && !EMAIL.test(s.person.trim()) ? undefined : "Their email address: only they can sign this role."}>
-              <Input value={s.person} onChange={(v) => setSigner(s.key, { person: v })} disabled={busy} autoComplete="off" type="email" />
-            </Field>
+            <div className="flex min-w-0 flex-col gap-1.5" role="group" aria-label={`Signed by${s.role.trim() ? `, ${s.role.trim()}` : ""}`}>
+              <span className="text-[12px] font-medium text-mist">Signed by</span>
+              {s.person ? (
+                <span className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 grow break-words text-[12.5px] text-fg">
+                    {s.person.name || s.person.email}
+                    {s.person.email && s.person.email !== s.person.name && <span className="block text-[11px] text-faint">{s.person.email}</span>}
+                  </span>
+                  <Button size="sm" variant="solid" tone="neutral" onClick={() => setSigner(s.key, { person: null })} disabled={busy}>
+                    Change
+                  </Button>
+                </span>
+              ) : (
+                <>
+                  <PeopleFinder picked={[]} pickedWord="" verb="Choose" label="Search for the person who signs" onPick={(p) => setSigner(s.key, { person: p, was: "" })} />
+                  {s.was && <span className="text-[11px] text-warn">The record names {s.was} by address only: choose the person.</span>}
+                  {tried && <span className="text-[11px] text-err" role="alert">Choose the person who signs it.</span>}
+                </>
+              )}
+            </div>
             <span className="flex h-full items-start pt-[26px]">
               <Button size="sm" variant="solid" tone="err" onClick={() => setSigners((all) => all.filter((x) => x.key !== s.key))} disabled={busy}>
                 Remove role
