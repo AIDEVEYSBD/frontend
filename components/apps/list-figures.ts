@@ -32,12 +32,20 @@ export interface Spend30 {
   /** Null when there were calls and none had a price. */
   cost_usd: number | null;
   unpriced_calls: number;
+  /** Of them, the calls the model gave no token count for: one stopped halfway has no cost to know, whatever its model's price. */
+  tokens_unknown_calls?: number;
 }
 
 function spendOf(s: Spend30 | null): Figure {
   if (!s) return { value: "not read", partial: true, note: "not read" };
-  const unpriced = s.unpriced_calls ? `${s.unpriced_calls.toLocaleString("en-GB")} call${s.unpriced_calls === 1 ? "" : "s"} with no price set` : "";
-  return { value: s.cost_usd === null ? "no price set" : money(s.cost_usd), partial: unpriced !== "", note: unpriced || `${s.calls.toLocaleString("en-GB")} model call${s.calls === 1 ? "" : "s"}` };
+  const count = (n: number) => `${n.toLocaleString("en-GB")} call${n === 1 ? "" : "s"}`;
+  const uncounted = Math.min(s.tokens_unknown_calls ?? 0, s.unpriced_calls);
+  const noPrice = s.unpriced_calls - uncounted;
+  return {
+    value: s.cost_usd !== null ? money(s.cost_usd) : noPrice ? "no price set" : "not known",
+    partial: noPrice > 0,
+    note: noPrice ? `${count(noPrice)} with no price set` : uncounted ? `${count(uncounted)} stopped or without a token count` : `${s.calls.toLocaleString("en-GB")} model call${s.calls === 1 ? "" : "s"}`,
+  };
 }
 
 export function totalsOf(rows: readonly AppRow[], read: Unread = NONE_UNREAD, spend: Spend30 | null = null): { blocked: Figure; fired: Figure; spend: Figure } {
