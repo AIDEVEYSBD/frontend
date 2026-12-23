@@ -43,6 +43,7 @@ export const TARGET_LABEL: Record<string, string> = {
   alert_rule: "Alert rules of one workload",
   agent_version: "Older version of an agent",
   unblock: "Unblock",
+  tool_server: "Tool server used by a live agent",
   alert_release: "End an alert's throttle or block",
 };
 

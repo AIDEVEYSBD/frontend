@@ -15,7 +15,7 @@
  * when the service does not serve it, the wizard says so and writes nothing.
  */
 
-import { waitingOf, type Waiting } from "@/lib/waiting";
+import { refuseWaiting, waitingOf, type Waiting } from "@/lib/waiting";
 import { ruleModeOf, type RuleMode } from "@/lib/rule-mode";
 import type { ScreeningMode } from "./security-ui";
 import { DATA_CLASSES, ask, type Answer as DoorAnswer, type AuthServerList, type DataClass, type RetrievalAccess, type UseCaseList } from "./pending";
@@ -785,10 +785,14 @@ export const listToolServers = (): Promise<BoundRegistry> => registryCall("GET",
 
 /**
  * Approve a tool server with the body `boundApprovalBody` built from the view reviewed. A 409 with control `changed`
- * means it moved since that view and nothing was approved; read it again.
+ * means it moved since that view and nothing was approved; read it again. One that lets a live agent do more waits for a
+ * second person: `SentForApproval`, and the server stays as it is.
  */
 export const approveToolServer = (id: string, body: Record<string, unknown> | undefined): Promise<BoundServer> =>
-  registryCall("POST", REGISTRY.approve(id).path, body, (j) => boundServerOf(rec(j).server ?? j));
+  registryCall("POST", REGISTRY.approve(id).path, body, (j) => {
+    refuseWaiting(j);
+    return boundServerOf(rec(j).server ?? j);
+  });
 
 /**
  * Reject a waiting tool server with a reason (`POST /api/mcp/{id}/reject`, configure and the platform_admin role): it is

@@ -69,7 +69,7 @@ describe("a rollback says what the service does", () => {
     expect(twoPeopleOf(set({ two_policy: "one" }), "policy", "loosen")).toBe(true);
     expect(twoPeopleOf(set({ second_person: "off" }), "go_live")).toBe(true);
     expect(twoPeopleOf({ controls: [{ key: "second_person", value: "off" }] }, "go_live")).toBe(false);
-    expect([kindsOf("release"), kindsOf("limit"), kindsOf("workload_runner")]).toEqual([["lockdown"], ["loosen"], ["policy"]]);
+    expect([kindsOf("release"), kindsOf("limit"), kindsOf("workload_runner"), kindsOf("tool_server")]).toEqual([["lockdown"], ["loosen"], ["policy"], ["policy"]]);
   });
 
   it("reads the control, and an answer without it as unknown", () => {

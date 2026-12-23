@@ -10,7 +10,7 @@ export type TwoKind = "go_live" | "loosen" | "policy" | "lockdown" | "platform_a
 export function kindsOf(target: string): TwoKind[] {
   if (target === "release") return ["lockdown"];
   if (["attached", "application", "catalogue_model"].includes(target)) return ["policy", "loosen"];
-  if (["workload_runner", "catalogue_route"].includes(target)) return ["policy"];
+  if (["workload_runner", "catalogue_route", "tool_server"].includes(target)) return ["policy"];
   return ["loosen"];
 }
 
