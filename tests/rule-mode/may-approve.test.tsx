@@ -22,10 +22,14 @@ vi.mock("@/lib/use-session", async (real) => ({
   useSession: () => ({ session: { name: "Admin", email: ME, sub: "s-1", permissions: ["view", "configure", "approve"] }, loaded: true, can: () => true, signOut: async () => {} }),
 }));
 
-import { useMayApprove, whyNotApprove } from "@/lib/may-answer";
+import { PeerRow } from "@/components/peers";
+import { ServerRow } from "@/components/tool-servers";
+import { useMayApprove, whyNotAdmit, whyNotApprove } from "@/lib/may-answer";
 import { recordsView, StatusScreen, withInboxAnswer } from "@/components/onboarding/status";
 import { ChangeDetail } from "@/components/policy";
 import { ConnectionActions } from "@/components/model-connections";
+import { serverOf } from "@/lib/api/l6";
+import { peerOf } from "@/lib/api/l7b";
 import { policyChangeOf } from "@/lib/api/l9";
 import type { Kind } from "@/components/inbox/model";
 
@@ -97,8 +101,32 @@ describe("each page follows it for something this person registered", () => {
     expect(isOff(approve(draw("You proposed it, so another platform admin approves it.")))).toBe(true);
   });
 
+  it("a peer and a tool server", () => {
+    const me = { name: "Admin", email: ME, sub: "s-1", roles: ["platform_admin"] };
+    const by = `Admin <${ME}>`;
+    const peer = { ...peerOf({ id: "p", label: "P", url: "https://peer.example/a2a", secret_name: "vault-name", status: "pending", added_by: by, card: { digest: "sha256:x", at: "", card: { name: "P" } } }), signed_by: { kid: "k1", alg: "ES256", fingerprint: "sha256:abcdef0123456789", thumbprint: "abcdef0123456789", key: "abcdef0123456789" } } as never as Parameters<typeof PeerRow>[0]["peer"];
+    const server = serverOf({ id: "t", label: "T", url: "https://tools.example.com/mcp", status: "pending", added_by: by, pin: { digest: "sha256:pin", tools: [], at: "" } }) as never as Parameters<typeof ServerRow>[0]["server"];
+    const draw = (kind: "peer" | "tool_server", off: boolean) => {
+      net.items = [item(kind, (kind === "peer" ? peer : server).id, off)];
+      return kind === "peer" ? html(createElement(PeerRow, { peer, twoPerson: false, me, onChanged: () => {} })) : html(createElement(ServerRow, { server, twoPerson: false, me, onChanged: () => {} }));
+    };
+    for (const kind of ["peer", "tool_server"] as const) {
+      expect(isOff(approve(draw(kind, false))), kind).toBe(false);
+      expect(isOff(approve(draw(kind, true))), kind).toBe(true);
+      expect(draw(kind, true), kind).toContain("so a second person approves it.");
+    }
+  });
+
+  it("a connector's rule: the row's own answer; without one, the author is told another admin admits it", () => {
+    const rule = { by: { sub: "s-1" } };
+    expect(whyNotAdmit({ rule, can_answer: true, why_not: null }, "s-1")).toBe("");
+    expect(whyNotAdmit({ rule, can_answer: false, why_not: "you wrote this rule, so another person must admit it" }, "s-1")).toBe("You wrote this rule, so another person must admit it.");
+    expect(whyNotAdmit({ rule }, "s-1")).toMatch(/another platform admin must admit it/);
+    expect(whyNotAdmit({ rule }, "s-2")).toBe("");
+  });
+
   it("no page compares names itself: the agents list, the agent's policy and the connections take the inbox's answer", () => {
-    for (const [file, kind] of [["attached-agents.tsx", "workload"], ["apps/agent-policy.tsx", "workload"], ["model-connections.tsx", "model_connection"], ["policy.tsx", "policy_change"]]) {
+    for (const [file, kind] of [["attached-agents.tsx", "workload"], ["apps/agent-policy.tsx", "workload"], ["model-connections.tsx", "model_connection"], ["policy.tsx", "policy_change"], ["peers.tsx", "peer"], ["tool-servers.tsx", "tool_server"]]) {
       const src = readFileSync(`components/${file}`, "utf8");
       expect(src, file).toContain(`useMayApprove("${kind}"`);
       expect(src, file).not.toMatch(/proposedByMe|useIsMe|proposed_by \?\? \[\]\)\.some/);
