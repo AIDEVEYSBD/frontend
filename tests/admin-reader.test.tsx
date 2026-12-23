@@ -3,10 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** What a new admin tripped over: a second person asked for where one is enough, and acts that took one press. */
+let reads = true;
 let two: boolean | null = false;
 let roles = ["platform_admin"];
 vi.mock("@/lib/use-two-people", () => ({ useTwoPeople: () => two }));
-vi.mock("@/lib/use-session", async (real) => ({ ...(await real<object>()), useSession: () => ({ loaded: true, session: { name: "A", roles, appRoles: roles, permissions: ["configure"], scopedPermissions: {} }, can: () => true }) }));
+vi.mock("@/lib/use-session", async (real) => ({ ...(await real<object>()), useSession: () => ({ loaded: true, session: { name: "A", roles, appRoles: roles, permissions: ["configure"], scopedPermissions: {} }, can: (p: string) => p !== "identity" || reads }) }));
+vi.mock("@/components/kit/Dialog", async (real) => ({ ...(await real<object>()), Dialog: ({ children }: { children: unknown }) => h("div", null, children as never) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
 vi.mock("@/components/drill", async (real) => ({ ...(await real<object>()), DrillModal: ({ children, subtitle }: { children: unknown; subtitle?: string }) => h("div", null, subtitle, children as never) }));
@@ -17,6 +19,10 @@ import { ToolsStep } from "@/components/onboarding/steps";
 import { LimitEditModal } from "@/components/security/limits";
 import { StopForm } from "@/components/stop-form";
 import { rowOf } from "@/lib/api/onboarding";
+import { policyRows } from "@/components/apps/agent-policy";
+import { NewKey } from "@/components/apps/come-back";
+import { ConnectWithTeam } from "@/components/connect/with-team";
+import { dailyLimitOf, setElsewhere } from "@/lib/daily-limit";
 import { sendWord, waitsWords } from "@/lib/use-waits";
 
 const draw = (C: unknown, props: object) => renderToStaticMarkup(h(C as never, props as never));
@@ -69,4 +75,29 @@ it("an admin adding an app for its team: the first person added owns it, until o
   expect(withTeam(led, [me, c], "me", true).owner).toBe("c");
   expect(withTeam({ ...led, owner: "me", ownerPicked: true }, [me, b], "me", true).owner).toBe("me");
   expect(withTeam(d, [me, b], "me", false).owner).toBe("me");
+});
+
+it("a daily limit set under Run limits is never a second figure in the policy", () => {
+  const daily = { amount_usd: 100, per: "day", default: false, editable: false, set_in: "run_limits", limit_id: "lim-1" };
+  expect(setElsewhere(dailyLimitOf(daily))).toBe(true);
+  expect(setElsewhere(dailyLimitOf({ ...daily, editable: true }))).toBe(false);
+  expect(setElsewhere(dailyLimitOf({ ...daily, set_in: "policy", limit_id: null }))).toBe(false);
+  const limits = (daily_limit: object) => String(policyRows({ id: "a", grants: [], limits: { cost_per_day_usd: 150 }, daily_limit } as never, null, "").find(([k]) => k === "Limits")?.[1]);
+  expect(limits(daily)).not.toContain("150");
+  expect(limits({ ...daily, set_in: "policy" })).toContain("150");
+});
+
+it("an app's Connect tab has its team for who may read it, and nothing of it for anybody else", () => {
+  reads = true;
+  expect(draw(ConnectWithTeam, { reference: "a", name: "A" })).toContain('data-team="a"');
+  reads = false;
+  expect(draw(ConnectWithTeam, { reference: "a", name: "A" })).not.toContain("data-team");
+  reads = true;
+});
+
+it("brought back by someone off its team: no key, and who makes the next one", () => {
+  const html = draw(NewKey, { back: { key: "", approved: true, note: "Its team makes its new key on its Connect page.", warning: "" }, id: "a", name: "A", onDone: () => {} });
+  expect(html).toContain("Its team makes its new key");
+  expect(html).not.toContain("can work now");
+  expect(html).not.toContain("Copy key");
 });

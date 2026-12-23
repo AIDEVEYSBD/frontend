@@ -106,7 +106,7 @@ export function NewKey({ back, id, name, onDone }: { back: CameBack; id: string;
     );
   return (
     <Dialog onClose={onDone} labelledBy="came-back-title" width={520}>
-      <DialogHead id="came-back-title" title={`${name} is back`} sub={back.approved ? "It is approved and can work now." : "It can do nothing until it is approved."} />
+      <DialogHead id="came-back-title" title={`${name} is back`} sub={back.approved ? (back.key ? "It is approved and can work now." : "It is approved, and has no working key until its team makes one.") : "It can do nothing until it is approved."} />
       <div style={BODY}>
         {back.key && (
           <>
@@ -133,6 +133,7 @@ export function NewKey({ back, id, name, onDone }: { back: CameBack; id: string;
             </p>
           </>
         )}
+        {!back.key && back.note && <Callout>{back.note}</Callout>}
         {back.warning && <Problem>{back.warning}</Problem>}
       </div>
       <DialogFoot>
@@ -169,7 +170,7 @@ export function ReconnectButton({ id, name, onDone, h = 32 }: { id: string; name
       </Button>
       {asking && (
         <ConfirmModal title={`Reconnect ${name}?`} go="Reconnect now" loading={busy} permission="configure" onGo={() => void go()} onClose={() => setAsking(false)}>
-          <p style={{ ...HINT, margin: 0 }}>It gets a new key. Its old keys stay ended.</p>
+          <p style={{ ...HINT, margin: 0 }}>Its old keys stay ended. It has no working key until its team makes one on its Connect page.</p>
         </ConfirmModal>
       )}
       {problem && <Problem>{problem}</Problem>}

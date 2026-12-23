@@ -239,7 +239,7 @@ export function guardianWatching(view: { enabled: boolean; judge?: "on" | "off" 
     const n = `${perRun.length} per-run limit${perRun.length === 1 ? "" : "s"}`;
     return { tone: "ok", label: `watching ${n}`, line: `watching ${n} in the limits below` };
   }
-  return { tone: "neutral", label: "no limit set", line: "watching nothing" };
+  return { tone: "neutral", label: "no per-run limit set", line: "no per-run limit set" };
 }
 
 /**

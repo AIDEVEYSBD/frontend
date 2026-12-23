@@ -50,6 +50,11 @@ export function LimitsPanel() {
   );
 }
 
+/** How the service marks the daily limit it gives each new app (budgets/daylimit.py `OURS`), changed since or not. */
+const FILLED_IN = ["new-agent-default", "new-agent-default-set"];
+/** What an app's page calls its daily limit. */
+const isDailyLimit = (l: LimitView): boolean => l.scope_kind === "workload" && FILLED_IN.includes(l.source) && !l.disabled;
+
 /** The list itself, from an answer already read. */
 export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scoped: boolean; onEdit: (l: LimitView) => void }) {
   if (items.length === 0) return <p className="px-4 py-3 text-[12px] text-dim">{scoped ? "None you can see." : "No limit is set. Set a per-run limit below."}</p>;
@@ -71,6 +76,7 @@ export function LimitsList({ items, scoped, onEdit }: { items: LimitView[]; scop
             <tr key={l.id} className="border-b border-line align-top last:border-b-0" data-limit={l.id}>
               <td className="px-4 py-2" data-label="Scope">
                 <span className="text-fg">{limitScope(l)}</span>
+                {isDailyLimit(l) && <span className="block text-[11px] text-faint">Its daily limit, the same one its page shows</span>}
                 {l.disabled && (
                   <span className="ml-2">
                     <Tag>off</Tag>

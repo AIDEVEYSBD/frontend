@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { ConnectPage } from "@/lib/api/connect";
-import { Segmented } from "../kit/primitives";
+import { absoluteTime } from "../kit/metaText";
+import { Chip, Segmented } from "../kit/primitives";
 import { Connect } from "./connect";
 import { AppRecords, type RecordsView } from "./records";
 
@@ -17,15 +18,27 @@ const VIEWS: { value: View; label: string }[] = [
 /** An app's own page: how it connects, and what it did. An app people only sign in to runs nothing, so it has the first part alone. */
 export function AppPage({ reference, name, onRead }: { reference: string; name: string; onRead?: (page: ConnectPage) => void }) {
   const [view, setView] = useState<View>("connect");
+  const [page, setPage] = useState<ConnectPage | null>(null);
+  const read = useCallback((p: ConnectPage) => (setPage(p), onRead?.(p)), [onRead]);
+  const b = page?.blocked;
   const works = !reference.startsWith("app:");
   return (
     <>
+      {b && (
+        <p role="status" data-blocked={reference} style={{ margin: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+          <Chip tone="err">Blocked</Chip>
+          <span style={{ overflowWrap: "anywhere" }}>
+            {[b.by && `By ${b.by}`, b.at && absoluteTime(b.at)].filter(Boolean).join(", ")}
+            {b.reason ? `: ${b.reason}` : ""}
+          </span>
+        </p>
+      )}
       {works && (
         <div>
           <Segmented label={`Parts of ${name}`} size="filter" value={view} onChange={setView} options={VIEWS} />
         </div>
       )}
-      {!works || view === "connect" ? <Connect reference={reference} onRead={onRead} /> : <AppRecords key={view} reference={reference} id={reference} name={name} view={view} />}
+      {!works || view === "connect" ? <Connect reference={reference} onRead={read} /> : <AppRecords key={view} reference={reference} id={reference} name={name} view={view} />}
     </>
   );
 }

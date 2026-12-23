@@ -103,7 +103,7 @@ describe("the new kinds and targets", () => {
   it("a grant shows what the IAM change asks for, from the request's served subject", () => {
     const g = served("grant", "ar-g1", { title: "Grant iam_admin to a.person", detail: { workload_kind: "platform", shape: "decision", subject: { op: "grant", role_id: "iam_admin", actions: ["iam", "view"], user: "a.person@example.com", scope: "business_unit:motion" } } });
     const t = textOf(html(createElement(GovernanceDialog, { item: g, ...noop })));
-    expect(t).toContain("Change Grant iam_admin to a.person");
+    expect(t.split("Grant iam_admin to a.person")).toHaveLength(2); // said once, as the title
     expect(t).toContain("role_id iam_admin");
     expect(t).toContain("actions iam, view");
     expect(t).toContain("scope business_unit:motion");

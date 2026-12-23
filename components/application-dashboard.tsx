@@ -1,6 +1,7 @@
 "use client";
 
-import { UnblockAsk } from "./apps/unblock";
+import { BlockAsk } from "./apps/unblock";
+import { RunLimitLine } from "./apps/run-limit-line";
 import { ShellPageHeader } from "@/components/shell/header";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -32,7 +33,7 @@ import { RetireDialog } from "./apps/retire";
 import { Skeleton } from "./loaders";
 import { usePageFacts } from "./assistant";
 import { SystemPromptPanel } from "./system-prompts";
-import { dailyLimitOf, dailyLimitWords, type DailyLimit } from "@/lib/daily-limit";
+import { dailyLimitOf, dailyLimitWords, setElsewhere, type DailyLimit } from "@/lib/daily-limit";
 import { ANSWERS_HINT, ANSWER_OPTIONS, costLine, money, policyLine } from "./applications-parts";
 import { ReviewRows } from "./pick/wizard";
 import { Pick } from "./select";
@@ -154,11 +155,11 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
   };
 
   const [unblocking, setUnblocking] = useState(false);
-  const toggleBlock = async () => {
+  const toggleBlock = async (reason: string) => {
     if (!app) return;
     setBusy(true);
     try {
-      if (!waits(await setBlock("application", app.id, !app.blocked))) setApp(await getApplication(app.id));
+      if (!waits(await setBlock("application", app.id, !app.blocked, reason))) setApp(await getApplication(app.id));
       onChanged?.();
     } catch (e) {
       setError((e as Error).message);
@@ -257,6 +258,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
           <h3 className="m-0 text-[13px] font-semibold">Its policy</h3>
           <div className="rounded-md border border-line bg-surface px-4 py-3">
             <ReviewRows rows={appPolicyRows(app.class, app.policy, dailyLimitOf(app.daily_limit))} />
+            {setElsewhere(dailyLimitOf(app.daily_limit)) && <RunLimitLine daily={dailyLimitOf(app.daily_limit)!} onChanged={() => void getApplication(app.id).then(setApp, (e: Error) => setError(e.message))} />}
           </div>
         </section>
         {app.class === "chatbot" && !removed && <AnswerSetting app={app} onChanged={setApp} />}
@@ -338,7 +340,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
                 </Button>
               )}
               {/* Blocking is undone by Unblock: a secondary action. Retire revokes the key: its dialog asks the reason and the replacement. */}
-              <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={() => (app.blocked ? setUnblocking(true) : void toggleBlock())}>
+              <Button variant="solid" tone="neutral" permission="configure" loading={busy && !removing} onClick={() => setUnblocking(true)}>
                 {app.blocked ? "Unblock" : "Block"}
               </Button>
               <Button variant="solid" tone="err" permission="configure" onClick={() => setRemoving(true)}>
@@ -348,7 +350,7 @@ export function ApplicationDashboard({ id, inRecord, onChanged }: { id: string; 
           )}
         </header>
 
-        {unblocking && <UnblockAsk name={app.name} busy={busy} onGo={() => void toggleBlock().then(() => setUnblocking(false))} onClose={() => setUnblocking(false)} />}
+        {unblocking && <BlockAsk name={app.name} blocked={Boolean(app.blocked)} busy={busy} onGo={(reason) => void toggleBlock(reason).then(() => setUnblocking(false))} onClose={() => setUnblocking(false)} />}
         {error && <Failure what="Part of this application could not be read" message={error} />}
 
         {/* ── the band ── */}

@@ -73,6 +73,8 @@ export interface ConnectPage {
   app: { ref: string; id: string | null; name: string; sort: string; kind: string; retired: boolean };
   via: "team" | "permission";
   may: { key: boolean; secret: boolean; /** The app's team or its owner: they alone are shown a secret nobody has seen. */ first_secret: boolean; test: boolean; env: boolean; team: boolean };
+  /** Who blocked it, when, and why if they said; null when it is not blocked. */
+  blocked?: { by: string; at: string | null; reason: string } | null;
   /** A listed use case with no agent: this person may add its agent (an admin, or someone on its team). */
   adds_agent?: boolean;
   values: ConnectValue[];
