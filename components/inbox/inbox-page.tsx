@@ -19,6 +19,7 @@ import { stamp } from "@/lib/when";
 import { DrillModal } from "../drill";
 import { useResource } from "../shell/resource";
 import { DataState } from "../shell/states";
+import { sampleGates } from "@/lib/gates";
 import { BatchDialog, Eligibility, GovernanceDialog, HoldDialog, MissingDialog, Needs, RequestFormDialog, WorkloadHoldDialog } from "./answer-dialog";
 import { AnsweredTable, RunPathDialog } from "./answered";
 import { ExceptionsView } from "./exceptions";
@@ -132,6 +133,8 @@ export function InboxView() {
       });
   };
   const [batch, setBatch] = useState<InboxItem[] | null>(null);
+  /** The batch's items picked at random when it opened, read before a shared yes. */
+  const [sample, setSample] = useState<string[]>([]);
   /** One onboarding's approvals, approved as one. */
   const [group, setGroup] = useState<Group | null>(null);
 
@@ -144,8 +147,8 @@ export function InboxView() {
   // One onboarding is one row: grouped over every waiting item before the view is chosen, so its parts stay together.
   const shownGroups = listed === "overdue" ? overdueGroups(items, now, keep) : waitingView === null ? [] : groupsFor(items, waitingView, keep);
   const from = win === "all" ? 0 : now - winMs(win);
-  // The answered listing is read when its view is shown, not on the page's first load.
-  const answeredRes = useResource(view === "answered" ? ANSWERED_PATH : null, answeredReadOf);
+  // The answered listing is read once the inbox itself is on the page: its figure stands beside the others, and it never holds the inbox up.
+  const answeredRes = useResource(read || view === "answered" ? ANSWERED_PATH : null, answeredReadOf);
   const gatesRes = useResource(view === "answered" ? "/api/approvals" : null, inboxOf);
   const lost = notReadableLine(gatesRes.data?.closed_not_readable ?? []);
   const answered = (answeredRes.data?.items ?? []).filter((a) => (Date.parse(a.at) || 0) >= from);
@@ -209,7 +212,7 @@ export function InboxView() {
           listed !== null && pickedItems.length > 0 ? (
             <span className="flex flex-wrap items-center gap-1.5">
               {!can.ok && <span className="max-w-[52ch] text-[11px] leading-[1.4] text-warn">{can.reason}</span>}
-              <Button size="sm" variant="solid" tone="warn" disabled={!can.ok} onClick={() => setBatch(pickedItems)}>
+              <Button size="sm" variant="solid" tone="warn" disabled={!can.ok} onClick={() => (setSample(sampleGates(pickedItems.map(key))), setBatch(pickedItems))}>
                 Answer {pickedItems.length} together
               </Button>
               <Button size="sm" variant="solid" tone="neutral" onClick={() => setPicked(new Set())}>
@@ -419,9 +422,13 @@ export function InboxView() {
           }}
         />
       )}
-      {batch && read && (
+      {/* A picked item's own dialog takes the batch's place while it is read. */}
+      {batch && read && !open && !opening && (
         <BatchDialog
           items={batch}
+          sample={sample}
+          seen={seen}
+          onRead={setOpen}
           onClose={() => {
             setBatch(null);
             refocus();

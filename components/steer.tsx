@@ -10,7 +10,8 @@ import { signerName, useSession } from "@/lib/use-session";
 import { notBuiltDoorOf } from "@/lib/api/client";
 import { useDoorBuilt } from "@/lib/use-doors";
 import { useModels, type OfferedModel } from "@/lib/use-models";
-import { Failure, NotConnected, type NamedDoor } from "./pending";
+import type { RunAuthority } from "@/lib/api/pending";
+import { Failure, NotConnected, useDoor, type NamedDoor } from "./pending";
 
 /**
  * Steering a run in flight.
@@ -18,9 +19,9 @@ import { Failure, NotConnected, type NamedDoor } from "./pending";
  * Three levers, each its own `POST /api/runs/{id}/steer` with one lever:
  * guidance added to the run's next model call; a hold, so the run's next
  * tool call at or above write waits for a person even if no gate names it;
- * and the model the next model call goes to, from the models this
- * deployment offers (`GET /api/config` `models`, the list chosen under
- * Configuration, Models; the platform refuses any other). The platform
+ * and the model the next model call goes to, from the offered models
+ * (`GET /api/config` `models`) that the run's agent may use
+ * (`GET /api/runs/{id}/authority` `models`; the platform refuses any other). The platform
  * parks the lever on the run and the run takes it at its next step; the
  * run's journal then notes who asked (the transcript draws that note). A
  * run waiting at a gate takes levers too: they wait for its next step after
@@ -36,6 +37,13 @@ const DELIVERED: Record<SteerResult["delivery"], string> = {
   sdk: "handed to the agent on its next control poll",
   broker: "taken at the broker on its next call",
 };
+
+/**
+ * The offered models a run may be steered to: those its agent's policy lets it use (`RunAuthority.models`), or every one when the
+ * policy names none or the service does not say (it then refuses the rest itself). Pure.
+ */
+export const steerable = (models: readonly OfferedModel[], allowed: readonly string[] | null | undefined): OfferedModel[] =>
+  models.filter((m) => !allowed || allowed.includes(m.id));
 
 /**
  * The steer picker's choices (W3-security-ui-29): every offered model, and one the service says it will refuse now
@@ -54,7 +62,11 @@ export function SteerPanel({ runId, atGate = false }: { runId: string; /** The r
   const by = signerName(session, CURRENT_USER.name);
   const [guidance, setGuidance] = useState("");
   const [held, setHeld] = useState(false);
-  const { models, read: modelsRead, error: modelsError } = useModels();
+  const { models: offered, read: offeredRead, error: offeredError } = useModels();
+  const { answer: authority } = useDoor<RunAuthority>("runAuthority", { params: { id: runId } });
+  const models = authority ? steerable(offered, authority.state === "ok" ? authority.data.models : null) : [];
+  const modelsRead = offeredRead && authority !== null;
+  const modelsError = offeredError || (authority?.state === "error" ? `what this run may use was not read: ${authority.message}` : "");
   const [model, setModel] = useState("");
   const [busy, setBusy] = useState<"guidance" | "hold" | "model" | null>(null);
   const [receipts, setReceipts] = useState<{ what: string; r: SteerResult }[]>([]);
@@ -138,9 +150,9 @@ export function SteerPanel({ runId, atGate = false }: { runId: string; /** The r
         {modelsError ? (
           <span className="text-[11px] leading-[1.45] text-err">The offered models could not be read: {modelsError}</span>
         ) : modelsRead && models.length === 0 ? (
-          <span className="text-[11px] leading-[1.45] text-faint">No model offered; set them under Configuration, Models.</span>
+          <span className="text-[11px] leading-[1.45] text-faint">{offered.length ? "This agent may use none of the offered models." : "No model offered; set them under Models and cost, Models."}</span>
         ) : (
-          <span className="text-[11px] leading-[1.45] text-faint">The models this deployment offers (Configuration, Models).</span>
+          <span className="text-[11px] leading-[1.45] text-faint">The models this run&apos;s agent may use.</span>
         )}
       </div>
 

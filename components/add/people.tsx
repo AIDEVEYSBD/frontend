@@ -23,8 +23,8 @@ function Who({ p, you = false }: { p: PersonRef; you?: boolean }) {
 
 type Found = { q: string; people: PersonRef[]; error: string };
 
-/** Search for people and pick them, one press each; those picked already say so. */
-export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once = false, search = searchPeople, pickWord = "Add", nobody = "Nobody matches." }: { title: string; picked: readonly string[]; /** Said beside someone picked already ("on the team"). */ pickedWord: string; onPick: (p: PersonRef) => void; onClose: () => void; /** Close after one pick. */ once?: boolean; /** Who is asked for matches. */ search?: (q: string) => Promise<PersonRef[]>; /** The button beside each person. */ pickWord?: string; /** Said when nobody matches. */ nobody?: string }) {
+/** The search box and what it finds, to stand inside a form or in a window of its own (PeopleSearch). */
+export function PeopleFinder({ picked, pickedWord, onPick, autoFocus = false, label = "Search people", verb = "Add", search = searchPeople, nobody = "Nobody matches." }: { picked: readonly string[]; /** Said beside someone picked already ("on the team"). */ pickedWord: string; onPick: (p: PersonRef) => void; autoFocus?: boolean; label?: string; /** The button beside each person. */ verb?: string; /** Who is asked for matches. */ search?: (q: string) => Promise<PersonRef[]>; /** Said when nobody matches. */ nobody?: string }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const asked = q.trim();
@@ -46,37 +46,50 @@ export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once 
   const now = !short && found?.q === asked ? found : null;
   const says = short ? `Type at least ${SEARCH_MIN} letters of a name or email.` : !now ? "Searching…" : now.error ? `People could not be searched. ${now.error}` : now.people.length ? "" : nobody;
   return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <TextField type="search" autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or email" aria-label={label} autoComplete="off" h={34} />
+      <div style={FRAME} aria-live="polite">
+        {says ? (
+          <p style={{ ...NOTE, ...(now?.error ? { color: "var(--ar-err)" } : {}) }}>{says}</p>
+        ) : (
+          now?.people.map((p) => {
+            const on = picked.includes(p.user_id);
+            return (
+              <div key={p.user_id} style={LINE}>
+                <Who p={p} />
+                {on ? (
+                  <Chip>{pickedWord}</Chip>
+                ) : (
+                  <Button h={28} aria-label={`${verb} ${p.name || p.email}`} onClick={() => onPick(p)}>
+                    {verb}
+                  </Button>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Search for people and pick them, one press each; those picked already say so. */
+export function PeopleSearch({ title, picked, pickedWord, onPick, onClose, once = false, search, pickWord, nobody }: { title: string; picked: readonly string[]; pickedWord: string; onPick: (p: PersonRef) => void; onClose: () => void; /** Close after one pick. */ once?: boolean; search?: (q: string) => Promise<PersonRef[]>; pickWord?: string; nobody?: string }) {
+  return (
     <DrillModal title={title} size="md" onClose={onClose} foot={<Button h={32} onClick={onClose}>Done</Button>}>
-      <div style={{ padding: "14px 22px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-        <TextField type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or email" aria-label="Search people" autoComplete="off" h={34} />
-        <div style={FRAME} aria-live="polite">
-          {says ? (
-            <p style={{ ...NOTE, ...(now?.error ? { color: "var(--ar-err)" } : {}) }}>{says}</p>
-          ) : (
-            now?.people.map((p) => {
-              const on = picked.includes(p.user_id);
-              return (
-                <div key={p.user_id} style={LINE}>
-                  <Who p={p} />
-                  {on ? (
-                    <Chip>{pickedWord}</Chip>
-                  ) : (
-                    <Button
-                      h={28}
-                      aria-label={`${pickWord} ${p.name || p.email}`}
-                      onClick={() => {
-                        onPick(p);
-                        if (once) onClose();
-                      }}
-                    >
-                      {pickWord}
-                    </Button>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
+      <div style={{ padding: "14px 22px 18px" }}>
+        <PeopleFinder
+          autoFocus
+          picked={picked}
+          pickedWord={pickedWord}
+          verb={pickWord}
+          search={search}
+          nobody={nobody}
+          onPick={(p) => {
+            onPick(p);
+            if (once) onClose();
+          }}
+        />
       </div>
     </DrillModal>
   );

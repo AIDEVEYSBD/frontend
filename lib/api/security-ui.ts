@@ -178,6 +178,14 @@ export const FAMILY_LABEL: Record<string, string> = {
   privileged_use: "Privileged use (break-glass)",
   source_concentration: "Source concentration",
   loop: "Repeated calls (loop)",
+  outside_control: "Blocked outside Saros",
+  routing: "Routing rule refusals",
+  placement: "Wrong placement",
+  build: "Undeclared or changed build",
+  access: "Authorization refusals",
+  validation: "Failed schema validations",
+  config_drift: "Controls differ from their recorded version",
+  workload_drift: "Calls drifted from the approved baseline",
 };
 export const FAMILIES = Object.keys(FAMILY_LABEL);
 

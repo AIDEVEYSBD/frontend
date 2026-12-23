@@ -165,7 +165,23 @@ export interface SourceClassFields {
 }
 
 /** The multipart field names `POST /api/knowledge/documents` (door `knowledgeUpload`) is sent. */
-export const UPLOAD_FIELDS = { file: "file", namespace: "namespace", title: "title" } as const;
+export const UPLOAD_FIELDS = { file: "file", namespace: "namespace", title: "title", source: "source" } as const;
+
+/** The upload's choice for a document of its own, beside the uploaded sources a file can be the next version of. */
+export const NEW_DOCUMENT = "new";
+
+/** An upload's title until a person types one: the document's own for its next version, else the file's name without its ending. */
+export function uploadTitle(file: string | null, versionOf: string | null): string {
+  return versionOf ?? (file ?? "").replace(/\.[^.]+$/, "");
+}
+
+/** What an upload can be: a document of its own, or the next version of a source that was uploaded and is still in the corpus. */
+export function versionChoices(sources: { id: string; kind?: string; name: string; enabled?: boolean; version?: number | null }[]): { key: string; title: string; sub?: string }[] {
+  return [
+    { key: NEW_DOCUMENT, title: "A new document" },
+    ...sources.filter((s) => s.kind === "upload" && s.enabled !== false).map((s) => ({ key: s.id, title: `New version of ${s.name}`, ...(s.version ? { sub: `Now at version ${s.version}` } : {}) })),
+  ];
+}
 
 /* ── namespaces: one corpus per engagement ── */
 

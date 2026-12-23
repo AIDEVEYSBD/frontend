@@ -15,6 +15,7 @@ import { Code, CopyButton } from "./code";
 import { DrillModal } from "./drill";
 import { Choice, ScreeningProfile } from "./screening-profile";
 import { ApproveDialog } from "./apps/rule-mode";
+import { TryPolicy } from "./try-policy";
 import { useMayApprove } from "@/lib/may-answer";
 import { modeName, ruleModeOf } from "@/lib/rule-mode";
 import type { ScreeningMode } from "@/lib/api/security-ui";
@@ -438,6 +439,7 @@ export function AgentPolicyEditor({ agent, onClose, onSaved }: { agent: Attached
           </div>
         </section>
         <ModelRouting draft={draft} onChange={setDraft} catalogue={catalogue} catalogueError={catalogueError} limitText={limitText} onLimitText={setLimitText} restrict={restrict} onRestrict={setRestrict} daily={awaiting ? null : elsewhere} onDaily={() => void onSaved()} />
+        {!awaiting && <TryPolicy id={agent.id} proposed={split.reviewed} />}
         {reviewing && <ProposalNote reason={reason} onReason={setReason} effective={effective} onEffective={setEffective} />}
         <ScreeningProfile agent={agent} awaiting={awaiting} onSaved={onSaved} onDirty={onScreeningDirty} />
         <DiagnoseBlocks agent={agent} awaiting={awaiting} onSaved={onSaved} />

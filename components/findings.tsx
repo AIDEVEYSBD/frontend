@@ -12,6 +12,7 @@ import { Field, Textarea } from "./forms";
 import { Pick } from "./select";
 import { ActiveFilters, SearchBox } from "./filters";
 import { DrillLink, DrillModal, useDrill } from "./drill";
+import { LineageDrawer } from "./lineage";
 import { GroupHeader } from "./page-tabs";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
@@ -203,6 +204,8 @@ function Triage({ finding, disabled = false, onChanged }: { finding: Finding | n
 
 /** One finding in full. Presentational, apart from the triage control. */
 export function FindingView({ finding, onChanged, partial = false }: { finding: Finding; onChanged: () => void; /** Only the list's row is known; the finding's own door has not answered. */ partial?: boolean }) {
+  /** The piece of evidence open over the page: the journal entry itself, with what it came from. */
+  const [entry, setEntry] = useState<{ run: string; entry: string } | null>(null);
   const workloadName = useWorkloadName();
   const own = useOwnApp();
   const f = finding;
@@ -285,7 +288,7 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
             <ul className="flex flex-col overflow-hidden rounded-md border border-line">
               {evidence.map((e, i) => (
                 <li key={`${e.run}-${e.entry}-${i}`} className="border-b border-line last:border-b-0">
-                  <DrillLink href={`/runs?id=${encodeURIComponent(e.run)}&entry=${encodeURIComponent(e.entry)}`} className="focusable flex flex-col gap-0.5 px-3 py-2 hover:bg-raise/50">
+                  <button type="button" aria-haspopup="dialog" onClick={() => setEntry({ run: e.run, entry: e.entry })} className="focusable flex w-full cursor-pointer flex-col gap-0.5 bg-surface px-3 py-2 text-left hover:bg-raise/50">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="min-w-0 text-[12px] font-medium break-words text-fg underline decoration-line-strong underline-offset-2">{e.label || `Entry ${e.entry}`}</span>
                       {e.kind && <Tag>{e.kind}</Tag>}
@@ -293,13 +296,14 @@ export function FindingView({ finding, onChanged, partial = false }: { finding: 
                     <span className="font-mono text-[10.5px] [overflow-wrap:anywhere] text-faint">
                       run {e.run} · entry {e.entry}
                     </span>
-                  </DrillLink>
+                  </button>
                 </li>
               ))}
             </ul>
           )}
         </Block>
 
+        {entry && <LineageDrawer runId={entry.run} entryId={entry.entry} onClose={() => setEntry(null)} />}
         <Block title="Status history" meta={history.length || undefined}>
           {history.length === 0 ? (
             <p className="text-[12px] text-faint">{partial ? "—" : "No status change is recorded."}</p>

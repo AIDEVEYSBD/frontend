@@ -1290,7 +1290,7 @@ function LiveTheater({ agentId, draft }: { agentId: string | null; draft: boolea
                   </span>
                 )}
                 {!modelsError && modelsRead && models.length === 0 && (
-                  <span className="block pt-1 text-[11px] leading-[1.45] text-faint">No model is offered on this deployment (Configuration, Models).</span>
+                  <span className="block pt-1 text-[11px] leading-[1.45] text-faint">No model is offered on this deployment (Models and cost, Models).</span>
                 )}
               </div>
               <Button tone="ink" variant="solid" permission="run" onClick={start} disabled={!retry.ready || unsupported.length > 0} title={unsupported.length ? unsupportedReason(unsupported) : undefined} className="shrink-0 px-5">
@@ -2596,7 +2596,7 @@ export function Theater({
         {/* ── transcript ── */}
         <TheaterTranscript entries={entries} all={record} live={live} runId={runId ?? traceOf ?? ""} jump={jump} />
 
-        {/* ── artifact rail ── */}
+        {/* ── artifact rail ── it scrolls: its cards keep their height (shrink-0), or a short window cuts them off. */}
         <aside className="flex min-h-0 min-w-0 flex-col md:col-span-2 xl:col-span-1">
           <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line bg-raise/60 px-4">
             <span className="truncate text-[12px] font-semibold">Artifacts</span>
@@ -2611,7 +2611,7 @@ export function Theater({
             )}
             <Mono className="shrink-0 text-[11px] text-faint">{artifacts.length === 0 && notBuilt(rowsNotBuilt, "artifacts") ? "not built" : `${artifacts.length} produced`}</Mono>
           </div>
-          <div className="flex flex-col gap-3 px-4 py-4 empty:hidden xl:min-h-0 xl:grow xl:overflow-y-auto">
+          <div className="flex flex-col gap-3 px-4 py-4 empty:hidden xl:min-h-0 xl:grow xl:overflow-y-auto [&>*]:shrink-0">
             {steer}
             {suspension && (
               <div className="relative overflow-hidden rounded-md border border-line bg-surface px-3 py-2.5 pl-4">

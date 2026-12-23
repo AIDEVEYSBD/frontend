@@ -108,11 +108,11 @@ describe("V2-02 (D-B) / W-access-ui-47: every caller of GET /api/agents and /api
     expect(text(createElement(AgentsNote, { read: bad }))).toMatch(/^the agents could not be read: the registry did not answer/);
   });
 
-  it("the agent pick (evidence, ledger, frameworks) reads through readAgents, retries a failure, and is off when not available", () => {
+  it("the agent pick (evidence, ledger, frameworks) reads every agent, retries a failure, and is off when not available", () => {
     const pick = src("components/access/agent-pick.tsx");
-    expect(pick).toContain("readAgents()");
-    expect(pick).toContain('if (r.state === "error") asked.current = false;');
-    expect(pick).toContain('disabled={read?.state === "unavailable"}');
+    expect(pick).toContain("readEveryAgent()");
+    expect(pick).toContain('if (r.failed?.state === "error") asked.current = false;');
+    expect(pick).toContain("disabled={off}");
     expect(pick).not.toContain("listAgents");
     // Before any read it draws the pick and no line.
     expect(text(createElement(AgentPick, { value: "", onChange: () => {}, all: "All agents" }))).not.toMatch(/could not|Not available/);

@@ -707,7 +707,7 @@ export const CONTROL_LABELS: Record<string, string> = {
   report: "A deliverable held for a person's review",
   two_person: "A second person must approve",
   screener: "A tool's name, description or schema failed screening",
-  "screener.unavailable": "The screener could not judge, so nothing was admitted",
+  "screener.unavailable": "The screener could not judge",
   egress: "Host outside the egress allowlist",
   "poisoning.override": "Tool text overrides the agent's instructions",
   "poisoning.concealment": "Tool text hides a step from the user",

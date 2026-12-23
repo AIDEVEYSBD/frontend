@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutAddress } from "@/lib/api/client";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Mono, Status, Tag } from "./ui";
 import { Field, Input, Select, Textarea } from "./forms";
@@ -198,6 +199,12 @@ type ServerFields = { identity?: string; max_result_bytes?: number; calls_per_mi
 
 const unset = (text: string) => <span className="text-ghost">{text}</span>;
 
+/** Why a server was not added, once: the service's own sentence already says it could not be discovered. */
+export const notDiscovered = (message: string): string => {
+  const said = withoutAddress(message);
+  return /could not be discovered/i.test(said) ? `${said[0].toUpperCase()}${said.slice(1)}` : `The server could not be discovered: ${said}`;
+};
+
 /** What `POST /api/mcp` will be sent, read back from the body itself. */
 function Summary({ body, transport, mode, complete }: { body: NewServer; transport: Transport; mode: SignIn; complete: boolean }) {
   const carried = transport === "http" ? pairs(body.headers) : pairs(body.env);
@@ -356,7 +363,7 @@ export function AddServerDialog({
       onAdded(added);
     } catch (e) {
       const err = e as RegistryError | Error;
-      if (err instanceof RegistryError && err.status === 502) setError(new RegistryError(`The server could not be discovered: ${err.message}`, 502));
+      if (err instanceof RegistryError && err.status === 502) setError(new RegistryError(notDiscovered(err.message), 502));
       else setError(err);
       // A screener refusal is stored as `refused`; the list shows it at once.
       if (err instanceof RegistryError && err.status === 422) onRefused?.();
@@ -570,7 +577,7 @@ export function AddServerDialog({
                             <span className="text-[11.5px] leading-[1.5] text-faint">
                               {vault !== null && vault.length === 0 ? "No secret yet: store one under" : "Referenced by name; stored under"}{" "}
                               <a href="/configuration#credentials" target="_blank" rel="noreferrer" className="focusable underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-                                Configuration, Credentials
+                                Identity and access, Agents and API keys
                               </a>
                               .
                             </span>

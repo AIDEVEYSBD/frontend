@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { getJson, isAbort, sendJson } from "@/lib/api/http";
 import { Button, Meter, Status, TableScroll, Tag } from "./ui";
 import { Pick } from "./select";
+import { PickOne } from "./pick/pick";
 import { Field, Input } from "./forms";
 import { GroupHeader } from "./page-tabs";
 import { CURRENT_USER } from "@/lib/user";
@@ -36,7 +37,10 @@ import {
   NAMESPACE_RULE,
   NAMESPACE_SLOT,
   SOURCES,
+  NEW_DOCUMENT,
   UPLOAD_FIELDS,
+  uploadTitle,
+  versionChoices,
   intervalOptions,
   type Licence,
   type SourceAddBody,
@@ -117,7 +121,7 @@ interface Staged {
   digest: string;
   fetched_at: string;
   excerpt: string;
-  /** What screening found when the copy was staged (Configuration, Deployment, Controls: Knowledge screening); null when it was not screened. */
+  /** What screening found when the copy was staged (Settings, Controls: Knowledge screening); null when it was not screened. */
   screening?: Screening | null;
 }
 
@@ -1127,6 +1131,9 @@ interface Doc {
   removed?: { at: string | null; by: string; email: string; how: "removal" | "rollback" | "" } | null;
   /** The copy a rollback of this one (the copy in use) would put back; null when there is none. */
   rollback_to?: { id: string; version: number } | null;
+  /** Who holds the source, and the uploaded file the text was read from (its own checksum: `digest` is the text's). */
+  owner?: { sub: string; email: string } | null;
+  file?: { name: string; type: string; bytes: number; checksum: string } | null;
   /** Set for a copy a connector read from a bucket: what the bucket holds decides it, so it is never rolled back by hand. */
   connector?: Record<string, unknown> | null;
   sections: { ordinal: number; heading: string; bytes: number; chunks: string }[];
@@ -1299,7 +1306,7 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                   { k: "Text", v: kb(doc.bytes) },
                   { k: "Sections", v: String(doc.sections.length) },
                   { k: "Chunks", v: doc.status === "removed" ? "0 held" : String(doc.chunks) },
-                  { k: "Digest", v: doc.digest.slice(0, 12), mono: true },
+                  { k: "Digest of the text", v: doc.digest.slice(0, 12), mono: true },
                   { k: "Licence", v: doc.licence === "unstated" || !doc.licence ? "Not stated" : doc.licence },
                 ].map((x) => (
                   <div key={x.k} className="flex flex-col bg-surface px-3 py-2">
@@ -1308,6 +1315,13 @@ function DocumentModal({ id, namespace, locate, onClose, onDone }: { id: string;
                   </div>
                 ))}
               </div>
+              {(doc.owner?.email || doc.file) && (
+                <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2 text-[11px] text-faint" data-provenance>
+                  {doc.owner?.email && <span>Owner <span className="text-fg">{doc.owner.email}</span></span>}
+                  {doc.version ? <span>Version <span className="tnum text-fg">{doc.version}</span></span> : null}
+                  {doc.file && <span className="min-w-0 [overflow-wrap:anywhere]">File <span className="text-fg">{doc.file.name}</span>{doc.file.checksum ? <> · SHA-256 of the file <code className="font-mono text-[10.5px]">{doc.file.checksum}</code></> : null}</span>}
+                </div>
+              )}
               {refs.length > 0 && (
                 <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line px-4 py-2">
                   <span className="text-[10.5px] font-medium tracking-[0.04em] text-ghost uppercase">Identifiers found</span>
@@ -1846,13 +1860,29 @@ const bytesText = (n: number) => (n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)
 function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { namespace: string; namespaces: string[]; onClose: () => void; onDone: (text: string, documentId: string | null, into: string) => void }) {
   const there = useDoorThere("knowledgeUpload");
   const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState("");
+  /** The title a person typed; null until they do, and the file or the document it is a version of names it. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [into, setInto] = useState(namespace);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [waits, setWaits] = useState<Door | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  /** The corpus's uploaded sources, for the corpus they were read from; `of` is the one this file is the next version of. */
+  const [read, setRead] = useState<{ into: string; choices: ReturnType<typeof versionChoices>; names: Record<string, string>; failed: boolean } | null>(null);
+  const [of, setOf] = useState(NEW_DOCUMENT);
+  useEffect(() => {
+    let live = true;
+    getJson<{ sources?: Parameters<typeof versionChoices>[0] }>(`/api/knowledge?namespace=${encodeURIComponent(into)}`).then(
+      (d) => live && setRead({ into, choices: versionChoices(d.sources ?? []), names: Object.fromEntries((d.sources ?? []).map((s) => [s.id, s.name])), failed: false }),
+      () => live && setRead({ into, choices: versionChoices([]), names: {}, failed: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [into]);
+  const versions = read?.into === into ? read : null;
+  const title = typed ?? uploadTitle(file?.name ?? null, of === NEW_DOCUMENT ? null : (versions?.names[of] ?? null));
 
   const pending = there === "pending" || waits !== null;
   const off = pending || busy;
@@ -1863,7 +1893,6 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
     if (!f || off) return;
     setFile(f);
     setError("");
-    if (!title.trim()) setTitle(f.name.replace(/\.[^.]+$/, ""));
   };
 
   const upload = async () => {
@@ -1874,6 +1903,7 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
     form.append(UPLOAD_FIELDS.file, file);
     form.append(UPLOAD_FIELDS.namespace, into);
     form.append(UPLOAD_FIELDS.title, title.trim());
+    if (of !== NEW_DOCUMENT) form.append(UPLOAD_FIELDS.source, of);
     const a = await ask<{ document?: string; note?: string }>("knowledgeUpload", { form });
     setBusy(false);
     if (a.state === "pending") setWaits(a.door);
@@ -1928,10 +1958,13 @@ function UploadDocumentDialog({ namespace, namespaces, onClose, onDone }: { name
           </div>
         </div>
         <Field label="Title" hint="How the document is named in the corpus and in citations.">
-          <Input value={title} onChange={setTitle} disabled={off} autoComplete="off" />
+          <Input value={title} onChange={setTyped} disabled={off} autoComplete="off" />
         </Field>
         <Field label="Corpus" hint="Where it can be searched.">
-          <Pick<string> size="md" value={into} disabled={off} onChange={setInto} options={corpora.map((n) => ({ value: n, label: n }))} />
+          <Pick<string> size="md" value={into} disabled={off} onChange={(n) => (setInto(n), setOf(NEW_DOCUMENT))} options={corpora.map((n) => ({ value: n, label: n }))} />
+        </Field>
+        <Field label="This file is" hint={versions?.failed ? "The corpus's documents could not be read, so it can only be a new one." : "A new version keeps its document's class."}>
+          <PickOne label="This file is" moreTitle="Which document is it a new version of?" options={versions?.choices ?? null} value={of} onChange={setOf} />
         </Field>
         {error && (<p role="alert" className="rounded-md border border-err/40 bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-err">{error}</p>)}
       </div>

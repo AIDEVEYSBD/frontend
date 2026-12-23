@@ -18,6 +18,8 @@ import { Status } from "./ui";
 interface Health {
   implementation?: string;
   ok?: boolean;
+  /** False when this environment has no screener set up; absent from a service that does not say. */
+  configured?: boolean;
   fail_closed?: boolean;
   region?: string;
   latency?: { count?: number; total?: number; window?: number | string; p50_ms?: number | null; p95_ms?: number | null };
@@ -39,7 +41,14 @@ export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
   const health = useScreenerHealth(pollMs);
   if (health.status === "loading") return null;
   if (health.status !== "ready" || !health.data) return <ReadState resource={health} what="The screener's health" />;
-  const h = health.data;
+  return <ScreenerLine health={health.data} />;
+}
+
+/**
+ * The line itself: a screener nobody set up here is "Not configured in this environment"; one that is set and does not
+ * answer is "Not working in this environment". An outage only ever stops calls of apps in Enforce (guard/modes.py).
+ */
+export function ScreenerLine({ health: h }: { health: Health }) {
   const d = h.detail ?? {};
   const why = [d.self_check, d.detail].find((x): x is string => typeof x === "string" && x !== "") ?? "";
   const off = screeningOffWords(h);
@@ -57,8 +66,8 @@ export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-line bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-dim">
       <span className="font-medium text-fg">Screener</span>
       <span>{h.implementation ? LABEL[h.implementation] ?? h.implementation : "Not named"}</span>
-      {h.ok === true ? <Status tone="ok">Answering</Status> : h.ok === false ? <Status tone="err">Not answering</Status> : <Status tone="warn">Health not stated</Status>}
-      {typeof h.fail_closed === "boolean" && <span className="text-faint">· {h.fail_closed ? "an outage blocks" : "an outage lets calls through"}</span>}
+      {h.configured === false ? <Status tone="neutral">Not configured in this environment</Status> : h.ok === true ? <Status tone="ok">Answering</Status> : h.ok === false ? <Status tone="err">Not working in this environment</Status> : <Status tone="warn">Health not stated</Status>}
+      {typeof h.fail_closed === "boolean" && <span className="text-faint">· {h.fail_closed ? "an outage stops calls in Enforce, not in Monitor and alert" : "an outage lets calls through"}</span>}
       {h.region && <span className="text-faint">· {h.region}</span>}
       {timing && (
         <span className="tnum text-faint">
@@ -66,7 +75,7 @@ export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
           {typeof lat.count === "number" ? ` over ${lat.count} call${lat.count === 1 ? "" : "s"}` : ""}
         </span>
       )}
-      {why && h.ok !== true && <span className={`basis-full text-[11px] ${h.ok === false ? "text-err" : "text-faint"}`}>{why}</span>}
+      {why && h.ok !== true && h.configured !== false && <span className={`basis-full text-[11px] ${h.ok === false ? "text-err" : "text-faint"}`}>{why}</span>}
     </p>
   );
 }

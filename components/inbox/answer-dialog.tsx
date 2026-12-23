@@ -15,7 +15,7 @@ import { answerBatch, answerItem, changeLine, isWorkload, forwardItem, forwards,
 import { useResource } from "../shell/resource";
 import type { BudgetHold, BudgetHoldDecision } from "@/lib/api/pending";
 import { stamp } from "@/lib/when";
-import { answerable, answersAsOverride, barred, batchRejectable, credentialsWaiting, DIGEST_BOUND, gateName, kindLabel, keepsNote, digestOf, nobodyReason, pageHref, peopleOf, personLabel, personOf, pinnedToolsOf, refusalReason, stageLabel, toolBindingOf, toolPrefill, type InboxItem } from "./model";
+import { answerable, answersAsOverride, barred, batchRejectable, credentialsWaiting, DIGEST_BOUND, gateName, itemKey, kindLabel, keepsNote, digestOf, nobodyReason, pageHref, peopleOf, personLabel, personOf, pinnedToolsOf, refusalReason, stageLabel, toolBindingOf, toolPrefill, type InboxItem } from "./model";
 import { riskApprovalBody, type RiskDecision } from "@/lib/mcp-registry";
 import { shownText } from "@/lib/gates";
 import { ToolRisks } from "./tool-risks";
@@ -903,8 +903,12 @@ export function HoldDialog({ item: i, hold, why, onClose, onAnswered, onReload }
   );
 }
 
-/** Several items answered with one yes or no, one call per kind; each row then shows its own outcome. */
-export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]; onClose: () => void; onAnswered: () => void }) {
+/**
+ * Several items answered with one yes or no, one call per kind; each row then shows its own outcome. `sample`: the items
+ * picked at random to be read before a shared yes (`itemKey`s); `seen`: the items opened so far; `onRead` opens one.
+ */
+export function BatchDialog({ items, sample = [], seen = new Set(), onRead, onClose, onAnswered }: { items: InboxItem[]; sample?: readonly string[]; seen?: ReadonlySet<string>; onRead?: (i: InboxItem) => void; onClose: () => void; onAnswered: () => void }) {
+  const unread = sample.filter((k) => !seen.has(k)).length;
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [rows, setRows] = useState<BatchRow[] | null>(null);
@@ -946,7 +950,7 @@ export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]
                 Refuse {items.length}
               </Button>
             )}
-            <Button size="sm" variant="solid" tone="ok" disabled={Boolean(busy)} loading={busy === "approve"} onClick={() => go("approve")}>
+            <Button size="sm" variant="solid" tone="ok" disabled={Boolean(busy) || unread > 0} title={unread ? `Read the ${unread} picked at random first` : undefined} loading={busy === "approve"} onClick={() => go("approve")}>
               Approve {items.length}
             </Button>
           </>
@@ -954,14 +958,26 @@ export function BatchDialog({ items, onClose, onAnswered }: { items: InboxItem[]
       }
     >
       <div className="flex flex-col gap-3 p-4">
+        {!rows && sample.length > 0 && (
+          <p className="m-0 text-[12px] text-dim">
+            {sample.length === items.length ? "Read each before approving." : `${sample.length} picked at random to read before approving.`} {unread ? `${unread} to go.` : "All read."}
+          </p>
+        )}
         <ul className="flex flex-col">
           {items.map((i) => {
             const r = rows?.find((x) => x.item === i);
+            const picked = !rows && sample.includes(itemKey(i));
             return (
               <li key={`${i.kind}:${i.id}`} className="flex flex-wrap items-start gap-2 border-b border-line py-2 text-[12px] last:border-b-0">
                 <Tag>{kindLabel(i.kind)}</Tag>
                 <span className="min-w-0 grow break-words text-fg">{i.title}</span>
                 {!r && typed && !keepsNote(i, "approve") && <span className="text-[11px] text-faint">{rejectable ? "Note kept on refusal only" : "Takes no note"}</span>}
+                {picked && seen.has(itemKey(i)) && <Status tone="ok">Read</Status>}
+                {picked && onRead && (
+                  <Button size="sm" variant="solid" tone="neutral" onClick={() => onRead(i)}>
+                    {seen.has(itemKey(i)) ? "Read again" : "Read"}
+                  </Button>
+                )}
                 {r && (r.outcome.ok ? <Status tone="ok">Answered</Status> : <span className="max-w-[48ch] text-[11.5px] leading-[1.45] text-err">{r.outcome.message}</span>)}
               </li>
             );

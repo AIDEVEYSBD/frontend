@@ -302,8 +302,8 @@ export function WorkloadSetup({
                   Run by the attached agent <span className="font-mono text-[11px] break-all">{reading.attached}</span>.
                 </span>
                 <span className="grow" />
-                <Button size="sm" variant="solid" tone="neutral" href="/workloads?tab=agent">
-                  Open Third-party agents
+                <Button size="sm" variant="solid" tone="neutral" href={`/workloads/${encodeURIComponent(reading.attached)}`}>
+                  Open the agent
                 </Button>
               </div>
             ) : (

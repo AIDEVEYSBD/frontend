@@ -160,8 +160,13 @@ export interface RunAuthority {
   held?: { roles: string[]; permissions: string[]; via: string | null; kind: string | null };
   /** What the run may use: its own grants, cut down to what its caller held. */
   grants: { tool: string; scope?: Record<string, string[]>; from: "spec" | "caller" }[];
-  /** What its spec asked for and the caller did not hold. */
-  narrowed: { tool: string; reason: string }[];
+  /**
+   * What its spec asked for and the caller did not hold; for an attached agent's run, also the tools Saros refused it for what it
+   * was granted (`entry`: the refusal in the run's record). Null when nothing is reported: never read as "nothing withheld".
+   */
+  narrowed: { tool: string; reason: string; entry?: string }[] | null;
+  /** The models an attached agent's run may be steered to; null when its policy names none (any offered), absent from an older service. */
+  models?: string[] | null;
   /** The most sensitive class the run may read; absent or null when the run has no ceiling. */
   max_data_class?: DataClass | null;
   /** Why the run has no ceiling, in the service's words, when it has none. */
@@ -468,11 +473,11 @@ export interface AcceptanceList {
  * PUT /api/acceptance/{use_case} (configure): opens the record of a registered use case, or replaces its
  * criteria and signers. A criterion sent with the `id` it already has keeps its result; one sent without
  * an id is new; one left out is removed with its result. `direction` is required when `threshold` is
- * given. `person` is an email address; each role names one person.
+ * given. Each role names one person by platform user id (`user_id`, from the people search); the service refuses an address.
  */
 export interface AcceptanceSet {
   criteria: { id?: string; text: string; metric?: string; threshold?: number; direction?: CriterionDirection }[];
-  signoffs: { role: string; person: string }[];
+  signoffs: { role: string; user_id: string }[];
 }
 
 /** POST /api/acceptance/{use_case}/results (configure): a measured result, entered against a finished run of the use case. */

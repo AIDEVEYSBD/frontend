@@ -109,7 +109,7 @@ function routesFor(address: string): Route[] {
 export const NOT_BUILT_CALLERS: Record<string, string> = {
   "/api/queue": "lib/api/l2.ts readQueue, called by components/control.tsx (security-ui): the trigger-queue line reads 'Not built.' from the 501 sentence",
   "/api/queue/jobs": "lib/api/l2.ts listJobs, called by components/jobs.tsx (access-ui): shows the 501 sentence 'not built yet: the platform answers 501 to GET /api/queue/jobs'",
-  "/api/registers": "lib/api/l8b.ts listRegisters, called by components/deliverables.tsx (approvals-ui): the Registers section meta reads 'not built' (notBuiltDoorOf)",
+  "/api/registers": "lib/api/l8b.ts listRegisters: no page calls it (nothing writes a register item); the door table names it for when the registers are built",
   "/api/registers/X/items": "lib/api/l8b.ts registerItems: no page calls it; the door table names it for when the registers are built",
 }
 

@@ -23,6 +23,8 @@ import {
   attentionPermission,
   attentionScoped,
   attentionVerb,
+  clearsHere,
+  dismissalOf,
   countdown,
   driftBenchmarkLine,
   driftBenchmarkOf,
@@ -360,7 +362,7 @@ export function AttentionPanel({
       if (item.run) onOpenRun(item.run);
       return;
     }
-    if (a.kind === "open") {
+    if (a.kind === "open" && !clearsHere(item)) {
       if (a.href) openItem(item, a.href);
       else if (run) onOpenRun(run);
       else if (item.agent) openItem(item, `/runs?agent=${encodeURIComponent(item.agent)}`);
@@ -642,19 +644,30 @@ export function AttentionPanel({
                 <span className="tnum font-mono text-[10px] text-ghost">S{Math.round(it.severity)}/10</span>
               </span>
               {/* What clears it, in the backend's words, on the one button. */}
-              <Allowed permission={attentionPermission(it)} somewhere={attentionScoped(it)}>
-                <span className="shrink-0">
-                  <Button
-                    size="sm"
-                    variant="solid"
-                    tone={it.action.kind === "answer" || it.action.kind === "hold" || it.action.kind === "pause" || it.action.kind === "redirect" ? "warn" : it.action.kind === "kill" ? "err" : it.action.kind === "replay" || it.action.kind === "close" || it.action.kind === "resume" || it.action.kind === "lift" ? "ink" : "neutral"}
-                    loading={busy === it.id}
-                    onClick={() => act(it)}
-                  >
-                    {attentionVerb(it)}
-                  </Button>
-                </span>
-              </Allowed>
+              <span className="flex shrink-0 gap-1.5">
+                {dismissalOf(it) && (
+                  <Allowed permission="approve">
+                    <span className="shrink-0">
+                      <Button size="sm" variant="solid" tone="neutral" loading={busy === it.id} onClick={() => act(dismissalOf(it)!)}>
+                        Dismiss
+                      </Button>
+                    </span>
+                  </Allowed>
+                )}
+                <Allowed permission={attentionPermission(it)} somewhere={attentionScoped(it)}>
+                  <span className="shrink-0">
+                    <Button
+                      size="sm"
+                      variant="solid"
+                      tone={it.action.kind === "answer" || it.action.kind === "hold" || it.action.kind === "pause" || it.action.kind === "redirect" ? "warn" : it.action.kind === "kill" ? "err" : it.action.kind === "replay" || it.action.kind === "close" || it.action.kind === "resume" || it.action.kind === "lift" ? "ink" : "neutral"}
+                      loading={busy === it.id}
+                      onClick={() => act(it)}
+                    >
+                      {attentionVerb(it)}
+                    </Button>
+                  </span>
+                </Allowed>
+              </span>
             </div>
           );
         })}

@@ -150,6 +150,9 @@ export function joinRows(reg: Half<RegisterRow>, apps: Half<Application>, attach
   return out;
 }
 
+/** What it does, as the register holds it: its own sentence, else that of the listed use case it runs, else "". */
+export const whatItDoes = (r: AppRow): string => r.register?.line?.trim() || r.entry?.register?.line?.trim() || "";
+
 /** The one line a row says about a half that is not there, or "". */
 export function halfLine(r: AppRow): string {
   const reg = r.halves.register;

@@ -69,9 +69,13 @@ function UseCaseRow({ a }: { a: RunAuthority }) {
   );
 }
 
+/** Who started a run, by the kind the platform records, with its article: "an attached agent", "a person". */
+export const starterKind = (kind: string): string => (kind === "attached" ? "an attached agent" : `${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind.replace(/_/g, " ")}`);
+
 export function RunAuthorityView({ a }: { a: RunAuthority }) {
   const grants = Array.isArray(a.grants) ? a.grants : [];
   const narrowed = Array.isArray(a.narrowed) ? a.narrowed : [];
+  const reported = Array.isArray(a.narrowed);
   const gates = Array.isArray(a.gates) ? a.gates : [];
   const unbuilt = Array.isArray(a.not_built) ? a.not_built : [];
   const off = (field: string) => notBuilt(unbuilt, field) || unbuilt.includes(field);
@@ -117,7 +121,7 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
               <span className="text-faint">Permissions</span>
               {held.permissions.length ? held.permissions.map((p) => <Tag key={p}>{p}</Tag>) : <span className="text-faint">none</span>}
             </span>
-            {(held.via || held.kind) && <span className="text-faint">{[held.kind ? `a ${held.kind}` : "", held.via ? (VIA[held.via] ?? `by ${held.via}`) : ""].filter(Boolean).join(", ")}</span>}
+            {(held.via || held.kind) && <span className="text-faint">{[held.kind ? starterKind(held.kind) : "", held.via ? (VIA[held.via] ?? `by ${held.via}`) : ""].filter(Boolean).join(", ")}</span>}
           </span>
         ) : (
           <span className="text-[11px] text-faint">Not recorded.</span>
@@ -171,7 +175,7 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
 
       <div className="flex min-w-0 flex-col gap-1">
         <span className="text-[10.5px] font-semibold text-dim">
-          Narrowed {off("narrowed") ? <NotBuiltValue field="narrowed" className="font-normal" /> : <span className="tnum font-normal text-faint">({narrowed.length})</span>}
+          Narrowed {off("narrowed") ? <NotBuiltValue field="narrowed" className="font-normal" /> : reported && <span className="tnum font-normal text-faint">({narrowed.length})</span>}
         </span>
         {off("narrowed") ? null : narrowed.length ? (
           <ul className="flex flex-col gap-0.5">
@@ -179,9 +183,16 @@ export function RunAuthorityView({ a }: { a: RunAuthority }) {
               <li key={`${n.tool}-${i}`} className="flex flex-wrap items-baseline gap-x-2 text-[11px]">
                 <span className="font-mono text-fg line-through decoration-err/70">{n.tool}</span>
                 <span className="min-w-0 text-dim">{n.reason}</span>
+                {n.entry && (
+                  <DrillLink href={`/runs?id=${encodeURIComponent(a.run)}&entry=${encodeURIComponent(n.entry)}`} className="focusable rounded-sm text-[10.5px] text-dim underline">
+                    See the refusal
+                  </DrillLink>
+                )}
               </li>
             ))}
           </ul>
+        ) : !reported ? (
+          <span className="text-[11px] text-faint">Not reported.</span>
         ) : (
           <span className="text-[11px] text-faint">Nothing its spec asked for was withheld.</span>
         )}

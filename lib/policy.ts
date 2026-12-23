@@ -370,6 +370,10 @@ export function simWindowOf(pick: string, from: string, to: string): SimWindow {
   return { from: iso(from), to: iso(to) };
 }
 
+/** The fields of `after` that differ from the rules as they stand. */
+export const changedFields = (now: Record<string, unknown>, after: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(now[k])));
+
 /** The proposal as typed, or what is wrong with it. */
 export function parseProposal(text: string): { proposed: Record<string, unknown> } | { problem: string } {
   try {

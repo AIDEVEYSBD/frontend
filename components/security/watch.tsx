@@ -10,6 +10,7 @@ import { DrillModal } from "../drill";
 import { GuardrailsWatch } from "../guardrails-watch";
 import { ScreenerHealthLine } from "../screener-health";
 import { DetectionModal, readDetectionPage } from "./detections";
+import { RefusedCalls } from "./refusals";
 import { LIST_POLL_MS, ReadState, SecurityHeader, SecurityPage } from "./area";
 import type { Detection } from "@/lib/api/security-ui";
 
@@ -80,6 +81,8 @@ export function Watch() {
           </div>
         )}
       </section>
+
+      <RefusedCalls />
 
       <section className="flex flex-col gap-3" aria-label="Injection and exfiltration watch">
         <span className="px-1 pt-1 text-[15px] font-semibold">Injection and exfiltration inside runs</span>

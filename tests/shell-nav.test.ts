@@ -41,7 +41,7 @@ describe("the navigation map", () => {
     expect(overview.pages.find((p) => p.id === "control")!.href).toBe("/control");
     // Runs and activity no longer lists it, and both areas still land on their first page.
     const activity = AREAS.find((a) => a.id === "activity")!;
-    expect(activity.pages.map((p) => p.id)).toEqual(["runs", "explore", "outcomes", "findings", "deliverables", "health"]);
+    expect(activity.pages.map((p) => p.id)).toEqual(["runs", "explore", "outcomes", "findings", "deliverables", "drift", "health"]);
     expect(areaHref(overview)).toBe("/overview");
     expect(areaHref(activity)).toBe("/runs");
   });
@@ -89,7 +89,8 @@ describe("the navigation map", () => {
   });
 
   it("keeps the keep-list pages out of the areas; native agent development is in no area either (its addresses redirect)", () => {
-    for (const p of ["/evals", "/drift"]) expect(at(p).kind, p).toBe("outside");
+    expect(at("/evals").kind).toBe("outside");
+    expect(label("/drift")).toBe("Runs and activity › Drift");
     for (const p of ["/builder", "/templates", "/lifecycle", "/agents"]) expect(at(p).kind, p).toBe("none");
   });
 

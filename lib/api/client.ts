@@ -153,6 +153,16 @@ export function errorText(error: unknown, response?: Answered, method?: string, 
 }
 
 /**
+ * A failure for a reader outside the platform's operators: the sentence without the status and address `errorText` ends it with. An
+ * address can hold a secret (the link of `/answer/<token>` does), so it is never on such a page.
+ */
+export function withoutAddress(message: string): string {
+  return message
+    .replace(/ \(\d{3}(?: from [A-Z]+ [^)]*)?\)$/, "")
+    .replace(/\/api\/answer\/[^\s:)]+/g, "this link");
+}
+
+/**
  * A failed answer with no sentence of the service's in it. With the service's request id it is the service's own
  * answer and says so with the status. Without one it did not come from the service (lib/api/shell.ts `errorFor`, the
  * same rule): a gateway's 502/503/504 says where to look; anything else was refused before it reached Saros.

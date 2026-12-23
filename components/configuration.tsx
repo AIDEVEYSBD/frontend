@@ -1,4 +1,5 @@
 "use client";
+import { GrantedTools } from "./granted-tools";
 import { getJson, isAbort, type ApiError } from "@/lib/api/client";
 import { Named } from "./named";
 import { useResource } from "@/components/shell/resource";
@@ -716,9 +717,15 @@ function ConfigurationTabs() {
               id="tools"
               {...fold("tools")}
               title={TITLES.tools}
-              caption={notBuilt(unbuilt, "tools") ? undefined : "Each tool a deployed workflow names. A workflow may only tighten it."}
-              meta={data ? notBuilt(unbuilt, "tools") ? <NotBuiltValue field="tools" /> : <span className="tnum text-[10.5px] font-normal text-faint">{registered.length} named</span> : undefined}
+              caption={notBuilt(unbuilt, "tools") ? undefined : "Each tool an external agent is granted, Saros's own included, and each a deployed workflow names."}
+              meta={data && notBuilt(unbuilt, "tools") ? <NotBuiltValue field="tools" /> : undefined}
             >
+              <GrantedTools />
+              {data && !notBuilt(unbuilt, "tools") && (
+                <p className="border-b border-line px-4 py-2 text-[11.5px] text-dim">
+                  Named by workflows built here <span className="tnum text-faint">{registered.length}</span>
+                </p>
+              )}
               {workflowPick && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
                   <span className="grow" />
@@ -857,7 +864,7 @@ function ConfigurationTabs() {
                 <p className="px-4 py-6 text-[12px] leading-[1.55] text-dim">
                   {notBuilt(unbuilt, "sources")
                     ? "Not built"
-                    : "No agent holds a tool that reaches outside it."}
+                    : "No workflow built here holds a tool that reaches outside it. The tools of attached agents are on the Tool registry."}
                 </p>
               )}
 

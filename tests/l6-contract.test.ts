@@ -1173,7 +1173,7 @@ describe("POST /api/mcp", () => {
     const blind = await refused(l6.addServer({ label: "Case desk", command: "x" }));
     expect([blind.status, blind.control]).toEqual([503, "screener.unavailable"]);
     expect(blind.message).toBe("the screener could not judge the tool list (model armor did not run: FAILURE); nothing was admitted or changed (503 from POST /api/mcp)");
-    expect(controlLabel(blind.control)).toBe("The screener could not judge, so nothing was admitted");
+    expect(controlLabel(blind.control)).toBe("The screener could not judge");
   });
 
   it("a 400 names the field, and the form refuses the same before anything is sent", async () => {

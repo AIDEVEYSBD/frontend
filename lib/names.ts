@@ -67,6 +67,9 @@ export function labelInPath(names: ReadonlyMap<string, WorkloadName>, path: stri
 /** The label now, for text that is not an element (a title, a filter's words). */
 export const nameOf = (id: string): string => labelIn(held, id);
 
+/** The name a person gave it, and which one once it is retired ("Code triage"); the id where the names do not hold it. Pure. */
+export const displayIn = (names: ReadonlyMap<string, WorkloadName>, id: string): string => names.get(id)?.titleLabel ?? id;
+
 /** A display name that says which one, or null for a first holder still in use (its own words then stand). */
 export function titleOf(id: string): string | null {
   const n = held.get(id);

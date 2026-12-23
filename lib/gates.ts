@@ -532,12 +532,26 @@ export function orderAttention(items: readonly AttentionItem[]): AttentionItem[]
 export function attentionVerb(item: AttentionItem): string {
   // An alert's door is `POST /api/alerts/{id}/acknowledge` or `/resolve`: the verb is the door's.
   if ((item.kind as string) === "alert" && /\/api\/alerts\/[^/]+\/(acknowledge|resolve)$/.test(item.action.path)) return item.action.path.endsWith("/resolve") ? "Resolve" : "Acknowledge";
+  if (clearsHere(item)) return item.action.path.endsWith("/dismiss") ? "Dismiss" : item.action.path.endsWith("/recheck") ? "Check again" : "Clear";
   return ACTION_LABEL[item.action.kind];
+}
+
+/** Whether pressing the row calls the queue's own door for it: an alert's step, a reviewed block, a delivery, the screener's check. */
+export function clearsHere(item: Pick<AttentionItem, "action">): boolean {
+  return item.action.method === "POST" && /^\/api\/(attention\/.+\/(dismiss|clear|recheck)|alerts\/[^/]+\/(acknowledge|resolve))$/.test(item.action.path);
+}
+
+/** The row's other door, where the service names one: an ended run is opened to read it, and dismissed once read. */
+export function dismissalOf(item: AttentionItem): AttentionItem | null {
+  const path = item.data?.dismiss;
+  if (item.kind !== "run" || typeof path !== "string") return null;
+  const other = { ...item, action: { ...item.action, kind: "open" as const, method: "POST", path, body: null, href: undefined } };
+  return clearsHere(other) ? other : null;
 }
 
 /** What a row's button asks of the person, as its door does; undefined where it only opens or reads something. */
 export function attentionPermission(item: AttentionItem): Permission | undefined {
-  if ((item.kind as string) === "alert") return "approve";
+  if ((item.kind as string) === "alert" || clearsHere(item)) return "approve";
   const k = item.action.kind;
   if (k === "answer") return "approve";
   if (k === "close" || k === "lift") return "configure";

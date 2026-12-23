@@ -10,7 +10,7 @@ import { Chips, FilterBar, SearchBox } from "./filters";
 import { NotConnected, NotConnectedNote, useDoor } from "./pending";
 import { LiveKeys, ago } from "./identity-shared";
 import { whenFull } from "./dataset-parts";
-import { Affected, KIND_WORD, STATE_TONE, SessionDetail, SessionGlyph, SessionState, clientWord, consequence, consequences, isEndable, isLive, kindWord, sameWord, targetWord, until, whoLine } from "./sessions-parts";
+import { Affected, KIND_WORD, STATE_TONE, SessionDetail, SessionGlyph, SessionState, clientWord, consequence, consequences, endedLine, isEndable, isLive, kindWord, sameWord, targetWord, until, whoLine } from "./sessions-parts";
 import { ConfirmModal, DrillModal } from "./drill";
 import { useSession } from "@/lib/use-session";
 import { notBuiltOf } from "@/lib/not-built";
@@ -133,7 +133,7 @@ function SessionsPage() {
         was.what === "client"
           ? `The registration of ${was.client} and its sessions were ended.`
           : one
-            ? consequence(one)
+            ? endedLine(one)
             : `${ids.length.toLocaleString("en-GB")} sessions were ended.`,
       keys: was.rows.some((r) => r.kind === "person") ? (a.data?.live_keys ?? []) : undefined,
     });
