@@ -7,10 +7,11 @@ import type { PickOption } from "../pick/logic";
 import { Part, ReviewRows, WizardModal } from "../pick/wizard";
 import { createGrant, sentenceOf, type App, type Where } from "@/lib/api/access-ui";
 import { endOfDay } from "./logic";
-import { SAROS_APP, appName, mayText, sentLine, whereOf, words } from "./people-logic";
+import { SAROS_APP, appName, mayText, roleLine, sentLine, whereOf, words } from "./people-logic";
 import { WhereAccess, WhoPick, useScopes, whereText, useWhoOptions } from "./who-picker";
 import { useApprovers } from "./use-approvers";
 import { PersonLimit } from "./apps/machine-limit";
+import { RoleDetails } from "./role-details";
 
 /**
  * Give access: who, then the app and role (each role says what it may do), then where it applies (Everywhere, or scope
@@ -63,7 +64,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
   const set = (p: Partial<GiveDraft>) => setD((x) => ({ ...x, ...p }));
   const app = apps?.find((a) => a.name === d.app);
   const appOptions: PickOption[] | null = apps ? apps.map((a) => ({ key: a.name, title: appName(a.name, apps), sub: a.name === SAROS_APP ? "The console itself" : undefined })) : null;
-  const roleOptions: PickOption[] | null = app ? (app.roles ?? []).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: `May: ${mayText(app, r)}` })) : null;
+  const roleOptions: PickOption[] | null = app ? (app.roles ?? []).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: roleLine(app, r) })) : null;
   const whoTitle = who.options?.find((o) => o.key === d.who)?.title ?? "";
   const where = whereText(d.where, scopes);
   // A Saros role applies everywhere, so the step that asks where is left out.
@@ -107,6 +108,7 @@ export function GiveAccessWizard({ apps, who: start, app: startApp, onClose, onD
           {d.app && (
             <Part label="Role">
               <PickOne label="Role" options={roleOptions} value={d.role} onChange={(k) => set({ role: k })} empty="This app has no roles yet." moreTitle="Choose a role" />
+              {app && <RoleDetails app={app} />}
             </Part>
           )}
           <PersonLimit app={app} role={app?.roles?.find((r) => r.name === d.role)} />

@@ -7,10 +7,11 @@ import { RadioCards } from "../../pick/wizard";
 import { createGrant, readGrants, readMachines, readUsers, sentenceOf, type App, type Scopes, type Where } from "@/lib/api/access-ui";
 import { getJson } from "@/lib/api/http";
 import { useSession } from "@/lib/use-session";
-import { ONLY_ADMIN_LINE, SAROS_APP, appName, groupsOffered, mayText, sentLine, whereOf, words } from "../people-logic";
+import { ONLY_ADMIN_LINE, SAROS_APP, appName, groupsOffered, roleLine, sentLine, whereOf, words } from "../people-logic";
 import { COMBINE_LINE, SELF_LINE, scopeOptions, useScopes, whereText } from "../who-picker";
 import { useApprovers } from "../use-approvers";
 import { MachineLimit, PersonLimit } from "../apps/machine-limit";
+import { RoleDetails } from "../role-details";
 import { Choose, EffectBlock, HINT, Labelled, TaskDialog, Text, Ticket, mayGo, useEffectOf, type Option } from "./parts";
 import { GIVE_STEPS, giveBody, giveChange, giveSteps, machineKind, newDraft, openApps, stepProblems, type Draft, type HolderKind } from "./logic";
 
@@ -136,7 +137,8 @@ export function GiveAccess({ apps, start, onClose, onDone }: { apps: App[] | nul
           </Labelled>
           {app && (
             <Labelled label="Role">
-              <Choose label="Role" noun="roles" options={(app.roles ?? []).filter((r) => !r.retired).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: `May: ${mayText(app, r)}` }))} picked={d.role ? [d.role] : []} onPick={([k]) => set({ role: k })} empty="This app has no roles yet." />
+              <Choose label="Role" noun="roles" options={(app.roles ?? []).filter((r) => !r.retired).map((r) => ({ key: r.name, title: r.label || words(r.name), sub: roleLine(app, r) }))} picked={d.role ? [d.role] : []} onPick={([k]) => set({ role: k })} empty="This app has no roles yet." />
+              <RoleDetails app={app} />
             </Labelled>
           )}
           {d.kind === "machine" ? <MachineLimit app={app} role={role} /> : <PersonLimit app={app} role={role} />}

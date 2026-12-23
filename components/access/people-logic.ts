@@ -175,6 +175,22 @@ export function mayText(app: Pick<App, "actions">, role: { actions: readonly str
   return said.length ? said.join(said.some((x) => x.includes(",")) ? "; " : ", ") : "Nothing yet";
 }
 
+/** Whom each of Saros's own roles is for, in one line. What each may do is behind "Details". */
+const FOR: Record<string, string> = {
+  platform_admin: "For the people who run Saros and decide who has access",
+  governance_admin: "For the people who approve and manage access and settings",
+  operator: "For teams that add and run their own apps",
+  auditor: "For people who read and change nothing",
+};
+
+/** One short line for a role: whom it is for, or the first things an app's own role may do. */
+export function roleLine(app: Pick<App, "name" | "actions">, role: { name: string; actions: readonly string[] }): string {
+  const known = app.name === SAROS_APP ? FOR[role.name] : undefined;
+  if (known) return known;
+  const more = role.actions.length - 2;
+  return `May: ${mayText(app, { actions: role.actions.slice(0, 2) })}${more > 0 ? `, and ${more} more` : ""}`;
+}
+
 /** The directory's attributes on a person (`attributes.entra`), in plain words: "Department: Claims"; ids and empty values left out. */
 export function directoryAttributes(entra: Record<string, unknown> | null): string[] {
   if (!entra) return [];
