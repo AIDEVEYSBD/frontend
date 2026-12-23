@@ -820,7 +820,7 @@ export function AttachedAgents({ onLoaded }: { onLoaded?: (agents: AttachedAgent
                           permission="configure"
                           onClick={() => approve(a)}
                           disabled={saving || proposedByMe(a)}
-                          title={proposedByMe(a) ? "You attached this agent or changed its policy, so someone else approves it" : "Approve the attachment exactly as its policy stands now; its key works from then"}
+                          title={proposedByMe(a) ? "You added this agent or changed its policy, so someone else approves it" : "Approve the agent exactly as its policy stands now; its key works from then"}
                         >
                           Approve
                         </Button>

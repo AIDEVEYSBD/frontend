@@ -345,7 +345,7 @@ export function StatusScreen({
           <span className="text-[12px] text-dim">
             Shown once when it was submitted, never again{view.keyPrefix ? <> (<Mono className="text-[11px]">{view.keyPrefix}…</Mono>)</> : null}. {keyLine(kind, view.approved, appApproval)}{" "}
             <Link href={`/workloads/${encodeURIComponent(view.name || id)}`} className="focusable underline">
-              A new key is minted by rotation on the workload&apos;s page.
+              Make a new key on its own page.
             </Link>
           </span>
         </section>

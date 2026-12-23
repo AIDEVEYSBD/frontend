@@ -113,8 +113,8 @@ describe("Request changes follows the inbox's answer for the item (W-onboarding-
     );
     const out = screen(view, { readings: asked });
     expect(out).toContain("Changes asked");
-    expect(out).toContain("Second asked for changes at 2026-12-10 12:30 UTC");
-    expect(utc("2026-12-10T12:30:45Z")).toBe("2026-12-10 12:30 UTC");
+    expect(out).toContain("Second asked for changes at 10 Dec 2026, 12:30 UTC");
+    expect(utc("2026-12-10T12:30:45Z")).toBe("10 Dec 2026, 12:30 UTC");
   });
 });
 
@@ -160,7 +160,7 @@ describe("the key caption on the status page (W-onboarding-42, W-onboarding-53)"
     expect(screen(view, { appApproval: "enforce" })).toContain("Its calls are refused until a platform admin approves it.");
     expect(screen(view, { appApproval: "record" })).toContain("It works now; its approval is recorded");
     expect(screen(view, { appApproval: null })).toContain("which this service does not list");
-    expect(screen(view)).toContain("A new key is minted by rotation on the workload's page.");
+    expect(screen(view)).toContain("Make a new key on its own page.");
     expect([keyWorks({ kind: "application", approvedNow: false }, "record"), keyWorks({ kind: "application", approvedNow: false }, "enforce"), keyWorks({ kind: "application", approvedNow: false }, null), keyWorks({ kind: "agent", approvedNow: false }, "record"), keyWorks({ kind: "agent", approvedNow: true }, null)]).toEqual([true, false, false, false, true]);
   });
 });

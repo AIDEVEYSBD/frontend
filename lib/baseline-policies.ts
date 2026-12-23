@@ -105,7 +105,7 @@ export const BASELINE: BaselinePolicy[] = [
     requires: "An agent built elsewhere and attached to this platform holds no tool grant until someone gives it one, and what it sends is screened.",
     kind: "default",
     settings: [
-      { name: "Tool grants at attachment", value: "none" },
+      { name: "Tools granted when it is added", value: "none" },
       { name: "Screening of what it sends", value: "block" },
       { name: "Approval threshold for its calls", value: "not set" },
     ],
