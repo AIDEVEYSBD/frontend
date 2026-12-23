@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { withoutAddress } from "@/lib/api/client";
 import { notDiscovered } from "@/components/add-server-dialog";
-import { attachedKey, consequence, consequences, isEndable } from "@/components/sessions-parts";
+import { attachedKey, consequence, consequences, endedLine, isEndable } from "@/components/sessions-parts";
 import type { Session } from "@/lib/api/pending";
 
 /** Sentences that said something else than what happens (found on the sandbox, 2026-12-23). */
@@ -12,10 +12,12 @@ const session = (client: string, target: string): Session =>
 describe("ending a session", () => {
   it("of an application says it is blocked, not that its key is revoked", () => {
     const app = session("api_key", "gateway");
-    expect(consequence(app)).toMatch(/is blocked/);
+    expect(consequence(app)).toMatch(/^Ending it blocks /);
+    expect(consequence(app)).not.toMatch(/is blocked/);
+    expect(endedLine(app)).toMatch(/is blocked/);
     expect(consequence(app)).not.toMatch(/for good/);
-    expect(consequences([app])).toBe("Applications are blocked until unblocked.");
-    expect(consequence(session("api_key", "api"))).toMatch(/revoked for good/);
+    expect(consequences([app])).toBe("Ending them blocks applications until somebody unblocks them.");
+    expect(consequence(session("api_key", "api"))).toMatch(/^Ending it revokes .* for good/);
   });
   it("of an attached agent is not offered, and says where to stop it", () => {
     const own = session("sdk", "api");
