@@ -84,7 +84,7 @@ export function ScreenerHealthLine({ pollMs = 0 }: { pollMs?: number }) {
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-line bg-surface px-3 py-2 text-[11.5px] leading-[1.5] text-dim">
       <span className="font-medium text-fg">Screener</span>
       <span>{h.implementation ? LABEL[h.implementation] ?? h.implementation : "Not named"}</span>
-      {h.ok === true ? <Status tone="ok">Answering</Status> : h.ok === false ? <Status tone="err">Not answering</Status> : <Status tone="warn">{d.checking === true ? "Checking" : "Health not stated"}</Status>}
+      {h.ok === true && h.implementation === "model_armor" && d.child_safety === false ? <Status tone="warn">Child safety is not in the template</Status> : h.ok === true ? <Status tone="ok">Answering</Status> : h.ok === false ? <Status tone="err">Not answering</Status> : <Status tone="warn">{d.checking === true ? "Checking" : "Health not stated"}</Status>}
       {typeof h.fail_closed === "boolean" && <span className="text-faint">· {h.fail_closed ? "an outage blocks" : "an outage lets calls through"}</span>}
       {h.region && <span className="text-faint">· {h.region}</span>}
       {timing && (

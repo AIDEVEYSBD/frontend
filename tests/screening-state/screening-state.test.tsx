@@ -103,6 +103,8 @@ describe("screening is said as it is in this environment", () => {
     expect(text(createElement(ScreenerHealthLine))).not.toContain("not checked");
     say("ready", { ...UP, detail: { child_safety: false, child_safety_detail: "The Model Armor template has no child-safety filter, so child safety is not checked." } });
     expect(text(createElement(ScreenerHealthLine))).toContain("child safety is not checked");
+    expect(text(createElement(ScreenerHealthLine))).toContain("Child safety is not in the template");
+    expect(text(createElement(ScreenerHealthLine))).not.toContain("Answering");
     say("ready", { ...UP, detail: { child_safety: false, own_template: true } });
     expect(text(createElement(ScreeningCard, { w: { mode: "monitor", modes: {} } }))).toContain("Not checked for this app");
   });
