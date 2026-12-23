@@ -33,13 +33,13 @@ export interface Spend30 {
   cost_usd: number | null;
   unpriced_calls: number;
   /** Of them, the calls the model gave no token count for: one stopped halfway has no cost to know, whatever its model's price. */
-  tokens_unknown_calls?: number;
+  tokens_unknown_calls: number;
 }
 
 function spendOf(s: Spend30 | null): Figure {
   if (!s) return { value: "not read", partial: true, note: "not read" };
   const count = (n: number) => `${n.toLocaleString("en-GB")} call${n === 1 ? "" : "s"}`;
-  const uncounted = Math.min(s.tokens_unknown_calls ?? 0, s.unpriced_calls);
+  const uncounted = Math.min(s.tokens_unknown_calls, s.unpriced_calls);
   const noPrice = s.unpriced_calls - uncounted;
   return {
     value: s.cost_usd !== null ? money(s.cost_usd) : noPrice ? "no price set" : "not known",
