@@ -5,6 +5,7 @@ import { DrillModal } from "../drill";
 import { Button, ButtonLink, Chip, TextField, type ChipTone } from "../kit/primitives";
 import { Bone } from "../kit/primitives";
 import { Part, ReviewRows } from "../pick/wizard";
+import { useSession } from "@/lib/use-session";
 import { ModeChoice } from "../apps/rule-mode";
 import { connectHref } from "../connect/home";
 import { AUTONOMY_WORDS } from "../onboard/defaults";
@@ -174,11 +175,16 @@ export function RequestDialog({ id, onClose, onEdit, onChanged }: { id: string; 
   );
 }
 
+/** Said to an app's owner who may approve it themselves: nobody gives themselves access, so their role waits for someone else. */
+export const ownApproval = (r: AddRequest, me: string): string => (r.kind === "webapp" && r.you.can_approve && r.shows.owner_gets?.role && me && r.owner.email.toLowerCase() === me.toLowerCase() ? "You own this app, so approving it yourself gives you no access. Another access admin can give it." : "");
+
 /** The request as read, drawn; what was answered comes back through `onNow`. */
 export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequest; onClose: () => void; onEdit?: (r: AddRequest) => void; onAgain: () => void; onNow: (r: AddRequest) => void }) {
   const waiting = r.state === "waiting";
   const agent = r.kind !== "webapp";
   const answers = waiting && r.you.can_approve;
+  const { session } = useSession();
+  const own = ownApproval(r, session?.email ?? "");
   const [picked, setMode] = useState<RuleModeId | "">("");
   // Asked for as a security testing tool: the service starts those in Monitor and alert, so nothing else is offered.
   const testing = r.kind === "agent" && r.shows.screening_mode === "monitor";
@@ -270,6 +276,7 @@ export function RequestView({ r, onClose, onEdit, onAgain, onNow }: { r: AddRequ
           </div>
         )}
         {waiting && !answers && <Line>{[r.you.why_not, approversLine(r.can_approve)].filter(Boolean).join(" ")}</Line>}
+        {answers && !refusing && own && <Line>{own}</Line>}
         {answers && !refusing && testing && <Line>It is a security testing tool, so it starts in Monitor and alert. You can change that on its page later.</Line>}
         {answers && !refusing && agent && !testing && <ModeChoice value={mode} onChange={setMode} asked={r.shows.screening_mode} />}
         {answers && !refusing && day && (
