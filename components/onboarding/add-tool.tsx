@@ -184,10 +184,10 @@ export function AddTool({ offer, tool: first = "", onClose, onOther, onAdded }: 
             {fresh ? (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 <span style={{ flex: "1 1 180px" }}>
-                  <TextField h={34} autoFocus aria-label="Their name" placeholder="Name" value={fresh.name} onChange={(e) => (setProblem(""), setFresh({ ...fresh, name: e.target.value }))} />
+                  <TextField h={34} style={{ width: "100%" }} autoFocus aria-label="Their name" placeholder="Name" value={fresh.name} onChange={(e) => (setProblem(""), setFresh({ ...fresh, name: e.target.value }))} />
                 </span>
                 <span style={{ flex: "1 1 220px" }}>
-                  <TextField h={34} type="email" aria-label="Their email" placeholder="Email they sign in with" value={fresh.email} onChange={(e) => (setProblem(""), setFresh({ ...fresh, email: e.target.value }))} />
+                  <TextField h={34} style={{ width: "100%" }} type="email" aria-label="Their email" placeholder="Email they sign in with" value={fresh.email} onChange={(e) => (setProblem(""), setFresh({ ...fresh, email: e.target.value }))} />
                 </span>
                 <Button h={34} onClick={() => setFresh(null)}>
                   Pick someone instead
