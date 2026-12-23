@@ -45,6 +45,7 @@ const open = (over: Record<string, unknown> = {}, tool?: string) => s.mount(crea
 const w = () => drawn.wizard!;
 const all = () => elements(w().children as ReactNode);
 const props = (type: unknown, label?: string) => all().find((e) => e.type === type && (!label || e.props.label === label))?.props as never as Record<string, (...a: unknown[]) => void> & Record<string, unknown>;
+const said = () => (w().note as { props: { children: string } }).props.children;
 const press = async () => {
   act(() => w().primary.onClick());
   await s.wait(20);
@@ -66,7 +67,7 @@ describe("one screen, one button", () => {
   it("shows what is filled in, one line each, and sends only what was changed", async () => {
     open({}, "scan");
     const lines = all().filter((e) => e.type === ReviewLine).map((e) => [e.props.label, e.props.value]);
-    expect(lines).toEqual([["Models", "Model One"], ["Security testing", "Yes. Monitor and alert."], ["Tools", "Records a finding."], ["Daily limit", "$250 a day"]]);
+    expect(lines).toEqual([["Models", "Model One"], ["Security testing", "Yes. Monitor and alert."], ["Tools", "Records a finding"], ["Daily limit", "$250 a day"]]);
     expect(changesOf(settings as never, settings as never)).toBeUndefined();
     expect(changesOf(settings as never, { ...settings, models: ["m-2"], day_limit_usd: 9 } as never)).toEqual({ models: ["m-2"], day_limit_usd: 9 });
   });
@@ -97,7 +98,7 @@ describe("an owner who is no admin", () => {
     open({ tools: [entry({ owner: null })], something_else: false, adds_people: false, approves: false });
     expect(w().primary.title).toBe("Say where it runs.");
     expect(all().some((e) => e.props.children === "Someone new to Saros")).toBe(false);
-    expect(all().find((e) => "data-says" in e.props)!.props.children).toBe("Then Pat Admin approves it, with one click.");
+    expect(said()).toBe("Then Pat Admin approves it, with one click.");
     act(() => (all().find((e) => e.props.children === "Change")!.props.onClick as () => void)());
     expect(props(PeopleSearch).nobody).toBe("Nobody matches. Ask Pat Admin to add them to Saros.");
   });
@@ -120,7 +121,7 @@ describe("what the service says", () => {
     open({}, "scan");
     act(() => props(RadioCards, "Where does it run?").onPick("cluster"));
     await press();
-    expect([w().problems, went]).toEqual([["Code scan was added by Pat Admin on 22 Dec."], []]);
+    expect([said(), went]).toEqual(["Code scan was added by Pat Admin on 22 Dec.", []]);
   });
   it("never says live when the approval was held back", async () => {
     answer = { status: 201, body: { ref: "scan-agent", name: "Code scan", state: "waiting", approvers: [PAT], why: "Its acceptance comes first." } };
@@ -131,7 +132,7 @@ describe("what the service says", () => {
     expect(went).toEqual([]);
   });
   it("says what the press does", () => {
-    expect(addSays({ approves: true, approvers: [] })).toBe("Adding it also approves it. It is live at once.");
+    expect(addSays({ approves: true, approvers: [] })).toBe("Adding it also approves it, with the settings above. It is live at once.");
     expect(addSays({ approves: false, approvers: [] })).toBe("Then a platform admin approves it. Nobody else can right now.");
   });
 });
