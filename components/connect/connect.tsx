@@ -427,10 +427,10 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
 
 /** What the button may say: Saros's own side, then, apart, whether the app itself came with its current key. Never "connected" from here. */
 export function Outcome({ got }: { got: TestResult }) {
-  const waits = got.checks.find((c) => c.waits);
+  const waits = !got.checks.some((c) => c.state === "fail") && got.checks.some((c) => c.waits);
   return (
     <div data-test-outcome="" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <p style={{ ...SMALL, fontWeight: 600, color: got.ready ? "var(--ar-ok)" : "var(--ar-text)" }}>{got.ready ? "Saros is ready for this app." : waits ? "Saros is not ready for this app yet: it waits for approval." : "Saros is not ready for this app yet."}</p>
+      <p style={{ ...SMALL, fontWeight: 600, color: got.ready ? "var(--ar-ok)" : "var(--ar-text)" }}>{got.ready ? "Saros is ready for this app." : waits ? got.summary || "Waiting for approval by a platform admin." : "Saros is not ready for this app yet."}</p>
       {(got.connected ?? []).map((c) => (
         <p key={c.what} style={SMALL} data-connected={c.last_at ? "yes" : "no"}>
           {c.what}: {localTimes(c.said)}

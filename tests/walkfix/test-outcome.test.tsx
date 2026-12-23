@@ -12,7 +12,10 @@ test("ready is Saros's side, and connecting is said apart", () => {
   expect(out).toContain("Connected with its current key: Not yet.");
 });
 test("an app that waits is never called ready", () => {
-  const out = html({ ready: false, checks: [{ id: "approval", label: "", state: "warn", said: "", fix: null, who: null, waits: true }] });
-  expect(out).toContain("it waits for approval");
+  const waiting = { id: "approval", label: "", state: "warn", said: "", fix: null, who: null, waits: true };
+  const out = html({ ready: false, summary: "Waiting for approval by a platform admin.", checks: [waiting] });
+  expect(out).toContain("Waiting for approval by a platform admin.");
+  expect(out).not.toContain("Connected.");
+  expect(html({ ready: false, checks: [waiting, { ...waiting, id: "key", state: "fail", waits: false }] })).toContain("Saros is not ready for this app yet.");
   expect(out).not.toContain("is ready for");
 });
