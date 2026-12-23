@@ -103,6 +103,12 @@ export function accessRows(users: readonly User[], people: readonly SignedIn[], 
   return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** When someone signed in and was turned away, while they still hold no Saros role everywhere; null otherwise. */
+export function turnedAwayAt(r: Pick<AccessRow, "grants" | "held" | "user">): string | null {
+  if (r.held || r.user?.state === "disabled") return null;
+  return r.grants.some((g) => g.app === SAROS_APP && g.state !== "pending" && g.global) ? null : (r.user?.turnedAwayAt ?? null);
+}
+
 export type RowFilter = "all" | "waiting" | "review" | "held" | "none";
 
 export const ROW_FILTERS: { value: RowFilter; label: string }[] = [

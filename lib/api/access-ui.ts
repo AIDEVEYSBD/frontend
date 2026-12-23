@@ -334,6 +334,8 @@ export interface User {
   held: boolean | null;
   createdAt: string | null;
   lastSeenAt: string | null;
+  /** When they last signed in and were turned away for holding no role (the last 30 days). */
+  turnedAwayAt?: string | null;
   /** How and when the person last signed in (contract 16 section 11.17); null when the service does not say. */
   signIn: { path: string | null; lastAt: string | null } | null;
   /** Added by email and not signed in yet: the address, who added them and when; null for anyone else. */
@@ -553,6 +555,7 @@ export function readUser(x: unknown): User {
     held: bool(o.held),
     createdAt: str(o.created_at),
     lastSeenAt: str(o.last_seen_at),
+    turnedAwayAt: str(o.turned_away_at),
     signIn: o.sign_in && typeof o.sign_in === "object" ? { path: str(obj(o.sign_in).path), lastAt: str(obj(o.sign_in).last_at) } : null,
     invite: o.invite && typeof o.invite === "object" ? { email: str(obj(o.invite).email) ?? "", addedBy: str(obj(o.invite).added_by) ?? "", addedAt: str(obj(o.invite).added_at) } : null,
     entra: entraOf(o.attributes),
