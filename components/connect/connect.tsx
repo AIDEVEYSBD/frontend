@@ -128,7 +128,16 @@ function headline(open: OwedItem[], page: ConnectPage): ReactNode {
   if (waits)
     return (
       <>
-        <b>It waits for approval</b> since {exact(waits.since)}. {whoText(waits.approvers)}.
+        {waits.enforced === false ? (
+          <>
+            <b>Not approved yet.</b> Its calls go on meanwhile.
+          </>
+        ) : (
+          <>
+            <b>It waits for approval</b> since {exact(waits.since)}. Its calls are refused until then, and testing its connection works now.
+          </>
+        )}{" "}
+        Who can approve: {whoText(waits.approvers)}.
       </>
     );
   const missing = open.filter((i) => i.state === "missing" || i.state === "waiting");
@@ -350,6 +359,11 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
           {busy && <StepLine state="next">Checking the key, approval, model, limits and screening</StepLine>}
           {error && <Failed>The test did not run. {error}</Failed>}
           {got && !wrong.length && <p style={{ ...SMALL, color: "var(--ar-ok)" }}>Nothing found wrong. In the last day Saros refused no call it can link to this app.</p>}
+          {got?.waiting && got.summary && (
+            <p style={SMALL} data-test-waiting>
+              <b>{got.summary}</b> {whoText(got.checks.find((c) => c.waits)?.who)}
+            </p>
+          )}
           {got && wrong.length > 0 && (
             <div style={{ margin: "0 -18px" }}>
               <Lines label="What the test found">
@@ -358,11 +372,11 @@ function Test({ page, where }: { page: ConnectPage; where: Where }) {
                     key={c.id}
                     first={i === 0}
                     title={c.label}
-                    chip={<CheckChip state={c.state} />}
+                    chip={<CheckChip state={c.state} waits={c.waits} />}
                     right={
                       c.who?.link && c.state !== "not known" ? (
                         <ButtonLink href={c.who.link} variant="secondary" h={32} style={WRAPS}>
-                          Go and fix it <Icon name="arrowRight" />
+                          {c.waits ? "Open approvals" : "Go and fix it"} <Icon name="arrowRight" />
                         </ButtonLink>
                       ) : undefined
                     }
