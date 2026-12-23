@@ -41,6 +41,21 @@ const page = (over: Partial<ConnectPage> = {}): ConnectPage => ({
 });
 const draw = (p: ConnectPage) => renderToStaticMarkup(h(ConnectBody, { page: p, onChanged: () => {} }));
 
+describe("an app that is not approved", () => {
+  const approvers = { role: "Platform admin", people: ["Ana Rao"], link: null };
+  it("says its calls are refused, that testing works, and who approves", () => {
+    const html = draw(page({ approval: { state: "awaiting", since: "2026-12-22T21:14:35Z", approvers, enforced: true } }));
+    expect(html).toContain("Its calls are refused until then, and testing its connection works now.");
+    expect(html).toContain("Who can approve: Platform admin: Ana Rao");
+  });
+  it("one that was already calling is warned about, not said to be refused", () => {
+    const html = draw(page({ approval: { state: "awaiting", since: null, approvers, enforced: false } }));
+    expect(html).toContain("<b>Not approved yet.</b> Its calls go on meanwhile.");
+    expect(html).toContain("Who can approve: Platform admin: Ana Rao");
+    expect(html).not.toContain("refused");
+  });
+});
+
 describe("the Connect page", () => {
   it("shows the chosen place's address, its source, and what the team does on its side", () => {
     const html = draw(page());
