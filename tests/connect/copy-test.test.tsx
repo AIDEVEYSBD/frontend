@@ -13,6 +13,7 @@ import { ConnectBody } from "@/components/connect/connect";
 import { BlockOnce } from "@/components/connect/copy";
 import { CheckChip } from "@/components/connect/parts";
 import { CommandView, Outcome, testedOf, toneOf } from "@/components/connect/test-card";
+import { pageWords } from "@/components/connect/state";
 import { ToastProvider } from "@/components/kit/Toast";
 import type { ConnectPage, TestResult } from "@/lib/api/connect";
 import { hideKey, linesToChange, makeBlock, saveBlock, type BlockLine, type BlockView, type MadeBlock } from "@/lib/api/connect-block";
@@ -207,6 +208,11 @@ describe("Test", () => {
   it("before there is a block, says to make it first; the command never says it gives the button's answer", () => {
     expect(draw(page(block()))).toContain("Make the block first.");
     expect(el(h(CommandView, { one: { command: "x", uses: null, missing: [] } }))).not.toContain("same answer");
+  });
+  it("the details never say not connected of an app whose Test is green", () => {
+    const before = page(block(), { keys: [WORKS] });
+    expect(pageWords(before)?.word).toBe("Not connected");
+    expect(pageWords({ ...before, last_connection: { at: "2026-12-23T01:00:00Z", how: "check" } })).toMatchObject({ tone: "ok", word: "Connected" });
   });
   it("a missing half is grey and named; a fault is not grey", () => {
     expect(toneOf(result())).toEqual({ tone: "neutral", word: "Not connected yet" });
