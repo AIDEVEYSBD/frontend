@@ -2991,6 +2991,83 @@
    ]
   },
   {
+   "path": "/api/results/export",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/finding",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/history",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/history/changes",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/history/export",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/history/finding",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/rows",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/run",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/runs",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/shape",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
+   "path": "/api/results/tools",
+   "methods": [
+    "GET"
+   ],
+   "not_built": []
+  },
+  {
    "path": "/api/retention",
    "methods": [
     "GET"
