@@ -1,6 +1,7 @@
 import {
   readChanges,
   readFindingHistory,
+  exportHistory,
   readHistory,
   type Filters,
   type FindingHistory,
@@ -71,9 +72,11 @@ export interface Sightings extends Omit<FindingHistory, "not_seen_in"> {
 }
 
 type Opts = { signal?: AbortSignal };
-export const readPast = (a: { tool: string; tests: boolean; state: RunState | ""; filters: Filters; cursor: string | null; limit: number }, o?: Opts) => readHistory(a, o) as unknown as Promise<PastRuns>;
+/** `state` may hold several, with a comma between them. */
+export const readPast = (a: { tool: string; tests: boolean; state: string; filters: Filters; cursor: string | null; limit: number }, o?: Opts) => readHistory({ ...a, state: a.state as RunState }, o) as unknown as Promise<PastRuns>;
 export const readChanged = (a: { tool: string; run: string; tests: boolean; change: ChangeKind; page: number; limit: number; filters: Filters }, o?: Opts) =>
   readChanges(a, o) as unknown as Promise<ChangedRows>;
 export const readSightings = (tool: string, id: string, tests: boolean, o?: Opts) => readFindingHistory(tool, id, tests, o) as Promise<Sightings>;
 
 export const outsideOf = (p: Pick<PastRuns, "outside_runs">): number => (typeof p.outside_runs === "number" ? p.outside_runs : (p.outside_runs?.findings ?? 0));
+export const exportPast = (a: { tool: string; tests: boolean; state: string; filters: Filters }, format: "csv" | "json") => exportHistory({ ...a, state: a.state as RunState }, format);

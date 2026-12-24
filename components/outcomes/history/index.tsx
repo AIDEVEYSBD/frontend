@@ -1,25 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { ALL_RUNS, NO_FILTERS, exportHistory, exportResults, filtered, readRows, readShape, refusalOf, type Filters, type ResultRow, type ResultsHistoryProps, type RunState, type Shape } from "@/lib/api/results-view";
+import { ALL_RUNS, NO_FILTERS, exportResults, filtered, readRows, readShape, refusalOf, type Filters, type ResultRow, type ResultsHistoryProps, type Shape } from "@/lib/api/results-view";
 import { asApiError, type Download } from "@/lib/api/http";
-import { Button, Card, CardHead, Icon, Segmented } from "@/components/kit/primitives";
+import { Bone, Button, Card, CardHead, Segmented } from "@/components/kit/primitives";
 import { Pagination } from "@/components/kit/Pagination";
 import { useToast } from "@/components/kit/Toast";
-import { outsideOf, readPast, type ChangeKind, type PastRuns } from "./contract";
-import { FilterBar } from "./filter-bar";
-import { FilterPick } from "./filter-pick";
-import { cutsFindings } from "./filters";
+import { FilterPick, Popup } from "../layout/filter-pick";
+import { FilterBar } from "../layout/filters";
+import { exportPast, outsideOf, readPast, type ChangeKind, type PastRuns } from "./contract";
 import { FindingModal } from "./finding";
 import { FindingList } from "./finding-list";
 import { Empty, Line, RowBones } from "./parts";
 import { RunList } from "./run-list";
 import { RunModal } from "./run-modal";
 import { useRead } from "./use-read";
-import { emptyRuns, many, num, sumText } from "./words";
+import { cutsFindings, emptyRuns, many, num, sumText } from "./words";
 
 const PER = 25;
 type Show = "runs" | "findings";
+const STATES = [{ value: "finished", text: "Finished" }, { value: "failed", text: "Failed" }, { value: "stopped", text: "Stopped" }, { value: "going", text: "Still going" }];
 
 /**
  * The history of one tool: every run in order with what changed from one to the next, or every finding once with when it was
@@ -28,7 +28,7 @@ type Show = "runs" | "findings";
  */
 export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open, onOpen }: ResultsHistoryProps) {
   const [show, setShow] = useState<Show>("runs");
-  const [state, setState] = useState<RunState | "">("");
+  const [state, setState] = useState<string[]>([]);
   // What was clicked to open a run: a count opens its own findings, under the filters it was made with.
   const [want, setWant] = useState<{ run: string; change: ChangeKind; filters: Filters } | null>(null);
   const [finding, setFinding] = useState<ResultRow | null>(null);
@@ -40,7 +40,7 @@ export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open,
   const at = paging.cut === cut ? paging : { cut, cursors: [null], page: 1 };
   const cursor = at.cursors[at.cursors.length - 1];
 
-  const past = useRead(show === "runs" ? `${cut} ${cursor}` : null, refresh, async (o) => ({ from: (at.cursors.length - 1) * PER, page: await readPast({ tool: tool.id, tests, state, filters, cursor, limit: PER }, o) }));
+  const past = useRead(show === "runs" ? `${cut} ${cursor}` : null, refresh, async (o) => ({ from: (at.cursors.length - 1) * PER, page: await readPast({ tool: tool.id, tests, state: state.join(), filters, cursor, limit: PER }, o) }));
   const selection = { tool: tool.id, run: ALL_RUNS, tests, filters };
   const shape = useRead(JSON.stringify([tool.id, tests, filters]), refresh, (o) => readShape(selection, o));
   const found = useRead(show === "findings" ? JSON.stringify([tool.id, tests, filters, at.page, sort]) : null, refresh, (o) => readRows(selection, { page: at.page, limit: PER, sort: sort ?? undefined }, o));
@@ -58,27 +58,33 @@ export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open,
       <Card as="section" aria-label={`History of ${tool.name}`} style={{ overflow: "visible" }}>
         <CardHead
           title="History"
-          sub={runs && show === "runs" ? sumText(runs, cutsFindings(filters)) : show === "findings" && found.data ? foundSum(found.data.matching, found.data.total, filtered(filters)) : "Reading"}
+          sub={runs && show === "runs" ? sumText(runs, cutsFindings(filters)) : show === "findings" && found.data ? foundSum(found.data.matching, found.data.total, filtered(filters)) : (show === "runs" ? past : found).error ? undefined : "Reading"}
           right={
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
               <Segmented<Show> label="What to list" size="filter" options={[{ value: "runs", label: "Runs" }, { value: "findings", label: "All findings" }]} value={show} onChange={turn} />
               <Exports
                 name={`${tool.id}-${show === "runs" ? "history" : "all-findings"}`}
                 off={show === "runs" ? !runs?.total : !found.data?.matching}
-                ask={(format) => (show === "runs" ? exportHistory({ tool: tool.id, tests, state, filters }, format) : exportResults(selection, { format, sort: sort ?? undefined }))}
+                ask={(format) => (show === "runs" ? exportPast({ tool: tool.id, tests, state: state.join(), filters }, format) : exportResults(selection, { format, sort: sort ?? undefined }))}
               />
             </div>
           }
         />
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--ar-line)", display: "flex", flexDirection: "column", gap: 8 }}>
-          <FilterBar shape={shape.data} filters={filters} onFilters={onFilters} state={show === "runs" ? state : undefined} onState={show === "runs" ? setState : undefined} />
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: 8 }}>
+            {shape.data ? <FilterBar shape={shape.data} filters={filters} onFilters={onFilters} /> : !shape.error && <Bone h={34} width={420} />}
+            {/* One pixel down: the bar's search field is that much taller than its buttons. */}
+            <div style={{ marginTop: 1 }}>
+              {show === "runs" ? <FilterPick label="How it ended" options={STATES} chosen={state} onChange={setState} /> : <SortPick shape={shape.data} sort={sort} onSort={(s) => (setSort(s), setPaging({ ...at, page: 1 }))} />}
+            </div>
+          </div>
           {shape.error && <Line tone="err">The filters could not be read. {shape.error.text}</Line>}
-          {show === "runs" && runs && <Notes past={runs} cut={cutsFindings(filters)} />}
+          {show === "runs" && runs && runs.runs.length > 0 && <Notes past={runs} cut={cutsFindings(filters)} />}
         </div>
         {show === "runs" ? (
-          <Runs read={past} cut={filtered({ ...filters, where: [], q: "" }) || state !== ""} filtered={cutsFindings(filters)} open={open} onOpen={openRun} />
+          <Runs read={past} cut={filtered({ ...filters, where: [], q: "" }) || state.length > 0} filtered={cutsFindings(filters)} open={open} onOpen={openRun} />
         ) : (
-          <Findings read={found} shape={shape.data} narrowed={filtered(filters)} sort={sort} onSort={(s) => (setSort(s), setPaging({ ...at, page: 1 }))} onOpen={setFinding} />
+          <Findings read={found} shape={shape.data} narrowed={filtered(filters)} onOpen={setFinding} />
         )}
       </Card>
       {show === "runs" && runs && past.data && runs.total > runs.runs.length && (
@@ -124,22 +130,41 @@ function Runs({ read, cut, filtered, open, onOpen }: { read: ReturnType<typeof u
   );
 }
 
-function Findings({ read, shape, narrowed, sort, onSort, onOpen }: { read: ReturnType<typeof useRead<Awaited<ReturnType<typeof readRows>>>>; shape: Shape | null; narrowed: boolean; sort: string | null; onSort: (s: string | null) => void; onOpen: (r: ResultRow) => void }) {
+function Findings({ read, shape, narrowed, onOpen }: { read: ReturnType<typeof useRead<Awaited<ReturnType<typeof readRows>>>>; shape: Shape | null; narrowed: boolean; onOpen: (r: ResultRow) => void }) {
   if (!read.data) return read.error ? <Refused e={read.error} what="The findings" onRetry={read.again} /> : <RowBones label="Reading the findings" />;
   const d = read.data;
   if (!d.rows.length) {
     const none = narrowed && d.total > 0 ? { title: "No finding fits the filters", line: "Take one off to see more." } : d.runs_hidden ? { title: "No findings you can see", line: "Some may be hidden from you." } : { title: "Nothing sent yet", line: "Findings show here once a run sends some." };
     return <Empty bare {...none} />;
   }
-  const ranked = shape?.fields.find((f) => f.key === "severity" && f.ranked);
-  const orders: [string, string][] = [["-saros.first_seen", "First seen"], ["-saros.runs", "Most runs"], ...(ranked ? [["-severity", "Severity"] as [string, string]] : [])];
   return (
     <div className={read.busy ? "orh-busy" : undefined} aria-busy={read.busy}>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "10px 16px", borderBottom: "1px solid var(--ar-line)" }}>
-        {read.error ? <Line tone="err">The findings could not be read again. {read.error.text}</Line> : d.runs_hidden ? <Line>Some may be hidden from you.</Line> : <span />}
-        <FilterPick label="Sort by" aria="Sort by" value={sort} any="Last seen" options={orders} onChange={onSort} />
-      </div>
+      {(read.error || d.runs_hidden) && (
+        <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--ar-raised)" }}>{read.error ? <Line tone="err">The findings could not be read again. {read.error.text}</Line> : <Line>Some may be hidden from you.</Line>}</div>
+      )}
       <FindingList rows={d.rows} shape={shape} onOpen={onOpen} />
+    </div>
+  );
+}
+
+function SortPick({ shape, sort, onSort }: { shape: Shape | null; sort: string | null; onSort: (s: string | null) => void }) {
+  const ranked = shape?.fields.some((f) => f.key === "severity" && f.ranked);
+  const orders: [string | null, string][] = [[null, "Last seen"], ["-saros.first_seen", "First seen"], ["-saros.runs", "Most runs"], ...(ranked ? [["-severity", "Severity"] as [string, string]] : [])];
+  return (
+    <Popup label="Sort by" says={orders.find(([k]) => k === sort)?.[1]} on={false} width={180}>
+      {(close) => <Choices list={orders.map(([key, text]) => ({ key: key ?? "", text, on: key === sort, pick: () => (close(), onSort(key)) }))} />}
+    </Popup>
+  );
+}
+
+function Choices({ list }: { list: { key: string; text: string; on?: boolean; pick: () => void }[] }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 2, padding: 6 }}>
+      {list.map((c) => (
+        <Button key={c.key} h={32} variant="ghost" aria-pressed={c.on} style={{ justifyContent: "flex-start", fontWeight: c.on ? 600 : undefined }} onClick={c.pick}>
+          {c.text}
+        </Button>
+      ))}
     </div>
   );
 }
@@ -153,10 +178,10 @@ function Refused({ e, what, onRetry }: { e: unknown; what: string; onRetry: () =
 
 /** Everything in the current selection as a file; a refusal is said in words, never saved as the file. */
 function Exports({ name, off, ask }: { name: string; off: boolean; ask: (format: "csv" | "json") => Promise<Download> }) {
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(false);
   const toast = useToast();
   const save = async (format: "csv" | "json") => {
-    setBusy(format);
+    setBusy(true);
     try {
       const file = await ask(format);
       const url = URL.createObjectURL(file.blob);
@@ -168,15 +193,12 @@ function Exports({ name, off, ask }: { name: string; off: boolean; ask: (format:
     } catch (e) {
       toast.show(`Not exported. ${asApiError(e).text}`, "err");
     }
-    setBusy("");
+    setBusy(false);
   };
+  if (off) return null;
   return (
-    <>
-      {(["csv", "json"] as const).map((f) => (
-        <Button key={f} h={28} disabled={off || busy !== ""} onClick={() => void save(f)}>
-          <Icon name="download" size={12} /> {busy === f ? "Exporting" : `Export ${f.toUpperCase()}`}
-        </Button>
-      ))}
-    </>
+    <Popup label={busy ? "Exporting" : "Export"} on={false} width={170} right>
+      {(close) => <Choices list={[{ key: "csv", text: "CSV, for a sheet", pick: () => (close(), void save("csv")) }, { key: "json", text: "JSON", pick: () => (close(), void save("json")) }]} />}
+    </Popup>
   );
 }

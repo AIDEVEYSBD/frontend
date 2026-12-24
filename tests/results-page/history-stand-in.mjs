@@ -43,9 +43,10 @@ const DOORS = {
       const by = {};
       for (const x of all ?? []) if (x.fields.severity) by[x.fields.severity] = (by[x.fields.severity] ?? 0) + 1;
       const c = before && { against: { id: before.id, at: before.at }, ...numbers(kinds) };
+      const back = (kinds.new ?? []).filter((x) => x.seen.first < r.at).length;
       const base = { ...r, ...(tool === "code-scanner" ? { about } : {}), ...(all ? { findings: all.length || null, by_severity: all.length ? by : null } : {}), changes: null, no_changes: undefined };
       if (!before) return { ...base, no_changes: whole(r) ? "first" : "not_finished" };
-      if (whole(r)) return { ...base, changes: { ...c, ...(c.new > 1 ? { back: 1 } : {}) } };
+      if (whole(r)) return { ...base, changes: { ...c, ...(back ? { back } : {}) } };
       return { ...base, no_changes: r.state === "finished" ? "said_nothing" : "not_finished", so_far: c };
     }));
     return { status, body: { ...body, ...(HIDDEN ? { runs_hidden: true } : {}), outside_runs: null } };
@@ -63,7 +64,7 @@ const DOORS = {
     const runs = await runsOf(tool);
     const row = (await rowsOf(tool, "all")).find((r) => r.id === q.get("id"));
     if (!row) return { status: 404, body: { error: "There is no such finding, or it isn't yours to see." } };
-    const near = runs.filter((r) => r.at >= row.seen.first).slice(-24);
+    const near = runs.filter((r) => r.at >= row.seen.first);
     const seen = [];
     for (const r of near) if ((await rowsOf(tool, r.id)).some((x) => x.id === row.id)) seen.push(r);
     const not = near.filter((r) => !seen.includes(r));

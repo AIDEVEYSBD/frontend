@@ -1,5 +1,6 @@
 "use client";
 
+import "./history.css";
 import { stamp } from "@/lib/when";
 import { TableHead, TableRow } from "@/components/kit/primitives";
 import { Tag } from "@/components/kit/meta";

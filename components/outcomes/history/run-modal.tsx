@@ -1,21 +1,21 @@
 "use client";
 
-import { useId, useState } from "react";
-import { NO_FILTERS, readRunRecord, refusalOf, type Filters, type ResultRow, type ResultsHistoryProps, type Shape } from "@/lib/api/results-view";
+import { useId, useState, type ReactNode } from "react";
+import { NO_FILTERS, readRunRecord, refusalOf, whereOf, type Filters, type ResultRow, type ResultsHistoryProps, type Shape } from "@/lib/api/results-view";
 import { stamp } from "@/lib/when";
 import { Dialog } from "@/components/kit/Dialog";
-import { DrawerPanel, DrawerTabs, type DrawerTab } from "@/components/kit/Drawer";
+import { DrawerTabs, type DrawerTab } from "@/components/kit/Drawer";
 import { Pagination } from "@/components/kit/Pagination";
 import { Bone, Button, Card, Chevron, CloseButton } from "@/components/kit/primitives";
 import { ResultsLayout } from "../layout";
+import { filterText } from "../layout/filters";
 import { RunLine } from "../page-run";
 import { readChanged, type ChangeKind, type ChangedRows } from "./contract";
-import { cutsFindings, filterText } from "./filters";
 import { FindingModal } from "./finding";
 import { FindingList } from "./finding-list";
 import { Empty, Line, RowBones } from "./parts";
 import { useRead } from "./use-read";
-import { changeText, pieces, whyNot } from "./words";
+import { changeText, cutsFindings, pieces, whyNot } from "./words";
 
 const PER = 25;
 type Tab = "all" | ChangeKind;
@@ -80,7 +80,7 @@ function Inside({ id, tool, tests, refresh, run, change, start, shape, onOpen }:
         {!refused || record.data ? <Against got={got} about={about} /> : null}
         <DrawerTabs label="What to show of this run" tabs={tabs} value={tab} onChange={turn} idBase={id} />
       </div>
-      <DrawerPanel idBase={id} tab={tab}>
+      <Panel id={id} tab={tab} own={tab === "all" && Boolean(record.data)}>
         {refused && !record.data ? (
           <Empty bare title={refused === "gone" ? "This run can't be opened" : refused === "not_allowed" ? "You can't read results" : "The run could not be read"} line={refused === "gone" ? "It doesn't exist, or it isn't yours to see." : refused === "not_allowed" ? "Your roles in Saros don't include it." : record.error!.text} onRetry={refused === "failed" ? record.again : undefined} />
         ) : !record.data ? (
@@ -92,7 +92,7 @@ function Inside({ id, tool, tests, refresh, run, change, start, shape, onOpen }:
             <Line>{MEANS[tab]}</Line>
             {cutsFindings(filters) && (
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                <Line>Only what fits: {[...filters.where.map((w) => filterText(w, shape?.fields ?? [])), filters.q && `“${filters.q}”`].filter(Boolean).join(", ")}.</Line>
+                <Line>Only what fits: {[...filters.where.flatMap((w) => whereOf(w) ?? []).map((w) => filterText({ fields: shape?.fields ?? [] }, [w])), filters.q && `“${filters.q}”`].filter(Boolean).join(", ")}.</Line>
                 <Button h={28} onClick={() => (setFilters(NO_FILTERS), setPage(1))}>Show all</Button>
               </div>
             )}
@@ -112,9 +112,18 @@ function Inside({ id, tool, tests, refresh, run, change, start, shape, onOpen }:
             {got && changed.data?.asked === tab && got.pages > 1 && <Pagination paged={{ page: got.page, pages: got.pages, total: got.matching, from: (got.page - 1) * got.limit + 1, to: Math.min(got.matching, got.page * got.limit) }} onPage={setPage} noun="findings" />}
           </div>
         )}
-      </DrawerPanel>
+      </Panel>
       {finding && <FindingModal tool={tool.id} tests={tests} row={finding} shape={shape} onClose={() => setFinding(null)} onOpenRun={(r) => (setFinding(null), r === run ? turn("all") : onOpen(r))} />}
     </>
+  );
+}
+
+/** The scrolling part under the tabs. The results bring their own margins (`own`). */
+function Panel({ id, tab, own, children }: { id: string; tab: string; own: boolean; children: ReactNode }) {
+  return (
+    <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`} tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: own ? 0 : "16px 22px 22px" }}>
+      {children}
+    </div>
   );
 }
 

@@ -1,25 +1,3 @@
-/* Filter pick and its row, as design.autogrc.cloud draws them. */
-.ar .fnd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.ar .fnd-filter { min-width: 0; max-width: 260px; display: inline-flex; position: relative; }
-.ar .fnd-filter[data-wide] { max-width: 320px; }
-.ar .fnd-select { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--ar-line); border-radius: 6px; background: var(--ar-surface); color: var(--ar-text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
-.ar .fnd-select:hover, .ar .fnd-select[aria-expanded="true"] { border-color: var(--ar-line-strong); }
-.ar .fnd-select:focus-visible { outline: 2px solid var(--ar-focus); outline-offset: 2px; border-radius: 6px; }
-.ar .fnd-select[data-set], .ar .fnd-pick-chip { border-color: color-mix(in srgb, var(--ar-accent) 45%, transparent); background: color-mix(in srgb, var(--ar-accent) 13%, transparent); }
-.ar .fnd-pick-label { flex-shrink: 0; white-space: nowrap; color: var(--ar-text3); }
-.ar .fnd-pick-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ar .fnd-select svg { flex-shrink: 0; color: var(--ar-text3); transition: transform .12s; }
-.ar .fnd-select[aria-expanded="true"] svg { transform: rotate(180deg); }
-.ar .fnd-pick-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; width: max-content; min-width: max(100%, 180px); max-width: min(440px, 100vw - 32px); max-height: min(320px, 60vh); margin: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; list-style: none; outline: none; background: var(--ar-raised); border: 1px solid var(--ar-line-strong); border-radius: 8px; box-shadow: var(--ar-shadow-menu); }
-.ar .fnd-pick-list > li { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 5px; font-size: 12.5px; line-height: 1.4; color: var(--ar-text2); cursor: pointer; overflow-wrap: anywhere; }
-.ar .fnd-pick-list > li > svg { visibility: hidden; flex-shrink: 0; margin-top: 2px; color: var(--ar-accent); }
-.ar .fnd-pick-list > li[aria-selected="true"] { color: var(--ar-text); font-weight: 600; }
-.ar .fnd-pick-list > li[aria-selected="true"] > svg { visibility: visible; }
-.ar .fnd-pick-list > li[data-hi] { background: var(--ar-hover); color: var(--ar-text); }
-.ar .fnd-pick-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 30px; padding: 0 10px; border-width: 1px; border-style: solid; border-radius: 6px; font: inherit; font-size: 12.5px; color: var(--ar-text); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.ar .fnd-clear { height: 30px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--ar-accent); cursor: pointer; }
-.ar .fnd-clear:hover { text-decoration: underline; text-underline-offset: 2px; }
-
 /* A past run: the whole row opens it, and each count in it opens its own findings. */
 .ar .orh-run { position: relative; }
 .ar .orh-run:hover { background: var(--ar-raised); }

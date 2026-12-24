@@ -1,4 +1,5 @@
 import { stamp } from "@/lib/when";
+import type { Filters } from "@/lib/api/results-view";
 import { sentText } from "../page-words";
 import { CHANGES, type ChangeKind, type Compared, type Counts, type PastRun, type PastRuns, type Sightings } from "./contract";
 
@@ -6,6 +7,9 @@ import { CHANGES, type ChangeKind, type Compared, type Counts, type PastRun, typ
  * What the history says, in one place. Two rules hold everywhere: a run that didn't finish proves nothing gone, and
  * "fixed" is only ever the tool's own word.
  */
+
+/** Whether the filters cut findings (not only runs, as the dates do). */
+export const cutsFindings = (f: Filters): boolean => f.where.length > 0 || f.q !== "";
 
 export const num = (n: number): string => n.toLocaleString("en-US");
 export const many = (n: number, one: string, more = `${one}s`): string => `${num(n)} ${n === 1 ? one : more}`;

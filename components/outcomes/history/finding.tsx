@@ -1,16 +1,15 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import type { ResultRow, Shape, ShapeField } from "@/lib/api/results-view";
+import { useId, useState } from "react";
+import type { ResultRow, Shape } from "@/lib/api/results-view";
 import { refusalOf } from "@/lib/api/results-view";
 import { stamp } from "@/lib/when";
 import { Dialog, DialogFoot, DialogHead } from "@/components/kit/Dialog";
-import { KeyValue } from "@/components/kit/meta";
 import { Pagination, pageOf } from "@/components/kit/Pagination";
-import { Bone, Button, Chip, Chevron, CloseButton, Dot, Kicker, TableRow } from "@/components/kit/primitives";
-import { SafeLink } from "@/components/safe-link";
+import { Bone, Button, Chip, Chevron, CloseButton, Dot, TableRow } from "@/components/kit/primitives";
+import { findingStatusMeta } from "@/components/finding-marks";
+import { FindingFields, Heading } from "../layout/fields";
 import { readSightings, type Sightings } from "./contract";
-import { DECIDED, labelOf } from "./filters";
 import { titleOf } from "./finding-list";
 import { Line, Severity } from "./parts";
 import { useRead } from "./use-read";
@@ -44,14 +43,14 @@ export function FindingBody({ row, seen, shape, failed, onRetry, onOpenRun }: { 
     <>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
         <Severity value={row.fields.severity} />
-        {row.status && <Chip>{DECIDED[row.status] ?? row.status}</Chip>}
+        {row.status && <Chip>Status in Saros: {findingStatusMeta(row.status).label}</Chip>}
         <Line>
           First seen {stamp(seen?.first ?? row.seen.first)}, last {stamp(seen?.last ?? row.seen.last)}, in {many(seen?.runs_seen ?? row.seen.runs, "run")}.
         </Line>
       </div>
-      <Said row={row} shape={shape} />
+      <FindingFields row={row} fields={shape?.fields ?? []} />
       <section aria-label="Its runs">
-        <Kicker as="h3" style={{ marginBottom: 6 }}>Its runs</Kicker>
+        <div style={{ marginBottom: 8 }}><Heading>Runs</Heading></div>
         {failed && (
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
             <Line tone="err">{failed}</Line>
@@ -82,43 +81,4 @@ export function FindingBody({ row, seen, shape, failed, onRetry, onOpenRun }: { 
       </section>
     </>
   );
-}
-
-/** What the tool said: short values side by side, long ones under them. A field it didn't send isn't there. */
-function Said({ row, shape }: { row: ResultRow; shape: Shape | null }) {
-  const order = new Map((shape?.fields ?? []).map((f, i) => [f.key, i]));
-  const list = Object.entries(row.fields)
-    .filter(([key, v]) => key !== "title" && key !== "severity" && !key.startsWith("saros.") && v !== null && v !== undefined && v !== "")
-    .map(([key, value]) => ({ key, value, field: shape?.fields.find((f) => f.key === key) }))
-    .sort((a, b) => (order.get(a.key) ?? 1e9) - (order.get(b.key) ?? 1e9));
-  const label = (x: (typeof list)[number]) => x.field?.label ?? labelOf(x.key);
-  const long = (x: (typeof list)[number]) => (typeof x.value === "string" ? x.value.length > 90 || x.value.includes("\n") || ["summary", "recommendation"].includes(x.key) : typeof x.value === "object" && !flat(x.value));
-  if (!list.length) return null;
-  const short = list.filter((x) => !long(x));
-  return (
-    <>
-      {short.length > 0 && <KeyValue layout="rows" items={short.map((x) => ({ label: label(x), value: <Value value={x.value} field={x.field} /> }))} />}
-      {list.filter(long).map((x) => (
-        <section key={x.key} aria-label={label(x)}>
-          <Kicker as="h3" style={{ marginBottom: 4 }}>{label(x)}</Kicker>
-          <Value value={x.value} field={x.field} />
-          {row.cut.includes(x.key) && <Line>Shortened here. The export has it whole.</Line>}
-        </section>
-      ))}
-    </>
-  );
-}
-
-const flat = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x !== "object" || x === null);
-const PLAIN = { margin: 0, fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
-
-function Value({ value, field }: { value: unknown; field?: ShapeField }): ReactNode {
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") return String(value);
-  if (flat(value)) return <span style={{ overflowWrap: "anywhere" }}>{(value as unknown[]).map(String).join(", ")}</span>;
-  if (typeof value === "object") return <pre style={{ ...PLAIN, fontFamily: "var(--ar-mono)", fontSize: 12, padding: "10px 12px", background: "var(--ar-raised)", borderRadius: 6 }}>{JSON.stringify(value, null, 2)}</pre>;
-  const text = String(value);
-  if (field?.kind === "link") return <span style={{ overflowWrap: "anywhere", color: "var(--ar-blue)" }}><SafeLink href={text}>{text}</SafeLink></span>;
-  if (field?.kind === "date") return stamp(text) || text;
-  return <p style={{ ...PLAIN, ...(field?.kind === "place" ? { fontFamily: "var(--ar-mono)", fontSize: 12 } : {}) }}>{text}</p>;
 }
