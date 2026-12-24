@@ -123,6 +123,12 @@ describe("what it says of a run", () => {
     const text = draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ state: "failed", labels: { kind: "dast", ids: {} } }, { error: { state: "sent", text: "It ended early." }, together: [{ ...ref("r2"), kind: null, by: "scan_id" }] }) });
     for (const word of ["failed", "dast", "It ended early.", "Related run"]) expect(text).toContain(word);
   });
+  it("a hidden reason is only named on a run that failed or was stopped", () => {
+    const say = (state: ResultRun["state"]) => draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ state }, { error: { state: "hidden" } }) });
+    expect(say("failed")).toMatch(/see why it failed/);
+    expect(say("stopped")).toMatch(/see why it stopped/);
+    for (const state of ["finished", "going"] as const) expect(say(state)).not.toContain("see why it");
+  });
   it("a run that goes on says that it refreshes", () => {
     const text = draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ state: "going" }) });
     expect(text).toContain("New results show here by themselves.");
