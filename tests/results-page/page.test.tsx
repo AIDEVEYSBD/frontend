@@ -23,7 +23,7 @@ vi.mock("@/components/outcomes/history", () => ({ ResultsHistory: (p: Record<str
 import { ApiError } from "@/lib/api/http";
 import { placeOf, refusalOf, searchOf, whereOf, whereText, type ResultRun, type ResultTool, type RunRecord } from "@/lib/api/results-view";
 import { ResultsPage } from "@/components/outcomes/page";
-import { findingsText, offerOf, openingRun, openingTool, sentText, startedText, stateOf, tookText } from "@/components/outcomes/page-words";
+import { aboutText, findingsText, offerOf, openingRun, openingTool, sentText, startedText, stateOf, tookText } from "@/components/outcomes/page-words";
 import { dayEnd, dayStart } from "@/components/outcomes/run-picker";
 
 const ref = (id: string, state: ResultRun["state"] = "finished", when = "2026-12-23T14:32:10Z") => ({ id, at: when, state });
@@ -104,6 +104,12 @@ describe("what it says of a run", () => {
     expect(startedText({ started_by: { ...RUN.started_by!, basis: "reported" } })).toBe("Ana Example (reported by app)");
     expect(startedText({ started_by: null })).toBe("Starter not reported");
     expect(startedText({ started_by: { kind: "schedule", name: "", email: "", basis: "platform", note: "" } })).toBe("Scheduled");
+  });
+  it("says what it looked at, and when it wasn't checked to the end", () => {
+    const text = draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ about: { key: "repository", label: "Repository", value: "https://git.example.test/demo/shop.git" }, checked: { state: "partial", cap: null } }) });
+    expect(aboutText({ about: { key: "r", label: "R", value: "https://git.example.test/demo/shop.git" } })).toBe("git.example.test/demo/shop");
+    expect(text).toContain("not checked to the end");
+    expect(draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record() })).not.toContain("not checked to the end");
   });
   it("says how long it took", () => expect([42, 1591, 7500, null].map((seconds) => tookText({ seconds }))).toEqual(["42 s", "27 min", "2 h 5 min", ""]));
   it("offers the latest run with results beside one without, and beside no other", () => {

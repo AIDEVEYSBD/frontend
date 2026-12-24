@@ -172,7 +172,7 @@ function Standing({ tool, record, run, onPick }: { tool: ResultTool; record: Run
           Open the latest run with results
         </Button>
       )}
-      {newer && newer !== offer && (
+      {newer && !offer && (
         <Button h={28} onClick={() => onPick(newer)}>
           Open the latest finished run
         </Button>

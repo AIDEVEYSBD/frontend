@@ -1,5 +1,5 @@
 /**
- * The Results page's types and calls (`/outcomes`), after night/pm/RESULTS-CONTRACT.md v1.2 (part numbers below are its).
+ * The Results page's types and calls (`/outcomes`), after night/pm/RESULTS-CONTRACT.md v1.3 (part numbers below are its).
  *
  * What a tool sends is described as data (`Shape.fields`), never per tool, so a new kind of result needs no page of its
  * own. null = not sent, 0 = really zero, and hidden is said (`runs_hidden`), never counted as 0.
@@ -30,6 +30,10 @@ export interface ResultRun {
   findings_sent?: { state: "sent" | "zero" | "none" | "said_only" | "in_finish" | "hidden"; said: number | null };
   /** What the tool called the run, and the ids it gave it; null when this person may not read it. */
   labels?: { kind: string | null; ids: Record<string, string> } | null;
+  /** Part 0b: what it looked at, as the tool said it; null when it didn't say, or when that is hidden (`labels` null too). */
+  about?: { key: string; label: string; value: string } | null;
+  /** On `partial` and `cap`, what is missing may still exist. */
+  checked?: { state: "partial" | "cap" | "whole" | "not_said" | "hidden"; cap: number | null };
 }
 
 export type RunRef = Pick<ResultRun, "id" | "at" | "state">;
@@ -86,13 +90,30 @@ export interface RunDocument {
   download: string | null;
 }
 
+/** What a run was given, or gave back when it ended. */
+export interface RunFacts {
+  state: "sent" | "none" | "hidden";
+  fields?: {
+    key: string;
+    label: string;
+    kind: FieldKind;
+    long?: boolean;
+    /** A whole number the tool counted itself: never added to, or drawn among, the findings on record. */
+    count?: boolean;
+    /** A list of findings that came only with the end of the run. */
+    like_findings?: boolean;
+    value: unknown;
+  }[];
+}
+
 /** One run whole. For `run=none` (sent outside any run) `run` is null. */
 export interface RunRecord {
   tool: ToolRef;
   run: ResultRun | null;
   previous: string | null;
   next: string | null;
-  numbers: { state: "sent" | "none" | "hidden"; fields?: { key: string; label: string; kind: FieldKind; long?: boolean; /** A list of findings that came only with the end of the run. */ like_findings?: boolean; value: unknown }[] };
+  numbers: RunFacts;
+  input?: RunFacts;
   error: { state: "sent" | "none" | "hidden"; text?: string };
   documents: RunDocument[];
   /** Other runs that share an id with this one (a code scan and its live test); null when hidden. */

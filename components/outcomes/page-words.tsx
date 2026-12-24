@@ -55,6 +55,12 @@ export function offerOf(tool: Pick<ResultTool, "latest_with_results">, run: Resu
   return run && other && other.id !== run.id && run.state !== "going" && !run.findings && !run.documents ? other.id : "";
 }
 
+/** It ended well and says itself that it stopped before the end; one that failed or goes on needs no such word. */
+export const notWhole = (r: Pick<ResultRun, "checked" | "state"> | null): boolean => r?.state === "finished" && (r.checked?.state === "partial" || r.checked?.state === "cap");
+
+/** What it looked at, without the ends of an address nobody reads: "git.example.com/demo/shop". */
+export const aboutText = (r: Pick<ResultRun, "about">): string => (r.about ? String(r.about.value).replace(/^https?:\/\//, "").replace(/(\.git)?\/?$/, "") : "");
+
 /** How long it took: "42 s", "8 min", "2 h 5 min"; "" when not known. */
 export function tookText(r: Pick<ResultRun, "seconds">): string {
   if (r.seconds === null || r.seconds < 0) return "";
