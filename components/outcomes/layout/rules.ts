@@ -19,7 +19,7 @@ import { PLACE, SEVERITY_ORDER, lastWord, severityOf, wordsOf } from "./words";
  *  6. Counts on top: how many findings, then one tile per value of the severity; without one, of the first word
  *     people judge by. A value nobody has is not a tile. Beside them, what the tool said of its own run.
  *  7. The bar under the tiles only where every finding has the field and two values have findings.
- *  8. Charts, two at most, from different groups: judged words, kind, place, other. Bars, because a list counts twice.
+ *  8. Charts, two at most, from different groups while there are any: judged words, kind, place, other. Bars, because a list counts twice.
  *  9. No chart: fewer than 6 findings, one value, a value for every other finding or more, or sent in under 60%.
  * 10. Known words (severity, status) keep the console's colours and order; all others stay neutral and as they came.
  *
@@ -142,11 +142,15 @@ export interface Mark {
   n: number;
 }
 
-/** Values in the order people know, when every one of them is a known word; else as the service gave them. */
+/** Values in the order people know, when every one of them is a known word; a severity of the tool's own words stands after the known ones. All else as the service gave it. */
 export function ordered(f: ShapeField): Mark[] {
   const vs = f.values ?? [];
   const status = Object.keys(FINDING_STATUS_META);
   const order: readonly string[] | null = vs.every((v) => severityOf(v.value)) ? SEVERITY_ORDER : vs.every((v) => status.includes(v.value)) ? status : null;
+  if (!order && f.key === "severity") {
+    const place = (m: Mark) => { const s = severityOf(m.value); return s ? SEVERITY_ORDER.indexOf(s) : SEVERITY_ORDER.length; };
+    return [...vs].sort((a, b) => place(a) - place(b));
+  }
   if (!order || f.ranked) return vs;
   return [...vs].sort((a, b) => order.indexOf(a.value.trim().toLowerCase()) - order.indexOf(b.value.trim().toLowerCase()));
 }
