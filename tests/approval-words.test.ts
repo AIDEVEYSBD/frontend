@@ -17,6 +17,8 @@ vi.mock("@/lib/use-session", async (real) => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {}, replace() {}, prefetch() {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/workloads" }));
 
 import { OnboardingWizard } from "@/components/onboarding/wizard";
+import { Sent } from "@/components/add/wizard";
+import type { AddRequest } from "@/lib/api/add-requests";
 import { OnboardingStatus } from "@/components/onboarding/status";
 import { RecordRows } from "@/components/onboarding/register";
 import { headline } from "@/components/connect/connect";
@@ -32,7 +34,9 @@ const REAL = JSON.parse(readFileSync(join(__dirname, "onboarding/answers/approva
   changed: Record<"on" | "off" | "same", Obj>;
   rejected: { record: Obj & { id: string }; bundle: Obj; connect: Obj; edit: Obj; case: Obj };
   sent_back: { record: Obj & { id: string }; bundle: Obj; inbox: Obj; case: Obj };
-  refused: { record: Obj & { id: string }; request: Obj; connect: Obj };
+  refused: { record: Obj & { id: string }; request: Obj; connect: Obj; case: Obj };
+  asked: Record<"on" | "off", Obj>;
+  approved: { record: Obj & { id: string }; bundle: Obj; case: Obj };
 };
 
 /** Answer each address with the first match; an address nobody listed answers 404, as a service without it. */
@@ -102,6 +106,18 @@ describe("the window after adding an app", () => {
   });
 });
 
+describe("the window after adding an agent", () => {
+  it.each([
+    ["two people", "on", "agent-one waits for approval. Second Admin or Third Admin can approve it.", false],
+    ["one admin", "off", "agent-solo waits for approval. You can approve it, or Second Admin or Third Admin can.", true],
+  ] as const)("%s: it waits, and says who can approve it", async (_, two, says, own) => {
+    screen = await open(createElement(Sent, { r: REAL.asked[two] as unknown as AddRequest, me: me.email, changed: false, onReview() {}, onDone() {} }));
+    expect(screen.title()).toBe("Sent for approval");
+    expect(screen.dialog()).toContain(says);
+    expect(screen.dialog().includes("Review and approve")).toBe(own);
+  });
+});
+
 /** Open the edit of a record, send it unchanged on screen, with the service answering `answer`. */
 async function change(answer: Obj, uc: Obj | null, register?: Obj) {
   const app = { ...REAL.rejected.edit, id: "app-1", name: "desk" };
@@ -158,6 +174,14 @@ describe.each([["with", true], ["without", false]])("the status page, %s its bun
     expect(s.link("Edit and resubmit")).toContain(`edit=${REAL.rejected.record.id}`);
   });
 
+  it("an approved one says so, and that its key works while its use case waits", async () => {
+    const s = await status("application", REAL.approved.record.id, REAL.approved, bundled);
+    expect(s.page()).toMatch(/Done Application approved by Second Admin/);
+    expect(s.page()).toContain("It works now.");
+    expect(s.page()).toContain("Waiting Use case approved");
+    expect(s.link("Edit and resubmit")).toBeNull();
+  });
+
   it("one sent back says who asked and what for, and offers to change it", async () => {
     const s = await status("application", REAL.sent_back.record.id, REAL.sent_back, bundled);
     expect(s.page()).toContain("Second Admin asked for changes: test: lower the budget. Change it and send it for approval again.");
@@ -185,13 +209,15 @@ describe("the status page", () => {
     const s = await status("agent", REAL.refused.record.id, REAL.refused, false);
     expect(s.page()).toMatch(/Refused Agent by Second Admin · .+: test: not this quarter/);
     expect(s.page()).toContain("It no longer works.");
-    expect(s.page()).not.toMatch(/Waiting|Approve\b/);
+    // Its use case is a record of its own, and still waits.
+    expect(s.page()).toContain("Waiting Use case approved");
+    expect(s.page()).not.toMatch(/Waiting Agent|Approve\b/);
   });
 
   it("a retired one whose request can't be read says retired, not waiting", async () => {
-    const s = await status("agent", REAL.refused.record.id, { record: REAL.refused.record }, false);
+    const s = await status("agent", REAL.refused.record.id, { record: REAL.refused.record, case: REAL.refused.case }, false);
     expect(s.page()).toContain("Retired Agent");
-    expect(s.page()).not.toContain("Waiting");
+    expect(s.page()).not.toMatch(/Waiting Agent|Approve\b/);
   });
 });
 
