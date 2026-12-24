@@ -78,15 +78,15 @@ export interface PastAsk {
   about: string;
   filters: Filters;
 }
-export function pastPath(a: PastAsk, more: { cursor?: string | null; limit?: number; format?: string }, door = ""): string {
+export function pastPath(a: PastAsk, more: { cursor?: string | null; limit?: number; format?: string }, door = "/api/results/history"): string {
   const q = new URLSearchParams({ tool: a.tool });
   const one = { state: a.state, about: a.about, tests: a.tests ? "true" : "", q: a.filters.q, from: a.filters.from, to: a.filters.to, ...more };
   for (const [k, v] of Object.entries(one)) if (v) q.set(k, String(v));
   for (const w of a.filters.where) q.append("where", w);
-  return `/api/results/history${door}?${q}`;
+  return `${door}?${q}`;
 }
 export const readPast = (a: PastAsk, page: { cursor: string | null; limit: number }, o?: Opts) => getJson<PastRuns>(pastPath(a, page), o);
-export const exportPast = (a: PastAsk, format: "csv" | "json"): Promise<Download> => getBlob(pastPath(a, { format }, "/export"));
+export const exportPast = (a: PastAsk, format: "csv" | "json"): Promise<Download> => getBlob(pastPath(a, { format }, "/api/results/history/export"));
 export const readChanged = (a: { tool: string; run: string; tests: boolean; change: ChangeKind; page: number; limit: number; filters: Filters }, o?: Opts) =>
   readChanges(a, o) as unknown as Promise<ChangedRows>;
 export const readSightings = (tool: string, id: string, tests: boolean, o?: Opts) => readFindingHistory(tool, id, tests, o) as Promise<Sightings>;

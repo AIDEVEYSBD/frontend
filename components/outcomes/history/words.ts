@@ -50,7 +50,7 @@ export function changeWords(run: Pick<PastRun, "state" | "changes" | "so_far" | 
 
 export function whyNot(run: Pick<PastRun, "state" | "no_changes" | "part_of_run">, soFar: boolean, hidden: boolean): string {
   const why = run.no_changes;
-  if (run.part_of_run) return "Part of another run, compared there";
+  if (run.part_of_run || why === "part_of_run") return "Part of another run, compared there";
   if (run.state === "going") return soFar ? "So far" : "Still going";
   if (why === "part_not_finished") return "A part didn't finish, so nothing is proven gone";
   if (why === "not_finished" || run.state === "failed" || run.state === "stopped") return soFar ? "Didn't finish, so nothing is proven gone" : "Didn't finish, not compared";

@@ -129,13 +129,24 @@ describe("one finding over its runs", () => {
   });
 });
 
+describe("why a run isn't compared, in the service's own words", () => {
+  it("each has a sentence, and none says gone or fixed", () => {
+    const said = (no_changes: string) => changeWords(run("r2", "2026-12-23T14:30:00Z", { no_changes }), open).note;
+    for (const why of ["first", "partial", "said_nothing", "nothing_sent", "other_target", "part_not_finished", "part_of_run", "against_not_finished", "against_said_nothing"]) {
+      expect(said(why), why).not.toMatch(/^Not compared$|fixed|^$/);
+    }
+    expect(said("part_of_run")).toBe("Part of another run, compared there");
+    expect(said("a word of tomorrow")).toBe("Not compared");
+  });
+});
+
 describe("which runs are asked for", () => {
   it("one repository, how they ended, the days and the filters, and the same for the file", () => {
     const ask = { tool: "code-scanner", tests: false, state: "failed,stopped", about: "https://git.example.test/a.git", filters: { where: ["severity:is:high", "cwe:is:CWE-89"], q: "sql", from: "2026-12-01", to: "" } };
     const q = new URL(pastPath(ask, { cursor: null, limit: 25 }), "http://x").searchParams;
     expect(Object.fromEntries(q)).toEqual({ tool: "code-scanner", state: "failed,stopped", about: ask.about, q: "sql", from: "2026-12-01", limit: "25", where: "cwe:is:CWE-89" });
     expect(q.getAll("where")).toHaveLength(2);
-    expect(pastPath(ask, { format: "csv" }, "/export")).toMatch(/^\/api\/results\/history\/export\?.*format=csv/);
+    expect(pastPath(ask, { format: "csv" }, "/api/results/history/export")).toMatch(/^\/api\/results\/history\/export\?.*format=csv/);
   });
 
   it("a repository's name goes without the address they all share", () => {
