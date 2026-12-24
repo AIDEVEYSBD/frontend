@@ -1,8 +1,182 @@
 "use client";
 
-import type { ResultsHistoryProps } from "@/lib/api/results-view";
+import { useState } from "react";
+import { ALL_RUNS, NO_FILTERS, exportHistory, exportResults, filtered, readRows, readShape, refusalOf, type Filters, type ResultRow, type ResultsHistoryProps, type RunState, type Shape } from "@/lib/api/results-view";
+import { asApiError, type Download } from "@/lib/api/http";
+import { Button, Card, CardHead, Icon, Segmented } from "@/components/kit/primitives";
+import { Pagination } from "@/components/kit/Pagination";
+import { useToast } from "@/components/kit/Toast";
+import { outsideOf, readPast, type ChangeKind, type PastRuns } from "./contract";
+import { FilterBar } from "./filter-bar";
+import { FilterPick } from "./filter-pick";
+import { cutsFindings } from "./filters";
+import { FindingModal } from "./finding";
+import { FindingList } from "./finding-list";
+import { Empty, Line, RowBones } from "./parts";
+import { RunList } from "./run-list";
+import { RunModal } from "./run-modal";
+import { useRead } from "./use-read";
+import { emptyRuns, many, num, sumText } from "./words";
 
-/** Placeholder so that the page compiles; night/pm-res-history holds the real one and replaces this file. */
-export function ResultsHistory({ tool }: ResultsHistoryProps) {
-  return <p data-results-history="" style={{ fontSize: 12.5, color: "var(--ar-text3)" }}>{`History of ${tool.name}`}</p>;
+const PER = 25;
+type Show = "runs" | "findings";
+
+/**
+ * The history of one tool: every run in order with what changed from one to the next, or every finding once with when it was
+ * first and last seen. Runs come a page at a time, so five hundred open as quickly as five. The page around it holds the
+ * filters and the open run (both in the address).
+ */
+export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open, onOpen }: ResultsHistoryProps) {
+  const [show, setShow] = useState<Show>("runs");
+  const [state, setState] = useState<RunState | "">("");
+  // What was clicked to open a run: a count opens its own findings, under the filters it was made with.
+  const [want, setWant] = useState<{ run: string; change: ChangeKind; filters: Filters } | null>(null);
+  const [finding, setFinding] = useState<ResultRow | null>(null);
+  const [sort, setSort] = useState<string | null>(null);
+
+  const cut = JSON.stringify([tool.id, tests, state, filters]);
+  const [paging, setPaging] = useState<{ cut: string; cursors: (string | null)[]; page: number }>({ cut, cursors: [null], page: 1 });
+  // Another selection starts at its first page.
+  const at = paging.cut === cut ? paging : { cut, cursors: [null], page: 1 };
+  const cursor = at.cursors[at.cursors.length - 1];
+
+  const past = useRead(show === "runs" ? `${cut} ${cursor}` : null, refresh, async (o) => ({ from: (at.cursors.length - 1) * PER, page: await readPast({ tool: tool.id, tests, state, filters, cursor, limit: PER }, o) }));
+  const selection = { tool: tool.id, run: ALL_RUNS, tests, filters };
+  const shape = useRead(JSON.stringify([tool.id, tests, filters]), refresh, (o) => readShape(selection, o));
+  const found = useRead(show === "findings" ? JSON.stringify([tool.id, tests, filters, at.page, sort]) : null, refresh, (o) => readRows(selection, { page: at.page, limit: PER, sort: sort ?? undefined }, o));
+
+  const openRun = (run: string, change?: ChangeKind) => {
+    setWant(change ? { run, change, filters: { ...NO_FILTERS, where: filters.where, q: filters.q } } : null);
+    onOpen(run);
+  };
+  const asked = want?.run === open ? want : null;
+  const runs = past.data?.page ?? null;
+  const turn = (next: Show) => (setShow(next), setPaging({ cut, cursors: [null], page: 1 }));
+
+  return (
+    <div data-results-history="" style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+      <Card as="section" aria-label={`History of ${tool.name}`} style={{ overflow: "visible" }}>
+        <CardHead
+          title="History"
+          sub={runs && show === "runs" ? sumText(runs, cutsFindings(filters)) : show === "findings" && found.data ? foundSum(found.data.matching, found.data.total, filtered(filters)) : "Reading"}
+          right={
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+              <Segmented<Show> label="What to list" size="filter" options={[{ value: "runs", label: "Runs" }, { value: "findings", label: "All findings" }]} value={show} onChange={turn} />
+              <Exports
+                name={`${tool.id}-${show === "runs" ? "history" : "all-findings"}`}
+                off={show === "runs" ? !runs?.total : !found.data?.matching}
+                ask={(format) => (show === "runs" ? exportHistory({ tool: tool.id, tests, state, filters }, format) : exportResults(selection, { format, sort: sort ?? undefined }))}
+              />
+            </div>
+          }
+        />
+        <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--ar-line)", display: "flex", flexDirection: "column", gap: 8 }}>
+          <FilterBar shape={shape.data} filters={filters} onFilters={onFilters} state={show === "runs" ? state : undefined} onState={show === "runs" ? setState : undefined} />
+          {shape.error && <Line tone="err">The filters could not be read. {shape.error.text}</Line>}
+          {show === "runs" && runs && <Notes past={runs} cut={cutsFindings(filters)} />}
+        </div>
+        {show === "runs" ? (
+          <Runs read={past} cut={filtered({ ...filters, where: [], q: "" }) || state !== ""} filtered={cutsFindings(filters)} open={open} onOpen={openRun} />
+        ) : (
+          <Findings read={found} shape={shape.data} narrowed={filtered(filters)} sort={sort} onSort={(s) => (setSort(s), setPaging({ ...at, page: 1 }))} onOpen={setFinding} />
+        )}
+      </Card>
+      {show === "runs" && runs && past.data && runs.total > runs.runs.length && (
+        <nav aria-label="Pages of runs" className="ar-pages">
+          <span className="ar-pages-info">
+            {num(past.data.from + 1)}–{num(past.data.from + runs.runs.length)} of {many(runs.total, "run")}
+          </span>
+          <button type="button" className="ar-pages-nav" disabled={at.cursors.length === 1 || past.busy} onClick={() => setPaging({ ...at, cursors: at.cursors.slice(0, -1) })}>Newer</button>
+          <button type="button" className="ar-pages-nav" disabled={!runs.next || past.busy} onClick={() => setPaging({ ...at, cursors: [...at.cursors, runs.next] })}>Older</button>
+        </nav>
+      )}
+      {show === "findings" && found.data && found.data.pages > 1 && (
+        <Pagination paged={{ page: found.data.page, pages: found.data.pages, total: found.data.matching, from: (found.data.page - 1) * found.data.limit + 1, to: Math.min(found.data.matching, found.data.page * found.data.limit) }} onPage={(page) => setPaging({ ...at, page })} noun="findings" />
+      )}
+      {open && <RunModal tool={tool} tests={tests} refresh={refresh} run={open} change={asked?.change ?? null} start={asked?.filters ?? NO_FILTERS} shape={shape.data} onOpen={(run) => (run ? openRun(run) : (setWant(null), onOpen(null)))} />}
+      {finding && !open && <FindingModal tool={tool.id} tests={tests} row={finding} shape={shape.data} onClose={() => setFinding(null)} onOpenRun={(run) => (setFinding(null), openRun(run))} />}
+    </div>
+  );
+}
+
+const foundSum = (matching: number, total: number, narrowed: boolean): string => (narrowed ? `${num(matching)} of ${many(total, "finding")} fit` : `${many(total, "finding")}, each counted once`);
+
+/** What a reader has to know to read the list right, each only where it applies. */
+export function Notes({ past, cut }: { past: PastRuns; cut: boolean }) {
+  const outside = outsideOf(past);
+  const said = [
+    past.runs_hidden && "Some runs may be hidden from you. Each run is compared with the last one you can see.",
+    cut && "Every run is listed. The numbers count only findings that fit.",
+    past.runs.some((r) => r.target === "not_sent" || r.changes?.about_told === false) && "This tool doesn't say what each run looked at, so runs are compared in order of time.",
+    outside > 0 && `${many(outside, "finding")} sent outside a run: see All findings.`,
+  ].filter(Boolean);
+  return said.length ? <Line>{said.join(" ")}</Line> : null;
+}
+
+function Runs({ read, cut, filtered, open, onOpen }: { read: ReturnType<typeof useRead<{ from: number; page: PastRuns }>>; cut: boolean; filtered: boolean; open: string | null; onOpen: (run: string, change?: ChangeKind) => void }) {
+  if (!read.data) return read.error ? <Refused e={read.error} what="The history" onRetry={read.again} /> : <RowBones label="Reading the history" />;
+  const page = read.data.page;
+  return (
+    <div className={read.busy ? "orh-busy" : undefined} aria-busy={read.busy}>
+      {read.error && <div style={{ padding: "10px 16px" }}><Line tone="err">The history could not be read again. {read.error.text}</Line></div>}
+      {page.runs.length ? <RunList runs={page.runs} filtered={filtered} hidden={Boolean(page.runs_hidden)} open={open} onOpen={onOpen} /> : <Empty bare {...emptyRuns(page, cut)} />}
+    </div>
+  );
+}
+
+function Findings({ read, shape, narrowed, sort, onSort, onOpen }: { read: ReturnType<typeof useRead<Awaited<ReturnType<typeof readRows>>>>; shape: Shape | null; narrowed: boolean; sort: string | null; onSort: (s: string | null) => void; onOpen: (r: ResultRow) => void }) {
+  if (!read.data) return read.error ? <Refused e={read.error} what="The findings" onRetry={read.again} /> : <RowBones label="Reading the findings" />;
+  const d = read.data;
+  if (!d.rows.length) {
+    const none = narrowed && d.total > 0 ? { title: "No finding fits the filters", line: "Take one off to see more." } : d.runs_hidden ? { title: "No findings you can see", line: "Some may be hidden from you." } : { title: "Nothing sent yet", line: "Findings show here once a run sends some." };
+    return <Empty bare {...none} />;
+  }
+  const ranked = shape?.fields.find((f) => f.key === "severity" && f.ranked);
+  const orders: [string, string][] = [["-saros.first_seen", "First seen"], ["-saros.runs", "Most runs"], ...(ranked ? [["-severity", "Severity"] as [string, string]] : [])];
+  return (
+    <div className={read.busy ? "orh-busy" : undefined} aria-busy={read.busy}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "10px 16px", borderBottom: "1px solid var(--ar-line)" }}>
+        {read.error ? <Line tone="err">The findings could not be read again. {read.error.text}</Line> : d.runs_hidden ? <Line>Some may be hidden from you.</Line> : <span />}
+        <FilterPick label="Sort by" aria="Sort by" value={sort} any="Last seen" options={orders} onChange={onSort} />
+      </div>
+      <FindingList rows={d.rows} shape={shape} onOpen={onOpen} />
+    </div>
+  );
+}
+
+function Refused({ e, what, onRetry }: { e: unknown; what: string; onRetry: () => void }) {
+  const why = refusalOf(e);
+  if (why === "not_allowed") return <Empty bare title="You can't read results" line="Your roles in Saros don't include it." />;
+  if (why === "gone") return <Empty bare title="This tool can't be opened" line="It doesn't exist, or it isn't yours to see." />;
+  return <Empty bare title={`${what} could not be read`} line={asApiError(e).text} onRetry={onRetry} />;
+}
+
+/** Everything in the current selection as a file; a refusal is said in words, never saved as the file. */
+function Exports({ name, off, ask }: { name: string; off: boolean; ask: (format: "csv" | "json") => Promise<Download> }) {
+  const [busy, setBusy] = useState("");
+  const toast = useToast();
+  const save = async (format: "csv" | "json") => {
+    setBusy(format);
+    try {
+      const file = await ask(format);
+      const url = URL.createObjectURL(file.blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.filename || `${name}.${format}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      toast.show(`Not exported. ${asApiError(e).text}`, "err");
+    }
+    setBusy("");
+  };
+  return (
+    <>
+      {(["csv", "json"] as const).map((f) => (
+        <Button key={f} h={28} disabled={off || busy !== ""} onClick={() => void save(f)}>
+          <Icon name="download" size={12} /> {busy === f ? "Exporting" : `Export ${f.toUpperCase()}`}
+        </Button>
+      ))}
+    </>
+  );
 }
