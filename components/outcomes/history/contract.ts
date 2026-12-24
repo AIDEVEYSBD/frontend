@@ -1,16 +1,15 @@
 import {
   readChanges,
   readFindingHistory,
-  exportHistory,
-  readHistory,
   type Filters,
   type FindingHistory,
   type HistoryRun,
   type ResultRow,
   type ResultRun,
   type RowPage,
-  type RunState,
 } from "@/lib/api/results-view";
+
+import { getBlob, getJson, type Download } from "@/lib/api/http";
 
 /**
  * What the history reads beyond lib/api/results-view.ts: part 5e of night/pm/RESULTS-CONTRACT.md. Every field of it is
@@ -50,6 +49,8 @@ export interface PastRuns {
   first: string | null;
   last: string | null;
   runs_hidden?: boolean;
+  /** What the runs looked at and how many runs each has; missing when nobody said it, or when it is hidden. */
+  abouts?: { key: string; label: string; value: string; runs: number }[];
   outside_runs?: { findings: number | null } | number | null;
 }
 
@@ -69,11 +70,25 @@ export interface Sightings extends Omit<FindingHistory, "not_seen_in"> {
 }
 
 type Opts = { signal?: AbortSignal };
-/** `state` may hold several, with a comma between them. */
-export const readPast = (a: { tool: string; tests: boolean; state: string; filters: Filters; cursor: string | null; limit: number }, o?: Opts) => readHistory({ ...a, state: a.state as RunState }, o) as unknown as Promise<PastRuns>;
+/** Which past runs. `state` may hold several, with a comma between them; `about` keeps the runs that looked at one thing. */
+export interface PastAsk {
+  tool: string;
+  tests: boolean;
+  state: string;
+  about: string;
+  filters: Filters;
+}
+export function pastPath(a: PastAsk, more: { cursor?: string | null; limit?: number; format?: string }, door = ""): string {
+  const q = new URLSearchParams({ tool: a.tool });
+  const one = { state: a.state, about: a.about, tests: a.tests ? "true" : "", q: a.filters.q, from: a.filters.from, to: a.filters.to, ...more };
+  for (const [k, v] of Object.entries(one)) if (v) q.set(k, String(v));
+  for (const w of a.filters.where) q.append("where", w);
+  return `/api/results/history${door}?${q}`;
+}
+export const readPast = (a: PastAsk, page: { cursor: string | null; limit: number }, o?: Opts) => getJson<PastRuns>(pastPath(a, page), o);
+export const exportPast = (a: PastAsk, format: "csv" | "json"): Promise<Download> => getBlob(pastPath(a, { format }, "/export"));
 export const readChanged = (a: { tool: string; run: string; tests: boolean; change: ChangeKind; page: number; limit: number; filters: Filters }, o?: Opts) =>
   readChanges(a, o) as unknown as Promise<ChangedRows>;
 export const readSightings = (tool: string, id: string, tests: boolean, o?: Opts) => readFindingHistory(tool, id, tests, o) as Promise<Sightings>;
 
 export const outsideOf = (p: Pick<PastRuns, "outside_runs">): number => (typeof p.outside_runs === "number" ? p.outside_runs : (p.outside_runs?.findings ?? 0));
-export const exportPast = (a: { tool: string; tests: boolean; state: string; filters: Filters }, format: "csv" | "json") => exportHistory({ ...a, state: a.state as RunState }, format);

@@ -1,6 +1,6 @@
 import { stamp } from "@/lib/when";
 import type { Filters } from "@/lib/api/results-view";
-import { sentText } from "../page-words";
+import { aboutText, sentText } from "../page-words";
 import { CHANGES, type ChangeKind, type Compared, type Counts, type PastRun, type PastRuns, type Sightings } from "./contract";
 
 /**
@@ -54,14 +54,21 @@ export function whyNot(run: Pick<PastRun, "state" | "no_changes" | "part_of_run"
   if (run.state === "going") return soFar ? "So far" : "Still going";
   if (why === "part_not_finished") return "A part didn't finish, so nothing is proven gone";
   if (why === "not_finished" || run.state === "failed" || run.state === "stopped") return soFar ? "Didn't finish, so nothing is proven gone" : "Didn't finish, not compared";
-  if (why === "partial") return "Not checked to the end, so nothing is proven gone";
-  if (why === "said_nothing") return "Sent no findings and no count, so nothing is proven gone";
-  if (why === "nothing_sent") return "Nothing sent to compare";
+  if (why === "partial") return soFar ? "Not checked to the end, so nothing is proven gone" : "Not checked to the end, not compared";
+  if (why === "said_nothing") return soFar ? "Sent no findings and no count, so nothing is proven gone" : "Sent no findings and no count, not compared";
+  if (why === "nothing_sent") return "No findings in either run";
   if (why === "first") return hidden ? "The first finished run you can see" : "The first finished run";
   if (why === "other_target" || why === "first_of_this") return hidden ? "No earlier run you can see on the same target" : "No earlier run on the same target";
   if (why === "against_not_finished") return "The run before didn't finish, not compared";
   if (why === "against_said_nothing") return "The run before sent no findings and no count, not compared";
   return "Not compared";
+}
+
+/** What the runs looked at, short enough for a button: without the address they all share. */
+export function aboutTexts(all: readonly { value: string }[]): string[] {
+  const full = all.map((a) => aboutText({ about: { key: "", label: "", value: a.value } }));
+  const host = full[0]?.split("/")[0] ?? "";
+  return full.length > 1 && full.every((t) => t.startsWith(`${host}/`) && t.length > host.length + 1) ? full.map((t) => t.slice(host.length + 1)) : full;
 }
 
 /** What a run found, under the filters: "none that fits" is not "sent nothing". */

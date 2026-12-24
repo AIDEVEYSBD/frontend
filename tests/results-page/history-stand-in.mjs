@@ -18,7 +18,8 @@ const get = async (path, q) => {
 const wheres = (q) => q.getAll("where").map((w) => ["where", w]).concat(q.get("q") ? [["q", q.get("q")]] : []);
 const rowsOf = async (tool, run, more = []) => (await get("/api/results/rows", [["tool", tool], ["run", run], ["limit", "100000"], ...more])).body.rows ?? [];
 const runsOf = async (tool) => (await get("/api/results/runs", [["tool", tool], ["limit", "100000"]])).body.runs;
-const whole = (r) => r.state === "finished" && r.findings;
+const partial = (r) => r.checked?.state === "partial" || r.checked?.state === "cap";
+const whole = (r) => r.state === "finished" && r.findings && !partial(r);
 
 async function compared(tool, run, runs, more) {
   const before = runs.find((r) => r.at < run.at && whole(r) && r.about?.value === run.about?.value);
@@ -34,8 +35,16 @@ const numbers = (kinds) => ({ ...Object.fromEntries(Object.entries(kinds).map(([
 
 const DOORS = {
   "/api/results/history": async (q, tool) => {
-    const { status, body } = await get("/api/results/history", [...q]);
     const runs = await runsOf(tool);
+    const [one, from, limit] = [q.get("about"), Number(q.get("cursor") ?? 0), Number(q.get("limit") ?? 25)];
+    const { status, body } = await get("/api/results/history", one ? [...q].filter(([k]) => k !== "cursor" && k !== "limit").concat([["limit", "100000"]]) : [...q]);
+    if (one) {
+      const fits = body.runs.filter((r) => r.about?.value === one);
+      Object.assign(body, { runs: fits.slice(from, from + limit), total: fits.length, next: from + limit < fits.length ? String(from + limit) : null });
+    }
+    const things = new Map();
+    for (const r of runs) if (r.about) things.set(r.about.value, { ...r.about, runs: (things.get(r.about.value)?.runs ?? 0) + 1 });
+    if (things.size) body.abouts = [...things.values()];
     body.runs = await Promise.all(body.runs.map(async (r) => {
       const { before, kinds } = await compared(tool, r, runs, wheres(q));
       const all = q.has("where") || q.has("q") ? await rowsOf(tool, r.id, wheres(q)) : null;
@@ -44,9 +53,9 @@ const DOORS = {
       const c = before && { against: { id: before.id, at: before.at }, ...numbers(kinds) };
       const back = (kinds.new ?? []).filter((x) => x.seen.first < r.at).length;
       const base = { ...r, ...(all ? { findings: all.length || null, by_severity: all.length ? by : null } : {}), changes: null, no_changes: undefined };
-      if (!before) return { ...base, no_changes: whole(r) ? "first" : "not_finished" };
+      if (!before) return { ...base, no_changes: whole(r) ? "first" : r.state !== "finished" ? "not_finished" : partial(r) ? "partial" : "said_nothing" };
       if (whole(r)) return { ...base, changes: { ...c, ...(back ? { back } : {}) } };
-      return { ...base, no_changes: r.state === "finished" ? "said_nothing" : "not_finished", so_far: c };
+      return { ...base, no_changes: r.state === "finished" ? (partial(r) ? "partial" : "said_nothing") : "not_finished", so_far: c };
     }));
     return { status, body: { ...body, ...(HIDDEN ? { runs_hidden: true } : {}), outside_runs: null } };
   },
@@ -57,17 +66,17 @@ const DOORS = {
     const { before, kinds } = await compared(tool, run, runs, wheres(q));
     const [page, limit] = [Number(q.get("page") ?? 1), Number(q.get("limit") ?? 50)];
     const list = (kinds[q.get("change")] ?? []).map((r) => ({ ...r, change: q.get("change") }));
-    return { status: 200, body: { run, against: before, counts: before ? numbers(kinds) : null, ...(whole(run) ? (before ? {} : { no_changes: "first" }) : { no_changes: run.state === "finished" ? "said_nothing" : "not_finished" }), rows: list.slice((page - 1) * limit, page * limit), total: list.length, matching: list.length, page, pages: Math.max(1, Math.ceil(list.length / limit)), limit, ...(HIDDEN ? { runs_hidden: true } : {}) } };
+    return { status: 200, body: { run, against: before, counts: before ? numbers(kinds) : null, ...(whole(run) ? (before ? {} : { no_changes: "first" }) : { no_changes: run.state === "finished" ? (partial(run) ? "partial" : "said_nothing") : "not_finished" }), rows: list.slice((page - 1) * limit, page * limit), total: list.length, matching: list.length, page, pages: Math.max(1, Math.ceil(list.length / limit)), limit, ...(HIDDEN ? { runs_hidden: true } : {}) } };
   },
   "/api/results/history/finding": async (q, tool) => {
     const runs = await runsOf(tool);
     const row = (await rowsOf(tool, "all")).find((r) => r.id === q.get("id"));
     if (!row) return { status: 404, body: { error: "There is no such finding, or it isn't yours to see." } };
-    const target = runs.find((r) => r.at === row.seen.last)?.about?.value;
-    const near = runs.filter((r) => r.at >= row.seen.first && r.about?.value === target);
+    const near = runs.filter((r) => r.at >= row.seen.first);
     const saw = await Promise.all(near.map(async (r) => (await rowsOf(tool, r.id)).some((x) => x.id === row.id)));
     const seen = near.filter((_, i) => saw[i]);
-    const not = near.filter((r) => !seen.includes(r));
+    const on = new Set(seen.map((r) => r.about?.value));
+    const not = near.filter((r) => !seen.includes(r) && on.has(r.about?.value));
     const ref = ({ id, at }) => ({ id, at });
     return { status: 200, body: { finding: row, first: row.seen.first, last: row.seen.last, runs_seen: row.seen.runs, runs: seen.map((r) => ({ ...ref(r), state: r.state, filing: row.id, severity: row.fields.severity ?? null })), outside_runs: 0, not_seen_in: not.filter(whole).map(ref), not_checked_in: not.filter((r) => !whole(r)).map(ref) } };
   },

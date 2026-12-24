@@ -15,7 +15,7 @@ import { Empty, Line, RowBones } from "./parts";
 import { RunList } from "./run-list";
 import { RunModal } from "./run-modal";
 import { useRead } from "./use-read";
-import { cutsFindings, emptyRuns, many, num, sumText } from "./words";
+import { aboutTexts, cutsFindings, emptyRuns, many, num, sumText } from "./words";
 
 const PER = 25;
 type Show = "runs" | "findings";
@@ -29,18 +29,21 @@ const STATES = [{ value: "finished", text: "Finished" }, { value: "failed", text
 export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open, onOpen }: ResultsHistoryProps) {
   const [show, setShow] = useState<Show>("runs");
   const [state, setState] = useState<string[]>([]);
+  // One thing the tool looked at (a repository); "" for all of them.
+  const [about, setAbout] = useState("");
   // What was clicked to open a run: a count opens its own findings, under the filters it was made with.
   const [want, setWant] = useState<{ run: string; change: ChangeKind; filters: Filters } | null>(null);
   const [finding, setFinding] = useState<ResultRow | null>(null);
   const [sort, setSort] = useState<string | null>(null);
 
-  const cut = JSON.stringify([tool.id, tests, state, filters]);
+  const cut = JSON.stringify([tool.id, tests, state, about, filters]);
   const [paging, setPaging] = useState<{ cut: string; cursors: (string | null)[]; page: number }>({ cut, cursors: [null], page: 1 });
   // Another selection starts at its first page.
   const at = paging.cut === cut ? paging : { cut, cursors: [null], page: 1 };
   const cursor = at.cursors[at.cursors.length - 1];
 
-  const past = useRead(show === "runs" ? `${cut} ${cursor}` : null, refresh, async (o) => ({ from: (at.cursors.length - 1) * PER, page: await readPast({ tool: tool.id, tests, state: state.join(), filters, cursor, limit: PER }, o) }));
+  const which = { tool: tool.id, tests, state: state.join(), about, filters };
+  const past = useRead(show === "runs" ? `${cut} ${cursor}` : null, refresh, async (o) => ({ from: (at.cursors.length - 1) * PER, page: await readPast(which, { cursor, limit: PER }, o) }));
   const selection = { tool: tool.id, run: ALL_RUNS, tests, filters };
   const shape = useRead(JSON.stringify([tool.id, tests, filters]), refresh, (o) => readShape(selection, o));
   const found = useRead(show === "findings" ? JSON.stringify([tool.id, tests, filters, at.page, sort]) : null, refresh, (o) => readRows(selection, { page: at.page, limit: PER, sort: sort ?? undefined }, o));
@@ -51,6 +54,8 @@ export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open,
   };
   const asked = want?.run === open ? want : null;
   const runs = past.data?.page ?? null;
+  const abouts = runs?.abouts ?? [];
+  const names = aboutTexts(abouts);
   const turn = (next: Show) => (setShow(next), setPaging({ cut, cursors: [null], page: 1 }));
 
   return (
@@ -65,7 +70,7 @@ export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open,
               <Exports
                 name={`${tool.id}-${show === "runs" ? "history" : "all-findings"}`}
                 off={show === "runs" ? !runs?.total : !found.data?.matching}
-                ask={(format) => (show === "runs" ? exportPast({ tool: tool.id, tests, state: state.join(), filters }, format) : exportResults(selection, { format, sort: sort ?? undefined }))}
+                ask={(format) => (show === "runs" ? exportPast(which, format) : exportResults(selection, { format, sort: sort ?? undefined }))}
               />
             </div>
           }
@@ -74,7 +79,10 @@ export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open,
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: 8 }}>
             {shape.data ? <FilterBar shape={shape.data} filters={filters} onFilters={onFilters} /> : !shape.error && <Bone h={34} width={420} />}
             {/* One pixel down: the bar's search field is that much taller than its buttons. */}
-            <div style={{ marginTop: 1 }}>
+            <div style={{ marginTop: 1, display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {show === "runs" && (abouts.length > 1 || about) && (
+                <FilterPick label={abouts[0]?.label ?? "Target"} options={abouts.map((a, i) => ({ value: a.value, text: names[i], n: a.runs }))} chosen={about ? [about] : []} onChange={(v) => setAbout(v.find((x) => x !== about) ?? "")} />
+              )}
               {show === "runs" ? <FilterPick label="How it ended" options={STATES} chosen={state} onChange={setState} /> : <SortPick shape={shape.data} sort={sort} onSort={(s) => (setSort(s), setPaging({ ...at, page: 1 }))} />}
             </div>
           </div>
@@ -82,7 +90,7 @@ export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open,
           {show === "runs" && runs && runs.runs.length > 0 && <Notes past={runs} cut={cutsFindings(filters)} />}
         </div>
         {show === "runs" ? (
-          <Runs read={past} cut={filtered({ ...filters, where: [], q: "" }) || state.length > 0} filtered={cutsFindings(filters)} open={open} onOpen={openRun} />
+          <Runs read={past} cut={filtered({ ...filters, where: [], q: "" }) || state.length > 0 || Boolean(about)} filtered={cutsFindings(filters)} open={open} onOpen={openRun} />
         ) : (
           <Findings read={found} shape={shape.data} narrowed={filtered(filters)} onOpen={setFinding} />
         )}

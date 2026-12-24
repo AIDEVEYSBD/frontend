@@ -6,7 +6,8 @@ import type { ResultRow } from "@/lib/api/results-view";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/outcomes", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ prefetch() {}, push() {}, replace() {} }) }));
 
-import { changeWords, emptyRuns, foundText, severities, sightings, SIGHTED, sumText } from "@/components/outcomes/history/words";
+import { aboutTexts, changeWords, emptyRuns, foundText, severities, sightings, SIGHTED, sumText } from "@/components/outcomes/history/words";
+import { pastPath } from "@/components/outcomes/history/contract";
 import { RunList } from "@/components/outcomes/history/run-list";
 import { FindingRuns } from "@/components/outcomes/history/finding";
 import { stamp } from "@/lib/when";
@@ -125,5 +126,22 @@ describe("one finding over its runs", () => {
     const list = (r: ResultRow) => text(renderToStaticMarkup(createElement(FindingList, { rows: [r], shape: null, onOpen() {} })));
     expect(list(row)).toContain("Severity");
     expect(list({ ...row, fields: { title: "Rule 7 is wide" } })).not.toMatch(/Severity|unrated/);
+  });
+});
+
+describe("which runs are asked for", () => {
+  it("one repository, how they ended, the days and the filters, and the same for the file", () => {
+    const ask = { tool: "code-scanner", tests: false, state: "failed,stopped", about: "https://git.example.test/a.git", filters: { where: ["severity:is:high", "cwe:is:CWE-89"], q: "sql", from: "2026-12-01", to: "" } };
+    const q = new URL(pastPath(ask, { cursor: null, limit: 25 }), "http://x").searchParams;
+    expect(Object.fromEntries(q)).toEqual({ tool: "code-scanner", state: "failed,stopped", about: ask.about, q: "sql", from: "2026-12-01", limit: "25", where: "cwe:is:CWE-89" });
+    expect(q.getAll("where")).toHaveLength(2);
+    expect(pastPath(ask, { format: "csv" }, "/export")).toMatch(/^\/api\/results\/history\/export\?.*format=csv/);
+  });
+
+  it("a repository's name goes without the address they all share", () => {
+    const of = (...v: string[]) => aboutTexts(v.map((value) => ({ value })));
+    expect(of("https://git.example.test/demo/shop.git", "https://git.example.test/demo/portal.git")).toEqual(["demo/shop", "demo/portal"]);
+    expect(of("https://git.example.test/shop.git", "https://code.example.test/shop.git")).toEqual(["git.example.test/shop", "code.example.test/shop"]);
+    expect(of("exp-1000", "exp-1001")).toEqual(["exp-1000", "exp-1001"]);
   });
 });
