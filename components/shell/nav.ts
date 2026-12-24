@@ -190,6 +190,8 @@ export const AREAS: Area[] = [
 export const OUTSIDE: { path: string; label: string }[] = [
   { path: "/ask", label: "Assistant" },
   { path: "/evals", label: "Quality" },
+  // Linked at the foot of the menu, for everybody who is signed in, so it is no area and needs no permission.
+  { path: "/guide", label: "Guide" },
 ];
 
 
