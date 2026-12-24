@@ -300,20 +300,22 @@ describe("a bundle's progress", () => {
     steps,
   });
 
-  it("reads each step's state and who can give it from the service, and says a changed record can no longer be approved", () => {
+  it("reads each step's state and who can give it from the service, and says an approver sent it back", () => {
     const b = bundle([step({}), step({ step: "use_case_approval", permission: "approve", eligible: [], blocked_by: "nobody may take this step now", address: "PATCH /api/use-cases/uc-1", body: { state: "approved" } })]);
     const rows = bundleProgress("application", b);
     expect(rows.map((r) => [r.what, r.state])).toEqual([["Application proposed", "done"], ["Application approved", "waiting"], ["Use case approved", "waiting"]]);
     expect(rows[1].line).toBe("can be given by second@example.com");
     expect(rows[2].line).toBe("nobody may take this step now");
-    const changed = bundleProgress("agent", bundle([step({ state: "changes_requested" })]));
-    expect(changed[1]).toMatchObject({ state: "failed", word: "changed" });
+    const back = bundleProgress("agent", bundle([step({ state: "changes_requested" }), step({ step: "use_case_approval", state: "changes_requested" })]));
+    expect(back[1]).toMatchObject({ state: "waiting", word: "changes asked", line: "an approver asked for changes; waiting for the proposer" });
+    // A use case's is another thing: sent back it goes on waiting; this is a draft, rejected or changed, or a retired one.
+    expect(back[2]).toMatchObject({ state: "failed", word: "not waiting" });
   });
 
-  it("reads a changed record by the one name the service computes, changes_requested (W-onboarding-41)", () => {
-    // workloads/onboarding.py `_status` answers changes_requested on every read; no other word is mapped to a failure.
-    expect(bundleProgress("agent", bundle([step({ state: "changes_requested" })]))[1].state).toBe("failed");
-    expect(bundleProgress("agent", bundle([step({ state: "changed" })]))[1].state).toBe("waiting");
+  it("reads a step sent back by the one name the service computes, changes_requested (W-onboarding-41)", () => {
+    // workloads/onboarding.py `_status` answers changes_requested on every read; no other word means it.
+    expect(bundleProgress("agent", bundle([step({ state: "changes_requested" })]))[1].word).toBe("changes asked");
+    expect(bundleProgress("agent", bundle([step({ state: "changed" })]))[1].word).toBeUndefined();
   });
 
   it("names who took a step from the step itself when the service says, so the register is not read for it (W-onboarding-28)", () => {

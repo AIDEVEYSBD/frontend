@@ -243,8 +243,8 @@ export interface Submitted {
   bundleId: string | null;
   /** Whether the workload's approval step is already approved (the second-person control is off). */
   approvedNow: boolean;
-  /** Whether any approval of this submission is still to be given: the workload's own, its new use case's, or its place in a joined one. */
-  waits: boolean;
+  /** Whether its use case's own approval (a new one's, or its place in a joined one) is still to be given. */
+  useCaseWaits: boolean;
 }
 
 /** One approval the bundle's plan names, with who can give it (`steps` of the dry run). */
@@ -297,7 +297,7 @@ export async function checkAppGateAt(d: Draft, presets: Preset[], clientKey: str
   }
 }
 
-const failedWith = (d: Draft, message: string): Submitted => ({ kind: d.kind, workload: "", created: [], failed: { what: "Submit the bundle", message }, key: null, keyShown: null, bundleId: null, approvedNow: false, waits: false });
+const failedWith = (d: Draft, message: string): Submitted => ({ kind: d.kind, workload: "", created: [], failed: { what: "Submit the bundle", message }, key: null, keyShown: null, bundleId: null, approvedNow: false, useCaseWaits: false });
 
 /**
  * Submit the draft as one bundle (one transaction: everything is written or nothing). `clientKey` makes a retry, even
@@ -312,15 +312,15 @@ export async function submit(d: Draft, presets: Preset[], clientKey: string): Pr
   }
   const plan = planOf(body);
   if (!plan.valid && plan.problems.length) return failedWith(d, plan.problems.map((p) => `${p.field}: ${p.error}`).join("; "));
-  const out: Submitted = { kind: d.kind, workload: str(body.workload_id), created: [], failed: null, key: str(body.key) || null, keyShown: null, bundleId: str(body.bundle_id) || null, approvedNow: false, waits: false };
+  const out: Submitted = { kind: d.kind, workload: str(body.workload_id), created: [], failed: null, key: str(body.key) || null, keyShown: null, bundleId: str(body.bundle_id) || null, approvedNow: false, useCaseWaits: false };
   out.keyShown = out.key ? null : str(body.key_shown) || null;
   const steps = list(body.steps).map(rec);
   const given = (step: string) => rec(steps.find((s) => s.step === step)).state === "approved";
   out.approvedNow = given("workload_approval");
-  out.waits = !out.approvedNow || steps.some((s) => s.state !== "approved");
+  out.useCaseWaits = Boolean(str(body.use_case_id)) && !given(d.useCase ? "use_case_binding_approval" : "use_case_approval");
   const noun = d.kind === "agent" ? "Agent" : "Application";
   out.created.push({ what: out.approvedNow ? noun : `${noun} (awaiting approval)`, id: out.workload });
-  if (str(body.use_case_id)) out.created.push({ what: `Use case${d.useCase ? " (joined)" : ""}${given(d.useCase ? "use_case_binding_approval" : "use_case_approval") ? "" : " (awaiting approval)"}`, id: str(body.use_case_id) });
+  if (str(body.use_case_id)) out.created.push({ what: `Use case${d.useCase ? " (joined)" : ""}${out.useCaseWaits ? " (awaiting approval)" : ""}`, id: str(body.use_case_id) });
   out.created.push({ what: body.replayed === true ? "Onboarding bundle (already submitted)" : "Onboarding bundle", id: out.bundleId ?? "" });
   return out;
 }
@@ -353,7 +353,8 @@ export function workloadReadOf(w: WorkloadPage): WorkloadRead {
     policy_digest: w.policy_digest || null,
     tool_changes: toolChangesIn(w),
     approve_path: `${REGISTER_PATH}/${encodeURIComponent(w.id)}/approve`,
-    approval: w.approval ? { state: w.approval.state, digest: w.approval.digest || null, by: w.approval.by ? { name: w.approval.by } : null, at: w.approval.at || null, proposed_by: w.approval.proposed_by } : null,
+    approval: w.approval ? { state: w.approval.state, digest: w.approval.digest || null, by: w.approval.by ? { name: w.approval.by } : null, at: w.approval.at || null, proposed_by: w.approval.proposed_by, works: w.approval.works, rejected: w.approval.rejected } : null,
+    retired: w.retired,
   };
 }
 
@@ -523,7 +524,7 @@ export interface RegisterRow {
   /** Resource scopes, `type:value`; empty means global grants only. */
   scopes: string[];
   /** `works`: not approved, and its model and tool calls are answered all the same (it was calling before approval was enforced). */
-  approval: { state: string; digest: string; by: string; at: string; basis: string; proposed_by: string[]; works?: boolean } | null;
+  approval: { state: string; digest: string; by: string; at: string; basis: string; proposed_by: string[]; works?: boolean; /** Who refused what stands now, when and why; only while `state` is "rejected". */ rejected?: Rejection } | null;
   /** `live`: how many keys work now; null when the service does not say. */
   key: { prefix: string; live: number | null } | null;
   /** `workload`: the workload the use case belongs to, which keys its acceptance record ("" when the service does not say). */
@@ -578,7 +579,7 @@ export function rowOf(w: Record<string, unknown>): RegisterRow {
     owner: person(w.owner),
     team: str(w.team),
     scopes: list(w.scopes).map(str).filter(Boolean),
-    approval: a ? { state: str(a.state), digest: str(a.digest), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str), works: a.works === true } : null,
+    approval: a ? { state: str(a.state), digest: str(a.digest), by: person(a.by), at: str(a.at), basis: str(a.basis), proposed_by: list(a.proposed_by).map(str), works: a.works === true, ...(a.rejected ? { rejected: rejectionOf(a.rejected)! } : {}) } : null,
     key: k ? { prefix: str(k.prefix), live: typeof k.live === "number" ? k.live : null } : null,
     use_case: u ? { id: str(u.id), name: str(u.name), state: str(u.state), workload: str(u.workload) } : null,
     screening_mode: typeof w.screening_mode === "string" ? w.screening_mode : null,

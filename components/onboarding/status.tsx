@@ -18,7 +18,8 @@ import { approveOff } from "@/lib/rule-mode";
 import { whyNotApprove } from "@/lib/may-answer";
 import type { ScreeningMode } from "@/lib/api/security-ui";
 import { editHref } from "./resubmit";
-import { bundleActions, bundleProgress, bundleSaysWho, keyLine, progressOf, utc, type BundleRead, type Kind, type ProgressRow, type StepState, type UseCaseRead, type WorkloadRead } from "./logic";
+import { ADD_REQUESTS, requestOf } from "@/lib/api/add-requests";
+import { bundleActions, bundleProgress, bundleSaysWho, keyLine, progressOf, saidNo, stoppedKeyLine, stoppedOf, utc, type BundleRead, type Kind, type ProgressRow, type StepState, type Stopped, type UseCaseRead, type WorkloadRead } from "./logic";
 import {
   approveUseCase,
   approveWorkload,
@@ -36,6 +37,7 @@ import {
   workloadReadOf,
   type ChangeItem,
   type InboxReading,
+  type Rejection,
   type WorkloadPage,
 } from "@/lib/api/onboarding";
 
@@ -83,6 +85,8 @@ export interface View {
   keyPrefix: string | null;
   /** Whether the workload's own approval is given (its key then works, whatever the control). */
   approved: boolean;
+  /** It was rejected, refused or retired: nobody is asked for its approval. */
+  stopped?: Stopped | null;
   /** The proposer when a key or service proposed it, with the persons behind it (none of them may approve). */
   machine: { key: string; behind: string[] } | null;
   /** The workload's latest run, the first-call check (RW-81); null: none yet; undefined: its record was not read. */
@@ -177,35 +181,62 @@ export function recordsView(kind: Kind, w: WorkloadRead, uc: UseCaseRead | null,
   return { name: w.name, rows: progressOf(kind, w, uc), waiting, keyPrefix: w.key_prefix, approved, machine: null };
 }
 
+/** The view of one that was rejected, refused or retired: its own approval says so and is offered to nobody; a retired one waits for nothing at all. */
+export function stoppedView(view: View, stopped: Stopped | null): View {
+  if (!stopped) return view;
+  const rows = view.approved ? view.rows : view.rows.map((r) => (r.step === "workload_approval" ? { ...r, what: r.what.replace(/ approved$/, ""), state: "failed" as const, word: stopped.word, line: saidNo(stopped) } : r));
+  return { ...view, rows, stopped, waiting: stopped.word === "Rejected" ? view.waiting.filter((w) => w.key !== "workload_approval") : [] };
+}
+
+/** The refusal of the request that asked for this one, from `GET /api/add-requests`; null when none says so. */
+export function refusalIn(body: unknown, id: string): Rejection | null {
+  const all = (body as { requests?: unknown } | null | undefined)?.requests;
+  const r = (Array.isArray(all) ? all : []).map(requestOf).find((x) => x.state === "refused" && (x.connect_ref || x.app_id) === id);
+  return r ? { by: r.decided_by?.name || r.decided_by?.email || "", at: r.decided_at, reason: r.reason } : null;
+}
+
+/** A retired one's request, read only then: the register says it was retired, not that an approver said no. */
+function useStopped(record: Resource<WorkloadPage>, id: string): { stopped: Stopped | null; reading: boolean } {
+  const w = record.data ? workloadReadOf(record.data) : null;
+  const asks = useResource<Rejection | null>(w?.retired && w.approval?.state !== "approved" ? ADD_REQUESTS : null, (b) => refusalIn(b, id));
+  return { stopped: w ? stoppedOf(w, asks.data ?? null) : null, reading: Boolean(w?.retired) && w?.approval?.state !== "approved" && asks.status === "loading" };
+}
+
 /** The status read through the bundle (`?bundle=`). Reads nothing when `bundle` is null. */
 function useBundleRead(kind: Kind, bundle: string | null, me: string): Read {
   const b = useResource<BundleRead>(bundle ? bundlePath(bundle) : null, bundleOf);
   // Only while a done step does not say who took it: the records then name the approver.
   // Read too while its own approval waits: the record says which mode its registration asked for.
-  const waits = Boolean(b.data?.steps.some((s) => s.step === "workload_approval" && s.state === "awaiting"));
+  // The record also says whether it was rejected or retired, which the bundle does not: it reads as awaiting there.
+  const waits = Boolean(b.data?.steps.some((s) => s.step === "workload_approval" && s.state !== "approved"));
   const need = b.data && (!bundleSaysWho(b.data) || waits) ? b.data.workload_id : null;
   const record = useResource<WorkloadPage>(need ? recordPath(need) : null, pageOf);
   const cases = useResource<UseCaseRead[]>(need && b.data?.use_case_id ? USE_CASES_PATH : null, useCasesReadOf);
+  const { stopped, reading } = useStopped(record, b.data?.workload_id ?? "");
   if (!bundle) return { view: null, error: "", notFound: "", reloads: [] };
   if (isNotFound(b)) return { view: null, error: "", notFound: `There is no onboarding bundle ${bundle}`, reloads: [b.reload] };
   if (!b.data) return { view: null, error: failure(b), notFound: "", reloads: [b.reload] };
+  // Nobody is told it waits before its record said whether it does.
+  if ((waits && record.status === "loading") || reading) return { view: null, error: "", notFound: "", reloads: [b.reload, record.reload] };
   const uc = cases.data?.find((u) => u.id === b.data?.use_case_id) ?? null;
   const asked = record.data?.rule_mode?.mode ?? null;
   const base = bundleView(kind, b.data, me, approvers(record.data, uc));
   const view = { ...base, waiting: base.waiting.map((w) => (w.needsMode ? { ...w, asked } : w)), ...(record.data ? { lastRun: record.data.last_run, runsHidden: record.data.runsHidden } : {}) };
-  return { view, error: failure(b), notFound: "", reloads: [b.reload, record.reload, cases.reload] };
+  return { view: stoppedView(view, stopped), error: failure(b) || (waits ? failure(record) : ""), notFound: "", reloads: [b.reload, record.reload, cases.reload] };
 }
 
 /** The status read from the workload's record and its use case (no bundle id). Reads nothing unless `on`. */
 function useRecordsRead(kind: Kind, id: string, on: boolean, me: string): Read {
   const record = useResource<WorkloadPage>(on ? recordPath(id) : null, pageOf);
   const cases = useResource<UseCaseRead[]>(on ? USE_CASES_PATH : null, useCasesReadOf);
+  const { stopped, reading } = useStopped(record, id);
   if (!on) return { view: null, error: "", notFound: "", reloads: [] };
   if (isNotFound(record)) return { view: null, error: "", notFound: `There is no ${kind} ${id}`, reloads: [record.reload] };
   const error = failure(record) || failure(cases);
-  if (!record.data || !cases.data) return { view: null, error, notFound: "", reloads: [record.reload, cases.reload] };
+  if (!record.data || !cases.data || reading) return { view: null, error, notFound: "", reloads: [record.reload, cases.reload] };
   const uc = cases.data.find((u) => u.workload === id) ?? null;
-  return { view: { ...recordsView(kind, workloadReadOf(record.data), uc, me, record.data.rule_mode?.mode ?? null), lastRun: record.data.last_run, runsHidden: record.data.runsHidden }, error, notFound: "", reloads: [record.reload, cases.reload] };
+  const view = { ...recordsView(kind, workloadReadOf(record.data), uc, me, record.data.rule_mode?.mode ?? null), lastRun: record.data.last_run, runsHidden: record.data.runsHidden };
+  return { view: stoppedView(view, stopped), error, notFound: "", reloads: [record.reload, cases.reload] };
 }
 
 export function OnboardingStatus({ kind, id, bundle }: { kind: Kind; id: string; bundle: string | null }) {
@@ -285,7 +316,10 @@ export function StatusScreen({
   /** The latest change request on the item a progress row reports, while it is not yet answered by a resubmission (`current`). */
   const askedOn = (row: ProgressRow) => changesOn(view?.waiting.find((w) => w.key === row.step)).find((c, i) => i === 0 && c.current) ?? null;
   /** An approver sent it back: the proposer edits the waiting records (the workload, its own use case) in the wizard and resubmits (RW-81). */
-  const sentBack = Boolean(view?.rows.some((r) => askedOn(r)));
+  const asks = (view?.rows ?? []).flatMap((r) => askedOn(r) ?? []);
+  const rejected = view?.stopped?.word === "Rejected" ? view.stopped : null;
+  // The step itself says it was sent back, also when the inbox, which holds the note, could not be read.
+  const sentBack = asks.length > 0 || Boolean(rejected) || Boolean(view?.rows.some((r) => r.step === "workload_approval" && r.state === "waiting" && r.word));
 
   const act = async () => {
     if (!action) return;
@@ -338,7 +372,16 @@ export function StatusScreen({
       )}
       {sentBack && (
         <p className="flex flex-wrap items-center gap-2 text-[12px] text-dim" data-resubmit>
-          Changes were asked: edit it and resubmit; the approval then binds to the new digest.
+          <span>
+            {rejected && <>Rejected {saidNo(rejected).replace(/\.$/, "")}. </>}
+            {asks.map((c) => (
+              <span key={`${c.at}:${c.by}`}>
+                {c.by || "An approver"} asked for changes: {c.note.replace(/\.$/, "")}.{" "}
+              </span>
+            ))}
+            {!rejected && !asks.length && "An approver asked for changes. "}
+            Change it and send it for approval again.
+          </span>
           <Button size="sm" variant="solid" tone="ink" permission="configure" href={editHref(kind, id)}>
             Edit and resubmit
           </Button>
@@ -372,10 +415,12 @@ export function StatusScreen({
         <section className="flex flex-col gap-1 rounded-md border border-line bg-surface px-3 py-2.5">
           <span className="text-[12px] font-semibold">Key</span>
           <span className="text-[12px] text-dim">
-            Shown once when it was submitted, never again{view.keyPrefix ? <> (<Mono className="text-[11px]">{view.keyPrefix}…</Mono>)</> : null}. {keyLine(kind, view.approved, appApproval)}{" "}
-            <Link href={`/workloads/${encodeURIComponent(view.name || id)}`} className="focusable underline">
-              Make a new key on its own page.
-            </Link>
+            Shown once when it was submitted, never again{view.keyPrefix ? <> (<Mono className="text-[11px]">{view.keyPrefix}…</Mono>)</> : null}. {view.stopped ? stoppedKeyLine(view.stopped) : keyLine(kind, view.approved, appApproval)}{" "}
+            {(!view.stopped || view.stopped.word === "Rejected") && (
+              <Link href={`/workloads/${encodeURIComponent(view.name || id)}`} className="focusable underline">
+                Make a new key on its own page.
+              </Link>
+            )}
           </span>
         </section>
       )}
@@ -384,7 +429,7 @@ export function StatusScreen({
           <header className="border-b border-line bg-raise/55 px-3 py-1.5 text-[12px] font-semibold">Waiting for an approver</header>
           {view.waiting.map((w) => {
             const off = changeOff(w, readings, inboxError);
-            const changes = changesOn(w);
+            const changes = changesOn(w).filter((c) => !asks.includes(c)); // the one that stands is said above
             return (
               <div key={w.key} className="flex flex-col gap-1.5 border-b border-line px-3 py-2.5 last:border-0">
                 <div className="flex flex-wrap items-center gap-2">

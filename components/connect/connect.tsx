@@ -99,7 +99,8 @@ export type Where = "cluster" | "outside";
 export function ConnectBody({ page, onChanged, onRefresh, signInTest, more }: { page: ConnectPage; onChanged: () => void; onRefresh?: () => Promise<ConnectPage | null>; signInTest?: ReactNode; more?: ReactNode }) {
   const block = page.block ?? null;
   const [open, setOpen] = useState(block === null);
-  const waits = page.approval?.state === "awaiting";
+  // Said above everything else: nothing below works out until it is settled.
+  const waits = page.approval?.state === "awaiting" || page.approval?.state === "rejected";
   const [picked, setPicked] = useState<Where>(() => (page.addresses.cluster.address || !page.addresses.outside.address ? "cluster" : "outside"));
   const where: Where = block?.placement ? (block.placement === "cluster" ? "cluster" : "outside") : picked;
   return (
@@ -200,6 +201,14 @@ export function headline(page: ConnectPage): ReactNode {
         {canApprove(waits.approvers)} {waits.approvers && !waits.approvers.role.startsWith("Nobody") && <TellApprovers />}
       </>
     );
+  if (page.approval?.state === "rejected") {
+    const { by, since, reason, enforced } = page.approval;
+    return (
+      <>
+        <b>Rejected</b>{by ? ` by ${by}` : ""}{since ? `, ${exact(since)}` : ""}{reason ? `: ${reason.replace(/\.$/, "")}` : ""}. {enforced === false ? "Its calls go on meanwhile." : "Its calls are refused."} Change its policy and send it for approval again.
+      </>
+    );
+  }
   const words = pageWords(page);
   if (!words) return null;
   return (

@@ -305,7 +305,7 @@ describe("an edit skips the bundle dry run, and a rejected workload is still edi
     const r = (await readForEdit("agent", "scan-agent", OWNER))!;
     expect(r.scope.workloadWaiting).toBe(true);
     const scope: EditScope = r.scope;
-    expect(await resubmit({ ...r.draft, grants: [] }, [], scope)).toEqual({ digest: "sha256:new", useCase: "none", useCaseError: "" });
+    expect(await resubmit({ ...r.draft, grants: [] }, [], scope)).toEqual({ digest: "sha256:new", approval: expect.any(String), useCase: "none", useCaseError: "" });
     expect(sent.filter((x) => x.method === "PATCH").map((x) => x.url)).toEqual([expect.stringMatching(/\/api\/attached$/)]);
   });
 

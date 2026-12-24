@@ -206,7 +206,7 @@ describe("the workload's own waiting use case is edited with it (W3-onboarding-V
     expect(gatesBody(gatesFromWire(UC_VIEW.gates))).toEqual(UC_VIEW.gates);
     const sent: Sent[] = [];
     serve(sent, {});
-    expect(await resubmit(d, [], scope)).toEqual({ digest: "sha256:new", useCase: "unchanged", useCaseError: "" });
+    expect(await resubmit(d, [], scope)).toEqual({ digest: "sha256:new", approval: "awaiting", useCase: "unchanged", useCaseError: "" });
     expect(patches(sent).map((p) => p.url)).toEqual([expect.stringMatching(/\/api\/attached$/)]);
   });
 
@@ -215,7 +215,7 @@ describe("the workload's own waiting use case is edited with it (W3-onboarding-V
     const { d, scope } = edited("agent", AGENT_VIEW, uc);
     const sent: Sent[] = [];
     serve(sent, {});
-    expect(await resubmit({ ...d, ceiling: "confidential" }, [], scope)).toEqual({ digest: "sha256:new", useCase: "unchanged", useCaseError: "" });
+    expect(await resubmit({ ...d, ceiling: "confidential" }, [], scope)).toEqual({ digest: "sha256:new", approval: "awaiting", useCase: "unchanged", useCaseError: "" });
     expect(patches(sent).map((p) => p.url)).toEqual([expect.stringMatching(/\/api\/attached$/)]);
   });
 
@@ -228,7 +228,7 @@ describe("the workload's own waiting use case is edited with it (W3-onboarding-V
     expect(caseBody({ ...d, ceiling: "confidential" }, scope.base, ["public", "internal", "confidential"])).toBeNull();
     const sent: Sent[] = [];
     serve(sent, {}, (url) => (url.includes("/api/use-cases/") ? json({ ...UC_VIEW, autonomy: "L1" }) : json({ agent: { ...AGENT_VIEW, policy_digest: "sha256:new" } })));
-    expect(await resubmit(changed, [], scope)).toEqual({ digest: "sha256:new", useCase: "resubmitted", useCaseError: "" });
+    expect(await resubmit(changed, [], scope)).toEqual({ digest: "sha256:new", approval: "awaiting", useCase: "resubmitted", useCaseError: "" });
     const p = patches(sent);
     expect(p.map((x) => x.url)).toEqual([expect.stringMatching(/\/api\/attached$/), expect.stringMatching(/\/api\/use-cases\/uc-1$/)]);
     expect(p[1].body).toEqual({ autonomy: "L1", gates: [], state: "awaiting_approval" });
@@ -240,7 +240,7 @@ describe("the workload's own waiting use case is edited with it (W3-onboarding-V
     expect(scope.workloadWaiting).toBe(false);
     const sent: Sent[] = [];
     serve(sent, {}, () => json({ ...UC_VIEW, name: "Scanning v2" }));
-    expect(await resubmit({ ...d, useCaseName: "Scanning v2" }, [], scope)).toEqual({ digest: null, useCase: "resubmitted", useCaseError: "" });
+    expect(await resubmit({ ...d, useCaseName: "Scanning v2" }, [], scope)).toEqual({ digest: null, approval: "", useCase: "resubmitted", useCaseError: "" });
     expect(patches(sent).map((x) => x.url)).toEqual([expect.stringMatching(/\/api\/use-cases\/uc-1$/)]);
     await expect(resubmit(d, [], scope)).rejects.toThrow(NOTHING_TO_RESUBMIT);
     // Its own steps ask nothing (they are locked); the use-case step asks what a new one would.
@@ -334,12 +334,12 @@ import { Resubmission } from "@/components/onboarding/wizard";
 describe("what the wizard shows and wires for an edit (W3-onboarding-V2-02, V2-03, V2-05)", () => {
   it("the result names the digest, says the use case went again, or names the refusal beside what was written", () => {
     const out = (done: Parameters<typeof Resubmission>[0]["done"]) => draw(createElement(Resubmission, { kind: "agent", id: "scan-agent", done }));
-    const both = out({ digest: "sha256:new", useCase: "resubmitted", useCaseError: "" });
+    const both = out({ digest: "sha256:new", approval: "awaiting", useCase: "resubmitted", useCaseError: "" });
     expect(both).toContain("sha256:new");
     expect(both).toContain("Its use case was sent for approval again.");
-    const caseOnly = out({ digest: null, useCase: "resubmitted", useCaseError: "" });
+    const caseOnly = out({ digest: null, approval: "", useCase: "resubmitted", useCaseError: "" });
     expect(caseOnly).toContain("The workload is approved and stays as it is.");
-    const refused = out({ digest: "sha256:new", useCase: "unchanged", useCaseError: "two gates are named 'Release'" });
+    const refused = out({ digest: "sha256:new", approval: "awaiting", useCase: "unchanged", useCaseError: "two gates are named 'Release'" });
     expect(refused).toContain("The use case was not resubmitted");
     expect(refused).toContain("two gates are named 'Release'");
     expect(refused).not.toContain("sent for approval again");

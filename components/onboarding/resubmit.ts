@@ -369,6 +369,8 @@ export const USE_CASES_PATH = "/api/use-cases";
 /** What a resubmission wrote: the workload's new digest (null: its PATCH was not sent), and whether its use case was sent again. */
 export interface Resubmitted {
   digest: string | null;
+  /** Where its approval stands after the change, as the service answered ("" when its PATCH was not sent). */
+  approval: string;
   useCase: "resubmitted" | "unchanged" | "none";
   /** Why the use case's PATCH was refused after the workload's was written: the workload is resubmitted, the use case is not. */
   useCaseError: string;
@@ -386,22 +388,24 @@ export async function resubmit(d: Draft, presets: Preset[], scope: EditScope): P
   const appAutonomy = kind === "application" && d.autonomy !== scope.base.autonomy;
   if (!scope.workloadWaiting && !changes) throw new Error(NOTHING_TO_RESUBMIT);
   let digest: string | null = null;
+  let approval = "";
   if (scope.workloadWaiting) {
     const answer = rec(await sendJson<unknown>("PATCH", EDIT_SOURCE[kind], resubmitBody(d, presets, scope.kept, scope.base)));
     // An application whose key works already is loosened by two people, approved or not: nothing was written, its use case is not sent either.
     if (waitingOf(answer)) throw new Error("Its key works already, so the looser policy waits for a second person. Nothing has changed yet; see Approvals.");
     const row = rec(kind === "agent" ? answer.agent : answer.application);
     digest = str(row.policy_digest) || str(rec(row.approval).digest);
+    approval = str(rec(row.approval).state);
   } else if (appAutonomy) {
     // An approved application's autonomy is not policy, so its door takes it; it stays equal to its use case's.
     await sendJson<unknown>("PATCH", EDIT_SOURCE[kind], { id: d.id, autonomy: d.autonomy || null });
   }
-  if (!changes || !scope.useCase) return { digest, useCase: scope.useCase ? "unchanged" : "none", useCaseError: "" };
+  if (!changes || !scope.useCase) return { digest, approval, useCase: scope.useCase ? "unchanged" : "none", useCaseError: "" };
   try {
     await sendJson<unknown>("PATCH", `${USE_CASES_PATH}/${encodeURIComponent(scope.useCase)}`, changes);
   } catch (e) {
     if (!scope.workloadWaiting && !appAutonomy) throw e;
-    return { digest, useCase: "unchanged", useCaseError: (e as Error).message };
+    return { digest, approval, useCase: "unchanged", useCaseError: (e as Error).message };
   }
-  return { digest, useCase: "resubmitted", useCaseError: "" };
+  return { digest, approval, useCase: "resubmitted", useCaseError: "" };
 }

@@ -159,7 +159,7 @@ function Body() {
           {p}
         </p>
       ))}
-      {filter !== "retired" && <RequestsView list={requests.list} error={requests.error} shown={new Set((rows ?? []).map((r) => r.id))} onOpen={(r) => go({ request: r.id })} />}
+      {filter !== "retired" && <RequestsView list={filter === "approval" ? requests.list.filter((r) => r.state !== "refused") : requests.list} error={requests.error} shown={new Set((rows ?? []).map((r) => r.id))} onOpen={(r) => go({ request: r.id })} />}
       {filter === "retired" ? (
         <RetiredNames query={q} onChanged={reload} onNew={onboardUnder} />
       ) : (

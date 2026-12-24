@@ -10,7 +10,7 @@ import { UseCases } from "../use-cases";
 import type { RegisterRow } from "@/lib/api/onboarding";
 import type { AddRequest } from "@/lib/api/add-requests";
 import type { WorkloadList } from "@/lib/api/pending";
-import { utc } from "./logic";
+import { saidNo, utc } from "./logic";
 import { workloadHref } from "@/lib/workloads";
 import type { What } from "../onboard/logic";
 import { type App } from "@/lib/api/access-ui";
@@ -111,7 +111,9 @@ export function RecordRows({ w, kind, changeLine }: { w: RegisterRow; /** What i
         {w.approval
           ? w.approval.state === "approved"
             ? [`Approved${w.approval.by ? ` by ${w.approval.by}` : ""}`, utc(w.approval.at), w.approval.basis.replace("_", " ")].filter(Boolean).join(" · ")
-            : `Waiting${w.approval.proposed_by.length ? `; proposed by ${w.approval.proposed_by.join(", ")}` : ""}`
+            : w.approval.state === "rejected" && !w.retired
+              ? `Rejected ${w.approval.rejected ? saidNo(w.approval.rejected) : ""}`.trim()
+              : `${w.retired ? "Never approved" : "Waiting"}${w.approval.proposed_by.length ? `; proposed by ${w.approval.proposed_by.join(", ")}` : ""}`
           : <Empty why="No approval asked" />}
       </Row>
       <Row k="Scopes">{w.scopes.length ? w.scopes.join(", ") : <span className="text-faint">None: only access that applies everywhere</span>}</Row>

@@ -8,6 +8,7 @@
  * other step (identity, use case, models, screening, limits, review) is the same.
  */
 
+import type { Rejection } from "@/lib/api/onboarding";
 import type { ToolChanges } from "@/lib/tool-changes";
 import { DATA_CLASSES, type DataClass } from "@/lib/api/pending";
 import { slugOf } from "@/lib/attached";
@@ -673,9 +674,14 @@ export interface WorkloadRead {
   tool_changes?: ToolChanges | null;
   /** Where an approval is given: the register's address. */
   approve_path: string;
-  /** Awaiting: `{state: "awaiting", digest, proposed_by}`; approved: `{state: "approved", by, at, digest}`. */
-  approval: { state: string; digest?: string | null; by?: { email?: string; name?: string; sub?: string } | null; at?: string | null; proposed_by?: string[] } | null;
+  /** Awaiting: `{state: "awaiting", digest, proposed_by}`; approved: `{state: "approved", by, at, digest}`; rejected: `{state: "rejected", rejected}`. */
+  approval: { state: string; digest?: string | null; by?: { email?: string; name?: string; sub?: string } | null; at?: string | null; proposed_by?: string[]; works?: boolean; rejected?: Rejection } | null;
+  /** Why it was retired, or "" while it is not. */
+  retired?: string;
 }
+
+/** "by Ada · 24 Dec 2026, 10:00 UTC: the reason": the parts that are known. */
+export const saidNo = (r: Rejection): string => [[r.by && `by ${r.by}`, utc(r.at)].filter(Boolean).join(" · "), r.reason].filter(Boolean).join(": ");
 
 export interface UseCaseRead {
   id: string;
@@ -734,7 +740,7 @@ export interface BundleStep {
   /** People who have signed in and could take it now; empty means nobody can yet. */
   eligible: string[];
   blocked_by: string;
-  /** `awaiting`, `approved`, or `changed` (the record changed after submission). */
+  /** `awaiting`, `approved` or `changes_requested` (`stepNow`). */
   state: string;
   /** The address the step is taken at, as `METHOD /path`, and the body it takes. */
   address: string;
@@ -773,11 +779,32 @@ const STEP_TITLE: Record<string, (kind: Kind) => string> = {
   use_case_approval: () => "Use case approved",
 };
 
+/** What stopped an app before its approval, or ended it: it waits for nobody. */
+export interface Stopped extends Rejection {
+  word: "Rejected" | "Refused" | "Retired";
+  /** Its key makes calls all the same (an application, where approval is only recorded). */
+  works: boolean;
+}
+
+/** How a workload's record says it was turned down or retired; null while it may still be approved, or is. `refused`: the answer to its request, when that was a no. */
+export function stoppedOf(w: Pick<WorkloadRead, "approval" | "retired">, refused: Rejection | null = null): Stopped | null {
+  if (w.retired) return refused ? { word: "Refused", works: false, ...refused } : { word: "Retired", works: false, by: "", at: "", reason: w.retired };
+  if (w.approval?.state !== "rejected") return null;
+  return { word: "Rejected", works: w.approval.works === true, by: "", at: "", reason: "", ...w.approval.rejected };
+}
+
+/** What a stopped one's key does now. */
+export const stoppedKeyLine = (s: Stopped): string => (s.word !== "Rejected" ? "It no longer works." : s.works ? "It works now, though it was rejected." : "Its calls are refused, because it was rejected.");
+
 /**
- * A step's state as the service reads it now. A step whose record changed after submission is `changes_requested`; the
- * service computes the word on every read (workloads/onboarding.py `_status`), so no stored bundle carries another one.
+ * A step as the service reads it now (workloads/onboarding.py `_status`). `changes_requested` is two things: of the app's
+ * own step, an approver sent it back and it still waits; of the use case's, it is a draft again (rejected or changed) or retired.
  */
-const STEP_STATE: Record<string, StepState> = { approved: "done", awaiting: "waiting", changes_requested: "failed" };
+function stepNow(s: BundleStep): { state: StepState; word?: string; line?: string } {
+  if (s.state !== "changes_requested") return { state: s.state === "approved" ? "done" : "waiting" };
+  if (s.step === "workload_approval") return { state: "waiting", word: "changes asked", line: "an approver asked for changes; waiting for the proposer" };
+  return { state: "failed", word: "not waiting", line: "it was rejected, changed or retired since it was sent" };
+}
 
 /**
  * The rows of a bundle's progress, read from the steps the service answers: who did each, or who may. A done step names
@@ -786,16 +813,12 @@ const STEP_STATE: Record<string, StepState> = { approved: "done", awaiting: "wai
 export function bundleProgress(kind: Kind, b: BundleRead, by: Record<string, string> = {}): ProgressRow[] {
   const rows: ProgressRow[] = [{ what: kind === "agent" ? "Agent proposed" : "Application proposed", state: "done", line: [b.proposed_by.email || b.proposed_by.sub, utc(b.created_at)].filter(Boolean).join(" · ") }];
   for (const s of b.steps) {
-    const state = STEP_STATE[s.state] ?? "waiting";
+    const now = stepNow(s);
     const line =
-      state === "done"
+      now.state === "done"
         ? (s.by ? [`by ${s.by}`, utc(s.at)].filter(Boolean).join(" · ") : by[s.step]) || "approved"
-        : state === "failed"
-          ? "changed since it was submitted: the submitted version can no longer be approved"
-          : s.eligible.length
-            ? `can be given by ${s.eligible.join(", ")}`
-            : s.blocked_by || "nobody can give it yet";
-    rows.push({ what: (STEP_TITLE[s.step] ?? (() => s.what))(kind), state, line, step: s.step, ...(state === "failed" ? { word: "changed" } : {}) });
+        : now.line || (s.eligible.length ? `can be given by ${s.eligible.join(", ")}` : s.blocked_by || "nobody can give it yet");
+    rows.push({ what: (STEP_TITLE[s.step] ?? (() => s.what))(kind), state: now.state, line, step: s.step, ...(now.word ? { word: now.word } : {}) });
   }
   return rows;
 }
@@ -803,11 +826,11 @@ export function bundleProgress(kind: Kind, b: BundleRead, by: Record<string, str
 /** Whether every done step of a bundle already says who took it, so the register need not be read for it (one round trip fewer). */
 export const bundleSaysWho = (b: BundleRead): boolean => b.steps.every((s) => s.state !== "approved" || Boolean(s.by));
 
-/** The steps still waiting, as actions for the signed-in person. */
+/** The steps still waiting, as actions for the signed-in person: one sent back for changes waits too, and its approver may still answer it. */
 export function bundleActions(kind: Kind, b: BundleRead, me: string): BundleAction[] {
   const mine = me.toLowerCase();
   return b.steps
-    .filter((s) => s.state === "awaiting")
+    .filter((s) => stepNow(s).state === "waiting")
     .map((s) => {
       const barred = mine && s.not.some((n) => (n || "").toLowerCase() === mine) ? "You proposed this, so someone else approves it" : "";
       const changeKind = s.step === "use_case_approval" ? "use_case" : s.step === "workload_approval" ? "workload" : "";

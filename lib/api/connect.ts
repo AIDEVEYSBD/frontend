@@ -96,7 +96,7 @@ export interface ConnectPage {
   /** Who registers its sign-in and can run Test sign-in: its team can do neither. */
   access_admins: Who;
   signin_unread: boolean;
-  approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null; /** Its calls are refused until it is approved. */ enforced?: boolean } | null;
+  approval: { state: "approved" | "awaiting" | "rejected"; since: string | null; approvers: Who | null; /** Who approved or rejected it. */ by?: string | null; /** Why it was rejected. */ reason?: string | null; /** Its calls are refused until it is approved. */ enforced?: boolean } | null;
   owed: OwedItem[];
   /** What the items come to. `stops` counts only what keeps it from working; `last_at` is the last call Saros answered it. */
   standing: Standing;

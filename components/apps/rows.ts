@@ -232,7 +232,7 @@ export function rowsFor(rows: readonly AppRow[], f: Filter, query = "", held: Re
   const q = query.trim().toLowerCase();
   return rows.filter((r) => {
     if (f === "retired") return false; // not among the live registers' rows: components/apps/retired-names.tsx lists them
-    if (f === "approval" && !waitingApproval(r)) return false;
+    if (f === "approval" && (!waitingApproval(r) || r.register?.approval?.state === "rejected")) return false; // a rejected one waits for nobody
     if (f === "acceptance" && !waitingAcceptance(r)) return false;
     if (f === "blocked" && !isBlocked(r)) return false;
     if (f === "paused" && !held?.[r.id]) return false;

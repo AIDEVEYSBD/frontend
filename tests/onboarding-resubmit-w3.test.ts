@@ -50,7 +50,7 @@ describe("edit and resubmit (W3-onboarding-A-02)", () => {
       sent.push({ method: String(init?.method), url: String(input), body: JSON.parse(String(init?.body)) });
       return new Response(JSON.stringify({ agent: { ...AGENT, grants: ["finding.record"], policy_digest: "sha256:new" } }), { status: 200, headers: { "content-type": "application/json", "x-request-id": "r" } });
     }));
-    expect(await resubmit(d, [], { base: read, kept: [], useCase: null, useCaseClasses: [], workloadWaiting: true })).toEqual({ digest: "sha256:new", useCase: "none", useCaseError: "" });
+    expect(await resubmit(d, [], { base: read, kept: [], useCase: null, useCaseClasses: [], workloadWaiting: true })).toEqual({ digest: "sha256:new", approval: expect.any(String), useCase: "none", useCaseError: "" });
     expect(sent).toHaveLength(1);
     expect(sent[0].method).toBe("PATCH");
     expect(sent[0].url).toMatch(/\/api\/attached$/);
