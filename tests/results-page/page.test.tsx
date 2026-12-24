@@ -108,6 +108,7 @@ describe("what it says of a run", () => {
   it("says what it looked at, and when it wasn't checked to the end", () => {
     const text = draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ about: { key: "repository", label: "Repository", value: "https://git.example.test/demo/shop.git" }, checked: { state: "partial", cap: null } }) });
     expect(aboutText({ about: { key: "r", label: "R", value: "https://git.example.test/demo/shop.git" } })).toBe("git.example.test/demo/shop");
+    expect(aboutText({ about: { key: "engagement_id", label: "Engagement id", value: "87c9a8b1b08bf28133fd3f0872018681" } })).toBe("Engagement id 87c9a8b1");
     expect(text).toContain("not checked to the end");
     expect(draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record() })).not.toContain("not checked to the end");
   });
@@ -121,6 +122,12 @@ describe("what it says of a run", () => {
   it("shows why it failed, its kind and the run it belongs with", () => {
     const text = draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ state: "failed", labels: { kind: "dast", ids: {} } }, { error: { state: "sent", text: "It ended early." }, together: [{ ...ref("r2"), kind: null, by: "scan_id" }] }) });
     for (const word of ["failed", "dast", "It ended early.", "Related run"]) expect(text).toContain(word);
+  });
+  it("a hidden reason is only named on a run that failed or was stopped", () => {
+    const say = (state: ResultRun["state"]) => draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ state }, { error: { state: "hidden" } }) });
+    expect(say("failed")).toMatch(/see why it failed/);
+    expect(say("stopped")).toMatch(/see why it stopped/);
+    for (const state of ["finished", "going"] as const) expect(say(state)).not.toContain("see why it");
   });
   it("a run that goes on says that it refreshes", () => {
     const text = draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ state: "going" }) });

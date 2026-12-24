@@ -50,7 +50,8 @@ export function RunLine({ record, when = true, onRun }: { record: RunRecord; /**
       {record.error.state === "sent" && record.error.text && (
         <p role="note" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-err)", overflowWrap: "anywhere" }}>{record.error.text}</p>
       )}
-      {record.error.state === "hidden" && <p style={{ margin: 0, fontSize: 12.5, color: "var(--ar-text3)" }}>You can&rsquo;t see why it failed.</p>}
+      {/* The service says "hidden" for every run of a reader without the right, also where there is no error to hide. */}
+      {record.error.state === "hidden" && (r?.state === "failed" || r?.state === "stopped") && <p style={{ margin: 0, fontSize: 12.5, color: "var(--ar-text3)" }}>You can&rsquo;t see why it {r.state === "failed" ? "failed" : "stopped"}.</p>}
       {files && <Documents record={record} onClose={() => setFiles(false)} />}
     </div>
   );

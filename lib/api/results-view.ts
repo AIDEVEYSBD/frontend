@@ -373,7 +373,7 @@ function at(path: string, query: Query, filters: Filters = NO_FILTERS): string {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== false && v !== "") q.set(k, String(v));
   put(q, filters);
-  return `/api/results${path}${q.size ? `?${q}` : ""}`;
+  return q.size ? `${path}?${q}` : path;
 }
 
 /** Which findings: the same for shape, rows and export. */
@@ -385,33 +385,33 @@ export interface Selection {
 }
 const sel = (s: Selection): Query => ({ tool: s.tool, run: s.run, tests: s.tests && "true" });
 
-export const toolsPath = (tests: boolean): string => at("/tools", { tests: tests && "true" });
+export const toolsPath = (tests: boolean): string => at("/api/results/tools", { tests: tests && "true" });
 
 export const readRuns = (a: { tool: string; tests: boolean; state?: RunState | ""; from?: string; to?: string; cursor?: string | null; limit?: number }, o?: Opts) =>
-  getJson<RunPage>(at("/runs", { tool: a.tool, state: a.state, from: a.from, to: a.to, cursor: a.cursor, limit: a.limit, tests: a.tests && "true" }), o);
+  getJson<RunPage>(at("/api/results/runs", { tool: a.tool, state: a.state, from: a.from, to: a.to, cursor: a.cursor, limit: a.limit, tests: a.tests && "true" }), o);
 
 /** One run whole; 404 when there is none, or it isn't this person's to see. */
-export const runPath = (tool: string, run: string, tests: boolean): string => at("/run", { tool, run, tests: tests && "true" });
+export const runPath = (tool: string, run: string, tests: boolean): string => at("/api/results/run", { tool, run, tests: tests && "true" });
 export const readRunRecord = (tool: string, run: string, tests: boolean, o?: Opts) => getJson<RunRecord>(runPath(tool, run, tests), o);
 
 /** When the tool, run or filters change; not when paging or sorting. */
-export const readShape = (s: Selection, o?: Opts) => getJson<Shape>(at("/shape", sel(s), s.filters), o);
+export const readShape = (s: Selection, o?: Opts) => getJson<Shape>(at("/api/results/shape", sel(s), s.filters), o);
 export const readRows = (s: Selection, a: { sort?: string; page?: number; limit?: number }, o?: Opts) =>
-  getJson<RowPage>(at("/rows", { ...sel(s), sort: a.sort, page: a.page, limit: a.limit }, s.filters), o);
+  getJson<RowPage>(at("/api/results/rows", { ...sel(s), sort: a.sort, page: a.page, limit: a.limit }, s.filters), o);
 /** One finding, nothing cut. */
-export const readOne = (tool: string, id: string, tests: boolean, o?: Opts) => getJson<unknown>(at("/finding", { tool, id, tests: tests && "true" }), o);
+export const readOne = (tool: string, id: string, tests: boolean, o?: Opts) => getJson<unknown>(at("/api/results/finding", { tool, id, tests: tests && "true" }), o);
 /** Every row of the selection, as a file. */
 export const exportResults = (s: Selection, a: { sort?: string; format: "csv" | "json" }, o?: Opts): Promise<Download> =>
-  getBlob(at("/export", { ...sel(s), sort: a.sort, format: a.format }, s.filters), o);
+  getBlob(at("/api/results/export", { ...sel(s), sort: a.sort, format: a.format }, s.filters), o);
 
 type HistoryAsk = { tool: string; tests: boolean; state?: RunState | ""; filters: Filters };
 const hist = (a: HistoryAsk): Query => ({ tool: a.tool, state: a.state, tests: a.tests && "true" });
 export const readHistory = (a: HistoryAsk & { cursor?: string | null; limit?: number }, o?: Opts) =>
-  getJson<HistoryPage>(at("/history", { ...hist(a), cursor: a.cursor, limit: a.limit }, a.filters), o);
-export const exportHistory = (a: HistoryAsk, format: "csv" | "json", o?: Opts): Promise<Download> => getBlob(at("/history/export", { ...hist(a), format }, a.filters), o);
+  getJson<HistoryPage>(at("/api/results/history", { ...hist(a), cursor: a.cursor, limit: a.limit }, a.filters), o);
+export const exportHistory = (a: HistoryAsk, format: "csv" | "json", o?: Opts): Promise<Download> => getBlob(at("/api/results/history/export", { ...hist(a), format }, a.filters), o);
 export const readChanges = (a: { tool: string; run: string; tests: boolean; against?: string; change?: Change; sort?: string; page?: number; limit?: number; filters: Filters }, o?: Opts) =>
-  getJson<ChangePage>(at("/history/changes", { tool: a.tool, run: a.run, against: a.against, change: a.change, sort: a.sort, page: a.page, limit: a.limit, tests: a.tests && "true" }, a.filters), o);
-export const readFindingHistory = (tool: string, id: string, tests: boolean, o?: Opts) => getJson<FindingHistory>(at("/history/finding", { tool, id, tests: tests && "true" }), o);
+  getJson<ChangePage>(at("/api/results/history/changes", { tool: a.tool, run: a.run, against: a.against, change: a.change, sort: a.sort, page: a.page, limit: a.limit, tests: a.tests && "true" }, a.filters), o);
+export const readFindingHistory = (tool: string, id: string, tests: boolean, o?: Opts) => getJson<FindingHistory>(at("/api/results/history/finding", { tool, id, tests: tests && "true" }), o);
 
 /** What a failed read means to the reader: no right to results at all; no such tool or run, or not theirs; anything else. */
 export function refusalOf(e: unknown): "not_allowed" | "gone" | "failed" {
