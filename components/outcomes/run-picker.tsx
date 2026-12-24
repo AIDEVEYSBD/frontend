@@ -5,7 +5,7 @@ import { ALL_RUNS, NO_RUN, readRuns, type ResultRun, type ResultTool, type RunPa
 import { asApiError, isAbort } from "@/lib/api/http";
 import { Tag } from "../kit/meta";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
-import { Bone, Button, Chip, ChoiceRow, Icon, Segmented, TextField, onChoiceKeys } from "../kit/primitives";
+import { Bone, Button, Chip, ChoiceRow, Icon, SearchField, Segmented, TextField, onChoiceKeys } from "../kit/primitives";
 import { stamp } from "@/lib/when";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { wordText } from "./layout/words";
@@ -116,15 +116,22 @@ interface Held {
   error: string;
 }
 
-/** Every run of a tool: the service cuts by day and by how it ended, and pages, so five hundred are as quick as five. */
+/** Every run of a tool: the service searches, cuts by day and by how it ended, and pages, so five hundred are as quick as five. */
 export function RunDialog({ tool, run, tests, onClose, onPick }: { tool: ResultTool; run: string; tests: boolean; onClose: () => void; onPick: (id: string) => void }) {
   const id = useId();
   const [state, setState] = useState<RunState | "any">("any");
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  // Searches when the typing stops, not on every letter.
+  useEffect(() => {
+    const t = setTimeout(() => setQ(text.trim().slice(0, 200)), 300);
+    return () => clearTimeout(t);
+  }, [text]);
   const [days, setDays] = useState({ from: "", to: "" });
   const [held, setHeld] = useState<Held>({ key: "", page: null, error: "" });
   const [more, setMore] = useState({ busy: false, error: "" });
   const [tick, setTick] = useState(0);
-  const ask = useMemo(() => ({ tool: tool.id, tests, state: state === "any" ? ("" as const) : state, from: dayStart(days.from), to: dayEnd(days.to), limit: PAGE }), [tool.id, tests, state, days]);
+  const ask = useMemo(() => ({ tool: tool.id, tests, state: state === "any" ? ("" as const) : state, from: dayStart(days.from), to: dayEnd(days.to), q, limit: PAGE }), [tool.id, tests, state, days, q]);
   const key = JSON.stringify(ask);
   useEffect(() => {
     const ctl = new AbortController();
@@ -156,7 +163,7 @@ export function RunDialog({ tool, run, tests, onClose, onPick }: { tool: ResultT
       setMore({ busy: false, error: asApiError(e).text });
     }
   };
-  const any = state === "any" && !days.from && !days.to;
+  const any = state === "any" && !days.from && !days.to && !q;
   const runs = page?.runs ?? [];
   const outside = any && page?.outside_runs ? page.outside_runs : null;
   const keys = [...(any ? [ALL_RUNS] : []), ...(outside ? [NO_RUN] : []), ...runs.map((r) => r.id)];
@@ -167,6 +174,7 @@ export function RunDialog({ tool, run, tests, onClose, onPick }: { tool: ResultT
     <Dialog onClose={onClose} labelledBy={`${id}-t`} width={760} fill={720}>
       <DialogHead id={`${id}-t`} title={`Runs of ${tool.name}`} />
       <div style={{ padding: "12px 22px 0", display: "flex", flexWrap: "wrap", gap: "8px 14px", alignItems: "center" }}>
+        <SearchField value={text} onChange={setText} label="Search the runs" placeholder="Day, person or target" style={{ width: 220, maxWidth: "100%" }} />
         <Segmented label="How it ended" size="filter" bg="raised" options={STATES} value={state} onChange={setState} style={{ maxWidth: "100%", overflowX: "auto" }} />
         <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           <Day label="From" value={days.from} max={days.to} onChange={(from) => setDays((d) => ({ ...d, from }))} />
@@ -174,7 +182,7 @@ export function RunDialog({ tool, run, tests, onClose, onPick }: { tool: ResultT
         </span>
       </div>
       <span role="status" aria-live="polite" style={{ padding: "8px 22px 0", fontSize: 11.5, color: "var(--ar-text3)" }}>
-        {page ? `${page.total.toLocaleString("en-US")} run${page.total === 1 ? "" : "s"}${any ? "" : " match"}${page.runs_hidden ? " you can see. Some may be hidden from you." : ""}` : held.error ? "" : "Reading the runs"}
+        {page ? `${page.total.toLocaleString("en-US")} run${page.total === 1 ? "" : "s"}${any ? "" : page.total === 1 ? " matches" : " match"}${page.searched ? ` in the newest ${page.searched.toLocaleString("en-US")}` : ""}${page.runs_hidden ? ". Some may be hidden from you" : ""}` : held.error ? "" : "Reading the runs"}
       </span>
       <div id={`${id}-l`} style={{ margin: "10px 22px 0", border: "1px solid var(--ar-line)", borderRadius: 8, overflowY: "auto", overflowX: "hidden", flex: "1 1 auto", minHeight: 0 }}>
         {!page && !held.error && Array.from({ length: 8 }, (_, i) => <div key={i} style={{ padding: "11px 14px" }}><Bone h={26} delay={i * 60} /></div>)}

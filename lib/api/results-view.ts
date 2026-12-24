@@ -73,6 +73,8 @@ export interface RunPage {
   latest_finished: string | null;
   outside_runs: { findings: number | null; documents: number | null } | null;
   runs_hidden?: boolean;
+  /** Only when a search looked through the newest runs and the tool has more. */
+  searched?: number;
 }
 
 /** How a field's values are drawn; one this console doesn't know is drawn as text. */
@@ -387,8 +389,8 @@ const sel = (s: Selection): Query => ({ tool: s.tool, run: s.run, tests: s.tests
 
 export const toolsPath = (tests: boolean): string => at("/api/results/tools", { tests: tests && "true" });
 
-export const readRuns = (a: { tool: string; tests: boolean; state?: RunState | ""; from?: string; to?: string; cursor?: string | null; limit?: number }, o?: Opts) =>
-  getJson<RunPage>(at("/api/results/runs", { tool: a.tool, state: a.state, from: a.from, to: a.to, cursor: a.cursor, limit: a.limit, tests: a.tests && "true" }), o);
+export const readRuns = (a: { tool: string; tests: boolean; state?: RunState | ""; from?: string; to?: string; /** Every word must be in what the list shows of a run. */ q?: string; cursor?: string | null; limit?: number }, o?: Opts) =>
+  getJson<RunPage>(at("/api/results/runs", { tool: a.tool, state: a.state, from: a.from, to: a.to, q: a.q, cursor: a.cursor, limit: a.limit, tests: a.tests && "true" }), o);
 
 /** One run whole; 404 when there is none, or it isn't this person's to see. */
 export const runPath = (tool: string, run: string, tests: boolean): string => at("/api/results/run", { tool, run, tests: tests && "true" });

@@ -21,7 +21,7 @@ vi.mock("@/components/outcomes/layout", () => ({ ResultsLayout: (p: Record<strin
 vi.mock("@/components/outcomes/history", () => ({ ResultsHistory: (p: Record<string, unknown>) => (at.drawn.push(p), "HISTORY") }));
 
 import { ApiError } from "@/lib/api/http";
-import { placeOf, refusalOf, searchOf, whereOf, whereText, type ResultRun, type ResultTool, type RunRecord } from "@/lib/api/results-view";
+import { placeOf, readRuns, refusalOf, searchOf, whereOf, whereText, type ResultRun, type ResultTool, type RunRecord } from "@/lib/api/results-view";
 import { ResultsPage } from "@/components/outcomes/page";
 import { aboutText, findingsText, offerOf, openingRun, openingTool, sentText, startedText, stateOf, tookText } from "@/components/outcomes/page-words";
 import { dayEnd, dayStart } from "@/components/outcomes/run-picker";
@@ -44,6 +44,16 @@ describe("the address", () => {
     expect(searchOf(placeOf(text))).toBe(text);
     expect(whereOf("detail.url:is:https://a.test")).toEqual({ key: "detail.url", op: "is", value: "https://a.test" });
     expect(whereText({ key: "k", op: "unset", value: "" })).toBe("k:unset:");
+  });
+  it("searches a tool's runs at the service, together with the state and the days", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => (asked.push(String(url)), new Response(JSON.stringify({ runs: [] }), { headers: { "content-type": "application/json" } })));
+    await readRuns({ tool: "scanner", tests: false, q: "24 dec shop", state: "failed" });
+    await readRuns({ tool: "scanner", tests: false, q: "" });
+    vi.unstubAllGlobals();
+    expect(new URL(asked[0], "http://t.test").searchParams.get("q")).toBe("24 dec shop");
+    expect(asked[0]).toContain("state=failed");
+    expect(asked[1]).not.toContain("q=");
   });
   it("drops a filter that isn't one, and keeps no run in the history", () => {
     expect(placeOf("where=nonsense&where=a:is:b").filters.where).toEqual(["a:is:b"]);

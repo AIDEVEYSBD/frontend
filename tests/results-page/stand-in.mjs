@@ -174,9 +174,11 @@ const RESULTS = {
   },
   "/runs": (q, t) => {
     const states = (q.get("state") ?? "").split(",").filter(Boolean);
-    const all = RUNS[t.id].filter((r) => (!states.length || states.includes(r.state)) && (!q.get("from") || r.at >= q.get("from")) && (!q.get("to") || r.at <= q.get("to")));
+    let all = RUNS[t.id].filter((r) => (!states.length || states.includes(r.state)) && (!q.get("from") || r.at >= q.get("from")) && (!q.get("to") || r.at <= q.get("to")));
     const from = Number(q.get("cursor") ?? 0);
     const limit = Number(q.get("limit") ?? 50);
+    const words = (q.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) all = all.filter((r) => { const said = [r.id, r.state === "going" ? "still going" : r.state, r.started_by?.name, r.about?.value, new Date(r.at).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", dateStyle: "long", timeStyle: "short" })].join(" ").toLowerCase(); return words.every((w) => said.includes(w)); });
     return { body: { tool: refTool(t), runs: all.slice(from, from + limit), total: all.length, next: from + limit < all.length ? String(from + limit) : null, latest_finished: finished(t.id).id, outside_runs: null } };
   },
   "/run": (q, t) => {
