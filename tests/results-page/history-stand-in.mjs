@@ -21,7 +21,7 @@ const runsOf = async (tool) => (await get("/api/results/runs", [["tool", tool], 
 const whole = (r) => r.state === "finished" && r.findings;
 
 async function compared(tool, run, runs, more) {
-  const before = runs.find((r) => r.at < run.at && whole(r));
+  const before = runs.find((r) => r.at < run.at && whole(r) && r.about?.value === run.about?.value);
   if (!before) return { before: null, kinds: {} };
   const [now, old] = [await rowsOf(tool, run.id, more), await rowsOf(tool, before.id, more)];
   const has = (l) => new Set(l.map((r) => r.id));
@@ -31,7 +31,6 @@ async function compared(tool, run, runs, more) {
   return { before, kinds: { new: now.filter((r) => !o.has(r.id)), still: now.filter((r) => o.has(r.id) && !fixed.includes(r)), [whole(run) ? "not_seen" : "not_checked"]: gone, ...(tool === "web-tester" ? { said_fixed: fixed } : {}) } };
 }
 const numbers = (kinds) => ({ ...Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.length])), ...(kinds.said_fixed ? {} : { said_fixed: null }) });
-const about = { key: "repository", label: "Repository", value: "https://git.example.com/demo/shop.git" };
 
 const DOORS = {
   "/api/results/history": async (q, tool) => {
@@ -44,7 +43,7 @@ const DOORS = {
       for (const x of all ?? []) if (x.fields.severity) by[x.fields.severity] = (by[x.fields.severity] ?? 0) + 1;
       const c = before && { against: { id: before.id, at: before.at }, ...numbers(kinds) };
       const back = (kinds.new ?? []).filter((x) => x.seen.first < r.at).length;
-      const base = { ...r, ...(tool === "code-scanner" ? { about } : {}), ...(all ? { findings: all.length || null, by_severity: all.length ? by : null } : {}), changes: null, no_changes: undefined };
+      const base = { ...r, ...(all ? { findings: all.length || null, by_severity: all.length ? by : null } : {}), changes: null, no_changes: undefined };
       if (!before) return { ...base, no_changes: whole(r) ? "first" : "not_finished" };
       if (whole(r)) return { ...base, changes: { ...c, ...(back ? { back } : {}) } };
       return { ...base, no_changes: r.state === "finished" ? "said_nothing" : "not_finished", so_far: c };
@@ -64,9 +63,10 @@ const DOORS = {
     const runs = await runsOf(tool);
     const row = (await rowsOf(tool, "all")).find((r) => r.id === q.get("id"));
     if (!row) return { status: 404, body: { error: "There is no such finding, or it isn't yours to see." } };
-    const near = runs.filter((r) => r.at >= row.seen.first);
-    const seen = [];
-    for (const r of near) if ((await rowsOf(tool, r.id)).some((x) => x.id === row.id)) seen.push(r);
+    const target = runs.find((r) => r.at === row.seen.last)?.about?.value;
+    const near = runs.filter((r) => r.at >= row.seen.first && r.about?.value === target);
+    const saw = await Promise.all(near.map(async (r) => (await rowsOf(tool, r.id)).some((x) => x.id === row.id)));
+    const seen = near.filter((_, i) => saw[i]);
     const not = near.filter((r) => !seen.includes(r));
     const ref = ({ id, at }) => ({ id, at });
     return { status: 200, body: { finding: row, first: row.seen.first, last: row.seen.last, runs_seen: row.seen.runs, runs: seen.map((r) => ({ ...ref(r), state: r.state, filing: row.id, severity: row.fields.severity ?? null })), outside_runs: 0, not_seen_in: not.filter(whole).map(ref), not_checked_in: not.filter((r) => !whole(r)).map(ref) } };

@@ -10,3 +10,6 @@
 .ar .orh-n:hover { border-color: var(--ar-line-strong); background: var(--ar-hover); color: var(--ar-text); }
 .ar .orh-n:focus-visible { outline: 2px solid var(--ar-focus); outline-offset: 2px; }
 .ar .orh-busy { opacity: .6; transition: opacity 150ms 200ms; }
+/* A run in its modal: as tall for three findings as for three hundred, and its tabs stay in sight. */
+.ar .orh-inside { min-height: min(calc(88dvh - 150px), 830px); }
+.ar .orh-tabs { position: sticky; top: 0; z-index: 2; padding: 0 22px; background: var(--ar-surface); border-bottom: 1px solid var(--ar-line); }

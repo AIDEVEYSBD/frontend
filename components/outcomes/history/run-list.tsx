@@ -6,7 +6,7 @@ import { TableHead, TableRow } from "@/components/kit/primitives";
 import { Tag } from "@/components/kit/meta";
 import { PathText } from "@/components/kit/PathText";
 import { useViewport } from "@/components/kit/hooks";
-import { startedText, tookText } from "../page-words";
+import { aboutText, startedText, tookText } from "../page-words";
 import { StateChip } from "../run-picker";
 import type { ChangeKind, PastRun } from "./contract";
 import { BySeverity } from "./parts";
@@ -33,7 +33,7 @@ export function RunList({ runs, filtered, hidden, open, onOpen }: { runs: readon
                 <button type="button" className="orh-open" aria-haspopup="dialog" onClick={() => onOpen(r.id)}>
                   {stamp(r.at) || r.id}
                 </button>
-                {r.about && <span title={r.about.label} style={{ display: "block", marginTop: 2, fontFamily: "var(--ar-mono)", fontSize: 11, color: "var(--ar-text3)", overflowWrap: "anywhere" }}><PathText text={r.about.value.replace(/^https?:\/\//, "")} /></span>}
+                {r.about && <span title={r.about.label} style={{ display: "block", marginTop: 2, fontFamily: "var(--ar-mono)", fontSize: 11, color: "var(--ar-text3)", overflowWrap: "anywhere" }}><PathText text={aboutText(r)} /></span>}
               </span>
               <span style={{ display: "flex", flexWrap: "wrap", gap: "3px 8px", alignItems: "center" }}>
                 <StateChip r={r} />

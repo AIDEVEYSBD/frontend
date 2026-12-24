@@ -6,9 +6,10 @@ import type { ResultRow } from "@/lib/api/results-view";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/outcomes", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ prefetch() {}, push() {}, replace() {} }) }));
 
-import { changeWords, emptyRuns, foundText, severities, sightings, sumText } from "@/components/outcomes/history/words";
+import { changeWords, emptyRuns, foundText, severities, sightings, SIGHTED, sumText } from "@/components/outcomes/history/words";
 import { RunList } from "@/components/outcomes/history/run-list";
-import { FindingBody } from "@/components/outcomes/history/finding";
+import { FindingRuns } from "@/components/outcomes/history/finding";
+import { stamp } from "@/lib/when";
 import { FindingList } from "@/components/outcomes/history/finding-list";
 import { Notes } from "@/components/outcomes/history";
 
@@ -114,11 +115,10 @@ describe("one finding over its runs", () => {
     expect(sightings(seen).map((s) => [s.id, s.how])).toEqual([["r3", "seen"], ["r2", "not_checked"], ["r1", "not_seen"], ["r0", "not_checked"]]);
   });
 
-  it("says first and last seen, and only the fields the tool sent", () => {
-    const html = text(renderToStaticMarkup(createElement(FindingBody, { row, seen, shape: null, failed: "", onRetry() {}, onOpenRun() {} })));
-    expect(html).toContain("First seen 02 Dec 2026, 08:11 UTC, last 23 Dec 2026, 14:58 UTC, in 6 runs.");
-    expect(html).toContain("app/search.py");
-    expect(html).not.toMatch(/recommendation|confidence/i);
+  it("lists the runs that saw it, didn't see it, or can't say", () => {
+    const html = text(renderToStaticMarkup(createElement(FindingRuns, { seen, failed: "", onRetry() {}, onOpenRun() {} })));
+    for (const s of sightings(seen).slice(0, 8)) expect(html).toContain(`${stamp(s.at)} ${SIGHTED[s.how]}`);
+    expect(html).not.toMatch(/fixed/i);
   });
 
   it("the list has no severity column when the tool sent none", () => {

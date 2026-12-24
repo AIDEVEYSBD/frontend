@@ -37,9 +37,6 @@ export interface Compared extends Counts {
 
 export interface PastRun extends Omit<HistoryRun, "changes" | "no_changes" | "so_far"> {
   changes: Compared | null;
-  /** What it looked at, as the tool said it; null when it didn't say, or when that is hidden. */
-  about?: { key: string; label: string; value: string } | null;
-  checked?: { state: "partial" | "cap" | "whole" | "not_said" | "hidden"; cap: number | null };
   /** A run that didn't finish or isn't whole: what it found until then. */
   so_far?: Compared;
   no_changes?: string;

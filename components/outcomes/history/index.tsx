@@ -9,7 +9,7 @@ import { useToast } from "@/components/kit/Toast";
 import { FilterPick, Popup } from "../layout/filter-pick";
 import { FilterBar } from "../layout/filters";
 import { exportPast, outsideOf, readPast, type ChangeKind, type PastRuns } from "./contract";
-import { FindingModal } from "./finding";
+import { PastFinding } from "./finding";
 import { FindingList } from "./finding-list";
 import { Empty, Line, RowBones } from "./parts";
 import { RunList } from "./run-list";
@@ -100,7 +100,7 @@ export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open,
         <Pagination paged={{ page: found.data.page, pages: found.data.pages, total: found.data.matching, from: (found.data.page - 1) * found.data.limit + 1, to: Math.min(found.data.matching, found.data.page * found.data.limit) }} onPage={(page) => setPaging({ ...at, page })} noun="findings" />
       )}
       {open && <RunModal tool={tool} tests={tests} refresh={refresh} run={open} change={asked?.change ?? null} start={asked?.filters ?? NO_FILTERS} shape={shape.data} onOpen={(run) => (run ? openRun(run) : (setWant(null), onOpen(null)))} />}
-      {finding && !open && <FindingModal tool={tool.id} tests={tests} row={finding} shape={shape.data} onClose={() => setFinding(null)} onOpenRun={(run) => (setFinding(null), openRun(run))} />}
+      {finding && !open && <PastFinding key={finding.id} tool={tool.id} tests={tests} row={finding} shape={shape.data} onClose={() => setFinding(null)} onChanged={found.again} onOpenRun={(run) => (setFinding(null), openRun(run))} />}
     </div>
   );
 }

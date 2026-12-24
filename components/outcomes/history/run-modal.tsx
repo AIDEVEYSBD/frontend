@@ -1,17 +1,19 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import { NO_FILTERS, readRunRecord, refusalOf, whereOf, type Filters, type ResultRow, type ResultsHistoryProps, type Shape } from "@/lib/api/results-view";
+import { useId, useState } from "react";
+import { NO_FILTERS, readRunRecord, refusalOf, whereOf, type Filters, type ResultRow, type ResultsHistoryProps, type RunRecord, type Shape } from "@/lib/api/results-view";
 import { stamp } from "@/lib/when";
-import { Dialog } from "@/components/kit/Dialog";
+import type { ApiError } from "@/lib/api/http";
+import { DrillModal } from "@/components/drill";
 import { DrawerTabs, type DrawerTab } from "@/components/kit/Drawer";
 import { Pagination } from "@/components/kit/Pagination";
-import { Bone, Button, Card, Chevron, CloseButton } from "@/components/kit/primitives";
+import { Button, Card, Chevron } from "@/components/kit/primitives";
 import { ResultsLayout } from "../layout";
 import { filterText } from "../layout/filters";
 import { RunLine } from "../page-run";
+import { aboutText } from "../page-words";
 import { readChanged, type ChangeKind, type ChangedRows } from "./contract";
-import { FindingModal } from "./finding";
+import { PastFinding } from "./finding";
 import { FindingList } from "./finding-list";
 import { Empty, Line, RowBones } from "./parts";
 import { useRead } from "./use-read";
@@ -31,62 +33,75 @@ interface Props extends Pick<ResultsHistoryProps, "tool" | "tests" | "refresh" |
 
 /** One past run over the history: everything it sent, and what changed since the run it is compared with. */
 export function RunModal(props: Props) {
-  const id = useId();
-  // The dialog stays while Earlier and Later change the run in it.
+  const { tool, tests, refresh, run, onOpen } = props;
+  const read = useRead(`${tool.id} ${run} ${tests}`, refresh, (o) => readRunRecord(tool.id, run, tests, o));
+  // Never the run before under the name of this one.
+  const record = read.busy ? null : read.data;
+  const at = record?.run ? `Run of ${stamp(record.run.at)}` : "Past run";
+  const [earlier, later] = [record?.previous, record?.next];
+  // The dialog stays while Earlier and Later change the run in it. It is the console's DrillModal, so that a finding or a
+  // document opened from the results lies above it.
   return (
-    <Dialog onClose={() => props.onOpen(null)} labelledBy={`${id}-t`} width={1180} fill={880}>
-      <Inside key={`${props.run} ${props.change ?? ""}`} id={id} {...props} />
-    </Dialog>
+    <DrillModal
+      title={at}
+      subtitle={[tool.name, record?.run ? aboutText(record.run) : ""].filter(Boolean).join(" · ")}
+      onClose={() => onOpen(null)}
+      foot={
+        <>
+          <Button h={32} disabled={!earlier} onClick={() => earlier && onOpen(earlier)}><Chevron dir="left" /> Earlier run</Button>
+          <Button h={32} disabled={!later} onClick={() => later && onOpen(later)}>Later run <Chevron /></Button>
+        </>
+      }
+    >
+      <Inside key={`${run} ${props.change ?? ""}`} {...props} record={record} error={read.error} onRetry={read.again} />
+    </DrillModal>
   );
 }
 
-function Inside({ id, tool, tests, refresh, run, change, start, shape, onOpen }: Props & { id: string }) {
+function Inside({ tool, tests, refresh, run, change, start, shape, onOpen, record, error, onRetry }: Props & { record: RunRecord | null; error: ApiError | null; onRetry: () => void }) {
+  const id = useId();
   const [tab, setTab] = useState<Tab>(change ?? "all");
   const [filters, setFilters] = useState<Filters>(start);
   const [page, setPage] = useState(1);
   const [finding, setFinding] = useState<ResultRow | null>(null);
-  const record = useRead(`${tool.id} ${run} ${tests}`, refresh, (o) => readRunRecord(tool.id, run, tests, o));
   const asked: ChangeKind = tab === "all" ? "new" : tab;
   const at = tab === "all" ? 1 : page;
   const changed = useRead(JSON.stringify([tool.id, run, tests, asked, at, filters.where, filters.q]), refresh, async (o) => ({ asked, page: await readChanged({ tool: tool.id, run, tests, change: asked, page: at, limit: PER, filters: { ...filters, from: "", to: "" } }, o) }));
 
-  const about = record.data?.run ?? null;
   const got = changed.data?.page ?? null;
   const counts = pieces(got?.counts);
   const kinds = counts.map((c) => c.kind);
   const tabs: DrawerTab<Tab>[] = [{ id: "all", label: "Results" }, ...counts.map((c) => ({ id: c.kind, label: changeText(c.kind, c.n) }))];
   // The clicked change keeps its tab while it is read, and when the filters leave nothing in it.
-  if (tab !== "all" && !kinds.includes(tab)) tabs.push({ id: tab, label: changeText(tab, 0) });
+  if (tab !== "all" && !kinds.includes(tab)) tabs.push({ id: tab, label: got ? changeText(tab, 0) : "Reading" });
   const turn = (t: Tab) => (setTab(t), setPage(1));
-  const refused = record.error ? refusalOf(record.error) : null;
 
+  if (!record) {
+    const why = error ? refusalOf(error) : null;
+    return (
+      <div className="orh-inside">
+        {!why ? (
+          <RowBones label="Reading the run" />
+        ) : (
+          <Empty bare title={why === "gone" ? "This run can't be opened" : why === "not_allowed" ? "You can't read results" : "The run could not be read"} line={why === "gone" ? "It doesn't exist, or it isn't yours to see." : why === "not_allowed" ? "Your roles in Saros don't include it." : error!.text} onRetry={why === "failed" ? onRetry : undefined} />
+        )}
+      </div>
+    );
+  }
   return (
-    <>
-      <div style={{ flex: "none", padding: "18px 22px 0", borderBottom: "1px solid var(--ar-line)", display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--ar-text3)", overflowWrap: "anywhere" }}>{tool.name}</div>
-            <h2 id={`${id}-t`} style={{ margin: "4px 0 0", fontSize: 17, fontWeight: 600, lineHeight: 1.3 }}>{about ? `Run of ${stamp(about.at)}` : "Past run"}</h2>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Button h={30} disabled={!record.data?.previous} onClick={() => record.data?.previous && onOpen(record.data.previous)}><Chevron dir="left" /> Earlier</Button>
-            <Button h={30} disabled={!record.data?.next} onClick={() => record.data?.next && onOpen(record.data.next)}>Later <Chevron /></Button>
-            <CloseButton onClick={() => onOpen(null)} label="Close the run" />
-          </div>
-        </div>
-        {record.data && <RunLine record={record.data} when={false} />}
-        {!record.data && !record.error && <Bone size={13} width="50%" />}
-        {record.error && record.data && <Line tone="err">The run could not be read again. {record.error.text}</Line>}
-        {!refused || record.data ? <Against got={got} about={about} /> : null}
+    <div className="orh-inside">
+      <div style={{ padding: "16px 22px 12px", display: "flex", flexDirection: "column", gap: 10 }}>
+        <RunLine record={record} when={false} onRun={onOpen} />
+        {error && <Line tone="err">The run could not be read again. {error.text}</Line>}
+        <Against got={got} about={record.run} />
+      </div>
+      <div className="orh-tabs">
         <DrawerTabs label="What to show of this run" tabs={tabs} value={tab} onChange={turn} idBase={id} />
       </div>
-      <Panel id={id} tab={tab} own={tab === "all" && Boolean(record.data)}>
-        {refused && !record.data ? (
-          <Empty bare title={refused === "gone" ? "This run can't be opened" : refused === "not_allowed" ? "You can't read results" : "The run could not be read"} line={refused === "gone" ? "It doesn't exist, or it isn't yours to see." : refused === "not_allowed" ? "Your roles in Saros don't include it." : record.error!.text} onRetry={refused === "failed" ? record.again : undefined} />
-        ) : !record.data ? (
-          <RowBones label="Reading the run" />
-        ) : tab === "all" ? (
-          <ResultsLayout tool={tool} run={run} record={record.data} filters={filters} onFilters={setFilters} tests={tests} refresh={refresh} inModal />
+      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`} tabIndex={0} style={{ padding: tab === "all" ? 0 : "16px 22px 22px" }}>
+        {tab === "all" ? (
+          // It brings its own margins.
+          <ResultsLayout tool={tool} run={run} record={record} filters={filters} onFilters={setFilters} tests={tests} refresh={refresh} inModal />
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <Line>{MEANS[tab]}</Line>
@@ -112,17 +127,8 @@ function Inside({ id, tool, tests, refresh, run, change, start, shape, onOpen }:
             {got && changed.data?.asked === tab && got.pages > 1 && <Pagination paged={{ page: got.page, pages: got.pages, total: got.matching, from: (got.page - 1) * got.limit + 1, to: Math.min(got.matching, got.page * got.limit) }} onPage={setPage} noun="findings" />}
           </div>
         )}
-      </Panel>
-      {finding && <FindingModal tool={tool.id} tests={tests} row={finding} shape={shape} onClose={() => setFinding(null)} onOpenRun={(r) => (setFinding(null), r === run ? turn("all") : onOpen(r))} />}
-    </>
-  );
-}
-
-/** The scrolling part under the tabs. The results bring their own margins (`own`). */
-function Panel({ id, tab, own, children }: { id: string; tab: string; own: boolean; children: ReactNode }) {
-  return (
-    <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`} tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: own ? 0 : "16px 22px 22px" }}>
-      {children}
+      </div>
+      {finding && <PastFinding key={finding.id} tool={tool.id} tests={tests} row={finding} shape={shape} onClose={() => setFinding(null)} onChanged={changed.again} onOpenRun={(r) => (setFinding(null), r === run ? turn("all") : onOpen(r))} />}
     </div>
   );
 }
