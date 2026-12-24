@@ -243,8 +243,8 @@ export interface Submitted {
   bundleId: string | null;
   /** Whether the workload's approval step is already approved (the second-person control is off). */
   approvedNow: boolean;
-  /** Whether its use case's own approval (a new one's, or its place in a joined one) is still to be given. */
-  useCaseWaits: boolean;
+  /** What of its use case is still to be approved: a new use case itself, or its place in one it joined; "" when nothing is. */
+  useCaseWaits: "" | "case" | "place";
 }
 
 /** One approval the bundle's plan names, with who can give it (`steps` of the dry run). */
@@ -297,7 +297,7 @@ export async function checkAppGateAt(d: Draft, presets: Preset[], clientKey: str
   }
 }
 
-const failedWith = (d: Draft, message: string): Submitted => ({ kind: d.kind, workload: "", created: [], failed: { what: "Submit the bundle", message }, key: null, keyShown: null, bundleId: null, approvedNow: false, useCaseWaits: false });
+const failedWith = (d: Draft, message: string): Submitted => ({ kind: d.kind, workload: "", created: [], failed: { what: "Submit the bundle", message }, key: null, keyShown: null, bundleId: null, approvedNow: false, useCaseWaits: "" });
 
 /**
  * Submit the draft as one bundle (one transaction: everything is written or nothing). `clientKey` makes a retry, even
@@ -312,12 +312,12 @@ export async function submit(d: Draft, presets: Preset[], clientKey: string): Pr
   }
   const plan = planOf(body);
   if (!plan.valid && plan.problems.length) return failedWith(d, plan.problems.map((p) => `${p.field}: ${p.error}`).join("; "));
-  const out: Submitted = { kind: d.kind, workload: str(body.workload_id), created: [], failed: null, key: str(body.key) || null, keyShown: null, bundleId: str(body.bundle_id) || null, approvedNow: false, useCaseWaits: false };
+  const out: Submitted = { kind: d.kind, workload: str(body.workload_id), created: [], failed: null, key: str(body.key) || null, keyShown: null, bundleId: str(body.bundle_id) || null, approvedNow: false, useCaseWaits: "" };
   out.keyShown = out.key ? null : str(body.key_shown) || null;
   const steps = list(body.steps).map(rec);
   const given = (step: string) => rec(steps.find((s) => s.step === step)).state === "approved";
   out.approvedNow = given("workload_approval");
-  out.useCaseWaits = Boolean(str(body.use_case_id)) && !given(d.useCase ? "use_case_binding_approval" : "use_case_approval");
+  if (str(body.use_case_id) && !given(d.useCase ? "use_case_binding_approval" : "use_case_approval")) out.useCaseWaits = d.useCase ? "place" : "case";
   const noun = d.kind === "agent" ? "Agent" : "Application";
   out.created.push({ what: out.approvedNow ? noun : `${noun} (awaiting approval)`, id: out.workload });
   if (str(body.use_case_id)) out.created.push({ what: `Use case${d.useCase ? " (joined)" : ""}${out.useCaseWaits ? " (awaiting approval)" : ""}`, id: str(body.use_case_id) });

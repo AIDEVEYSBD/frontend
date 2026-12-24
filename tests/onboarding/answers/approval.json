@@ -1,0 +1,1987 @@
+{
+ "added": {
+  "on_new": {
+   "bundle_id": "ob-e48f808ff2ae",
+   "client_key": "wizard-b3f90265-ddeb-4fb8-bacb-0d0b9dce205d",
+   "digest": "sha256:5249edaeedf2a7712898630c20a00f89a37798a21b768e05f8a16396a1848c89",
+   "workload_id": "app-353fa49e1436",
+   "use_case_id": "uc-b1c1c59df4a6",
+   "proposed_by": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "kind": "person"
+   },
+   "created_at": "2026-12-24T08:58:36.494Z",
+   "state": "awaiting_approval",
+   "workload_state": "proposed",
+   "steps": [
+    {
+     "step": "workload_approval",
+     "what": "approve the application 'app-353fa49e1436' at its policy digest sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+     "permission": "configure",
+     "second_person": true,
+     "not": [
+      "admin@example.com"
+     ],
+     "eligible": [
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/workloads/register/app-353fa49e1436/approve",
+     "body": {
+      "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    },
+    {
+     "step": "use_case_approval",
+     "what": "approve the use case 'chat-one'",
+     "permission": "approve",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "PATCH /api/use-cases/uc-b1c1c59df4a6",
+     "body": {
+      "state": "approved"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    }
+   ],
+   "key_prefix": "afapp_00000000",
+   "dry_run": false,
+   "replayed": false,
+   "key": "[key]",
+   "note": "This is the only time the key is shown. A resend of the same bundle with the same client_key answers without it."
+  },
+  "on_joined": {
+   "bundle_id": "ob-867b808c93b1",
+   "client_key": "wizard-b36ddd00-25fb-4bb1-9e62-d9572ea4562a",
+   "digest": "sha256:d7f5f5910b9e89e9d1d8d76ed68c698e5b9bc5795398d3c23955f695e11e215f",
+   "workload_id": "app-d828dd797b95",
+   "use_case_id": "uc-b1c1c59df4a6",
+   "proposed_by": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "kind": "person"
+   },
+   "created_at": "2026-12-24T08:59:28.921Z",
+   "state": "awaiting_approval",
+   "workload_state": "proposed",
+   "steps": [
+    {
+     "step": "workload_approval",
+     "what": "approve the application 'app-d828dd797b95' at its policy digest sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+     "permission": "configure",
+     "second_person": true,
+     "not": [
+      "admin@example.com"
+     ],
+     "eligible": [
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/workloads/register/app-d828dd797b95/approve",
+     "body": {
+      "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    },
+    {
+     "step": "use_case_binding_approval",
+     "what": "approve binding 'app-d828dd797b95' to the registered use case 'chat-one'",
+     "permission": "approve",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/use-cases/uc-b1c1c59df4a6/workloads/app-d828dd797b95/approve",
+     "body": null,
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    }
+   ],
+   "key_prefix": "afapp_00000000",
+   "dry_run": false,
+   "replayed": false,
+   "key": "[key]",
+   "note": "This is the only time the key is shown. A resend of the same bundle with the same client_key answers without it."
+  },
+  "off_open": {
+   "bundle_id": "ob-ee0059854f47",
+   "client_key": "wizard-6d977878-10cd-4edf-a642-142110aaedcf",
+   "digest": "sha256:0bdbdf1289e9e9ff36d1ec516ac143739f93183fe8f2d0315096863bc61f9dcd",
+   "workload_id": "app-5fb6c9d71677",
+   "use_case_id": "uc-9d15a4414f08",
+   "proposed_by": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "kind": "person"
+   },
+   "created_at": "2026-12-24T08:55:58.648Z",
+   "state": "awaiting_approval",
+   "workload_state": "proposed",
+   "steps": [
+    {
+     "step": "workload_approval",
+     "what": "approve the application 'app-5fb6c9d71677' at its policy digest sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+     "permission": "configure",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/workloads/register/app-5fb6c9d71677/approve",
+     "body": {
+      "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    },
+    {
+     "step": "use_case_approval",
+     "what": "approve the use case 'solo-one'",
+     "permission": "approve",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "PATCH /api/use-cases/uc-9d15a4414f08",
+     "body": {
+      "state": "approved"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    }
+   ],
+   "key_prefix": "afapp_00000000",
+   "dry_run": false,
+   "replayed": false,
+   "key": "[key]",
+   "note": "This is the only time the key is shown. A resend of the same bundle with the same client_key answers without it."
+  },
+  "off_enforce": {
+   "bundle_id": "ob-de1c5488705c",
+   "client_key": "wizard-3780ed35-2a71-417c-8034-7727e4755deb",
+   "digest": "sha256:f0dcf1ba441589ec3dfb48d7f035f9761c0670d2a7cafeaa6ec529729529e2bc",
+   "workload_id": "app-ce4c75416e04",
+   "use_case_id": "uc-a5be87c2149d",
+   "proposed_by": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "kind": "person"
+   },
+   "created_at": "2026-12-24T08:56:15.493Z",
+   "state": "awaiting_approval",
+   "workload_state": "approved",
+   "steps": [
+    {
+     "step": "workload_approval",
+     "what": "approve the application 'app-ce4c75416e04' at its policy digest sha256:7fd9686fa15bd9b37abd0152ba8884e04271846f699603c839017d1507c02644",
+     "permission": "configure",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/workloads/register/app-ce4c75416e04/approve",
+     "body": {
+      "digest": "sha256:7fd9686fa15bd9b37abd0152ba8884e04271846f699603c839017d1507c02644"
+     },
+     "state": "approved",
+     "by": {
+      "sub": "person",
+      "email": "admin@example.com",
+      "name": "Admin"
+     },
+     "at": "2026-12-24T08:56:15.470Z"
+    },
+    {
+     "step": "use_case_approval",
+     "what": "approve the use case 'solo-two'",
+     "permission": "approve",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "PATCH /api/use-cases/uc-a5be87c2149d",
+     "body": {
+      "state": "approved"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    }
+   ],
+   "key_prefix": "afapp_00000000",
+   "dry_run": false,
+   "replayed": false,
+   "key": "[key]",
+   "note": "This is the only time the key is shown. A resend of the same bundle with the same client_key answers without it."
+  },
+  "off_joined": {
+   "bundle_id": "ob-224fd72d5575",
+   "client_key": "wizard-126a6600-8edd-40c3-9202-e89091e83a71",
+   "digest": "sha256:0711986f721e70a8020cf8e039fb12b6e5fa23cf8c3d6da79c0815f35b002ead",
+   "workload_id": "app-41b83fa352be",
+   "use_case_id": "uc-a5be87c2149d",
+   "proposed_by": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "kind": "person"
+   },
+   "created_at": "2026-12-24T08:56:51.519Z",
+   "state": "awaiting_approval",
+   "workload_state": "approved",
+   "steps": [
+    {
+     "step": "workload_approval",
+     "what": "approve the application 'app-41b83fa352be' at its policy digest sha256:7fd9686fa15bd9b37abd0152ba8884e04271846f699603c839017d1507c02644",
+     "permission": "configure",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/workloads/register/app-41b83fa352be/approve",
+     "body": {
+      "digest": "sha256:7fd9686fa15bd9b37abd0152ba8884e04271846f699603c839017d1507c02644"
+     },
+     "state": "approved",
+     "by": {
+      "sub": "person",
+      "email": "admin@example.com",
+      "name": "Admin"
+     },
+     "at": "2026-12-24T08:56:51.356Z"
+    },
+    {
+     "step": "use_case_binding_approval",
+     "what": "approve binding 'app-41b83fa352be' to the registered use case 'solo-two'",
+     "permission": "approve",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/use-cases/uc-a5be87c2149d/workloads/app-41b83fa352be/approve",
+     "body": null,
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    }
+   ],
+   "key_prefix": "afapp_00000000",
+   "dry_run": false,
+   "replayed": false,
+   "key": "[key]",
+   "note": "This is the only time the key is shown. A resend of the same bundle with the same client_key answers without it."
+  }
+ },
+ "changed": {
+  "on": {
+   "application": {
+    "id": "app-b36dcca99230",
+    "name": "chat-three",
+    "class": "chatbot",
+    "source": "application",
+    "owner": "admin@example.com",
+    "autonomy": null,
+    "key_prefix": "afapp_00000000",
+    "blocked": false,
+    "block": null,
+    "policy": {
+     "models": [
+      "stand-chat"
+     ],
+     "knowledge_stores": [],
+     "data_class": "internal",
+     "rate_per_minute": 25,
+     "budget": null,
+     "answers": "text",
+     "model": "stand-chat",
+     "namespaces": [],
+     "screen": "block",
+     "limits": {
+      "requests_per_minute": 25,
+      "cost_per_day_usd": null,
+      "tokens_per_day": null
+     },
+     "system_prompt": ""
+    },
+    "created_at": "2026-12-24T08:58:56.984Z",
+    "created_by": {
+     "sub": "person",
+     "name": "Admin",
+     "email": "admin@example.com"
+    },
+    "updated_at": "2026-12-24T09:00:54.267Z",
+    "removed_at": null,
+    "removed_by": null,
+    "policy_digest": "sha256:e959df4344749e6fa812893c0e081800345f3d83ff5e5e8ce5fd077659fbda91",
+    "state": "proposed",
+    "approval": {
+     "state": "awaiting",
+     "digest": "sha256:e959df4344749e6fa812893c0e081800345f3d83ff5e5e8ce5fd077659fbda91",
+     "works": false,
+     "proposed_by": [
+      "admin@example.com"
+     ]
+    },
+    "enforcement": {
+     "mode": null,
+     "chosen": false,
+     "exceptions": [],
+     "line": "Not chosen yet: the person who approves it chooses."
+    },
+    "limits_unread": false,
+    "unread": [],
+    "daily_limit": {
+     "amount_usd": 100.0,
+     "per": "day",
+     "default": true,
+     "editable": true,
+     "set_in": "run_limits",
+     "limit_id": "lim-4ac0ee08e35f",
+     "no_price": []
+    }
+   },
+   "system_prompt": null
+  },
+  "off": {
+   "application": {
+    "id": "app-5fb6c9d71677",
+    "name": "solo-one",
+    "class": "chatbot",
+    "source": "application",
+    "owner": "admin@example.com",
+    "autonomy": null,
+    "key_prefix": "afapp_00000000",
+    "blocked": false,
+    "block": null,
+    "policy": {
+     "models": [
+      "stand-chat"
+     ],
+     "knowledge_stores": [],
+     "data_class": "internal",
+     "rate_per_minute": null,
+     "budget": null,
+     "answers": "text",
+     "screening_mode": "enforce",
+     "model": "stand-chat",
+     "namespaces": [],
+     "screen": "block",
+     "limits": {
+      "requests_per_minute": null,
+      "cost_per_day_usd": null,
+      "tokens_per_day": null
+     },
+     "system_prompt": ""
+    },
+    "created_at": "2026-12-24T08:55:58.606Z",
+    "created_by": {
+     "sub": "person",
+     "name": "Admin",
+     "email": "admin@example.com"
+    },
+    "updated_at": "2026-12-24T08:57:21.213Z",
+    "removed_at": null,
+    "removed_by": null,
+    "policy_digest": "sha256:7fd9686fa15bd9b37abd0152ba8884e04271846f699603c839017d1507c02644",
+    "state": "approved",
+    "approval": {
+     "state": "approved",
+     "digest": "sha256:7fd9686fa15bd9b37abd0152ba8884e04271846f699603c839017d1507c02644",
+     "by": {
+      "sub": "person",
+      "email": "admin@example.com",
+      "name": "Admin"
+     },
+     "at": "2026-12-24T08:57:21.213Z",
+     "basis": "one_person",
+     "proposed_by": [
+      "admin@example.com"
+     ]
+    },
+    "enforcement": {
+     "mode": "enforce",
+     "chosen": true,
+     "exceptions": [],
+     "line": "Saros refuses, holds or changes calls that break its content and risk rules."
+    },
+    "limits_unread": false,
+    "unread": [],
+    "daily_limit": {
+     "amount_usd": 100.0,
+     "per": "day",
+     "default": true,
+     "editable": false,
+     "set_in": "run_limits",
+     "limit_id": "lim-c3723c117d42",
+     "no_price": []
+    }
+   },
+   "system_prompt": null
+  },
+  "same": {
+   "application": {
+    "id": "app-1ab5f1dfaaf3",
+    "name": "chat-two",
+    "class": "chatbot",
+    "source": "application",
+    "owner": "admin@example.com",
+    "autonomy": null,
+    "key_prefix": "afapp_00000000",
+    "blocked": false,
+    "block": null,
+    "policy": {
+     "models": [
+      "stand-chat"
+     ],
+     "knowledge_stores": [],
+     "data_class": "internal",
+     "rate_per_minute": null,
+     "budget": null,
+     "answers": "text",
+     "model": "stand-chat",
+     "namespaces": [],
+     "screen": "block",
+     "limits": {
+      "requests_per_minute": null,
+      "cost_per_day_usd": null,
+      "tokens_per_day": null
+     },
+     "system_prompt": ""
+    },
+    "created_at": "2026-12-24T08:58:46.264Z",
+    "created_by": {
+     "sub": "person",
+     "name": "Admin",
+     "email": "admin@example.com"
+    },
+    "updated_at": "2026-12-24T08:58:46.264Z",
+    "removed_at": null,
+    "removed_by": null,
+    "policy_digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+    "state": "proposed",
+    "approval": {
+     "state": "awaiting",
+     "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+     "works": false,
+     "proposed_by": [
+      "admin@example.com"
+     ]
+    },
+    "enforcement": {
+     "mode": null,
+     "chosen": false,
+     "exceptions": [],
+     "line": "Not chosen yet: the person who approves it chooses."
+    },
+    "limits_unread": false,
+    "unread": [],
+    "daily_limit": {
+     "amount_usd": 100.0,
+     "per": "day",
+     "default": true,
+     "editable": true,
+     "set_in": "run_limits",
+     "limit_id": "lim-47e396b6d0df",
+     "no_price": []
+    }
+   },
+   "system_prompt": null
+  }
+ },
+ "rejected": {
+  "record": {
+   "id": "app-1ab5f1dfaaf3",
+   "handle": "app-1ab5f1dfaaf3",
+   "label": "chat-two",
+   "disconnected": null,
+   "returned_at": null,
+   "name_given_away": null,
+   "kind": "application",
+   "name": "chat-two",
+   "line": "",
+   "capabilities": [
+    "gateway",
+    "hosted_prompt",
+    "conversations",
+    "embeddings"
+   ],
+   "state": "proposed",
+   "owner": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "name": "Admin"
+   },
+   "team": "admin@example.com",
+   "cmdb_ref": null,
+   "scopes": [],
+   "policy_digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+   "approved_digest": null,
+   "approval": {
+    "state": "rejected",
+    "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+    "works": false,
+    "proposed_by": [
+     "admin@example.com"
+    ],
+    "rejected": {
+     "reason": "test-reject",
+     "by": {
+      "sub": "person",
+      "email": "second.admin@example.com",
+      "name": "Second Admin"
+     },
+     "at": "2026-12-24T08:59:34.795Z"
+    }
+   },
+   "blocked": null,
+   "retired": null,
+   "console_url": "",
+   "runner": "",
+   "position": 1000,
+   "key": {
+    "prefix": "afapp_00000000",
+    "live": 1,
+    "environment": null,
+    "environment_verified": false
+   },
+   "risk_tier": "unset",
+   "allowed_environments": [],
+   "issuers": [],
+   "version": null,
+   "use_case": {
+    "id": "uc-4e2b75f57d94",
+    "name": "chat-two",
+    "state": "awaiting_approval",
+    "workload": "app-1ab5f1dfaaf3",
+    "binding": null
+   },
+   "screening_mode": "enforce",
+   "screening_modes": null,
+   "test_app": false,
+   "enforcement": {
+    "mode": null,
+    "chosen": false,
+    "exceptions": [],
+    "line": "Not chosen yet: the person who approves it chooses."
+   },
+   "reach": {
+    "tools": [],
+    "stores": [],
+    "grants": []
+   },
+   "last_run": null,
+   "created_at": "2026-12-24T08:58:46.264Z",
+   "updated_at": "2026-12-24T08:58:46.264Z",
+   "tool_changes": {
+    "state": "first",
+    "since": null,
+    "note": "This is the first approval, so there is no earlier one to compare with.",
+    "changes": [],
+    "tools": [],
+    "digest": "sha256:921ec920ff438ddac034313a91a9be430dd790b1d718b59e2c533255ec1e3cea"
+   },
+   "daily_limit": {
+    "amount_usd": 100.0,
+    "per": "day",
+    "default": true,
+    "editable": true,
+    "set_in": "run_limits",
+    "limit_id": "lim-47e396b6d0df",
+    "no_price": []
+   },
+   "keys": [
+    {
+     "id": "wk-8aaa06349739",
+     "prefix": "afapp_00000000",
+     "state": "live",
+     "origin": "registered",
+     "created_at": "2026-12-24T08:58:46.264Z",
+     "created_by": "admin@example.com",
+     "expires_at": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "revoke_reason": null,
+     "last_used_at": null
+    }
+   ],
+   "versions": [],
+   "approvals": []
+  },
+  "bundle": {
+   "bundle_id": "ob-627f48594290",
+   "client_key": "wizard-e3f500e0-48ab-4b4b-b279-57a20b956c77",
+   "digest": "sha256:9c6f9a8892b4b0fda246d9d6d37012bde7e7c0dd9e8291b018f77e41916ddb01",
+   "workload_id": "app-1ab5f1dfaaf3",
+   "use_case_id": "uc-4e2b75f57d94",
+   "proposed_by": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "kind": "person"
+   },
+   "created_at": "2026-12-24T08:58:46.281Z",
+   "state": "awaiting_approval",
+   "workload_state": "proposed",
+   "steps": [
+    {
+     "step": "workload_approval",
+     "what": "approve the application 'app-1ab5f1dfaaf3' at its policy digest sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+     "permission": "configure",
+     "second_person": true,
+     "not": [
+      "admin@example.com"
+     ],
+     "eligible": [
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/workloads/register/app-1ab5f1dfaaf3/approve",
+     "body": {
+      "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    },
+    {
+     "step": "use_case_approval",
+     "what": "approve the use case 'chat-two'",
+     "permission": "approve",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "PATCH /api/use-cases/uc-4e2b75f57d94",
+     "body": {
+      "state": "approved"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    }
+   ],
+   "key_prefix": "afapp_00000000"
+  },
+  "connect": {
+   "app": {
+    "ref": "app-1ab5f1dfaaf3",
+    "id": "app-1ab5f1dfaaf3",
+    "name": "chat-two",
+    "sort": "chatbot",
+    "kind": "Chatbot",
+    "retired": false
+   },
+   "via": "permission",
+   "may": {
+    "key": true,
+    "secret": true,
+    "test": true,
+    "env": true,
+    "block": true,
+    "placement": true,
+    "first_secret": true,
+    "line": true,
+    "team": true
+   },
+   "blocked": null,
+   "adds_agent": false,
+   "block": {
+    "placement": null,
+    "placement_at": null,
+    "placement_by": null,
+    "lines": [
+     {
+      "name": "SAROS_API",
+      "from": "endpoint",
+      "value": null,
+      "said": "Where the app calls Saros.",
+      "required": true,
+      "unset": "First choose where the app runs.",
+      "who": {
+       "role": "The app's team",
+       "people": [],
+       "link": null
+      },
+      "fill": false
+     },
+     {
+      "name": "SAROS_APP",
+      "from": "agent",
+      "value": "app-1ab5f1dfaaf3",
+      "said": "The app's id in Saros.",
+      "required": true,
+      "unset": null,
+      "who": null,
+      "fill": false
+     },
+     {
+      "name": "SAROS_MODEL",
+      "from": "model",
+      "value": "stand-chat",
+      "said": "The model it asks for. Every call names one.",
+      "required": true,
+      "unset": null,
+      "who": null,
+      "fill": false
+     },
+     {
+      "name": "SAROS_WORKLOAD_KEY",
+      "from": "key",
+      "value": null,
+      "said": "The app's key. Secret.",
+      "required": true,
+      "unset": null,
+      "who": null,
+      "fill": false
+     }
+    ],
+    "missing": [
+     {
+      "name": "SAROS_API",
+      "said": "First choose where the app runs.",
+      "who": {
+       "role": "The app's team",
+       "people": [],
+       "link": null
+      }
+     }
+    ],
+    "complete": false,
+    "changed": [],
+    "file_name": "saros-app-1ab5f1dfaaf3.env",
+    "note": null,
+    "key_at": null,
+    "script": null,
+    "last_made": {
+     "at": "2026-12-24T08:58:46.264Z",
+     "by": "Admin"
+    }
+   },
+   "placement": null,
+   "last_connection": null,
+   "values": [
+    {
+     "key": "address_cluster",
+     "group": "address",
+     "label": "Saros address",
+     "what": "Where an app in the same cluster as Saros calls it.",
+     "value": null,
+     "source": "the deployment's setting CLUSTER_API_URL",
+     "unset": "Not set. DevOps sets CLUSTER_API_URL on this deployment.",
+     "note": "Not set. DevOps sets CLUSTER_API_URL on this deployment.",
+     "where": "cluster"
+    },
+    {
+     "key": "gateway_cluster",
+     "group": "address",
+     "label": "Model gateway",
+     "what": "The base URL an OpenAI client library takes.",
+     "value": null,
+     "source": "the address above and Saros's own path",
+     "unset": "Not set. DevOps sets CLUSTER_API_URL on this deployment.",
+     "note": null,
+     "where": "cluster"
+    },
+    {
+     "key": "address_outside",
+     "group": "address",
+     "label": "Saros address",
+     "what": "Where an app outside the cluster calls Saros.",
+     "value": "https://saros.example.com",
+     "source": "the deployment's setting PUBLIC_API_URL",
+     "unset": null,
+     "note": "A stand-in: it only works on the machine Saros runs on.",
+     "where": "outside"
+    },
+    {
+     "key": "gateway_outside",
+     "group": "address",
+     "label": "Model gateway",
+     "what": "The base URL an OpenAI client library takes.",
+     "value": "https://saros.example.com/api/gateway/v1",
+     "source": "the address above and Saros's own path",
+     "unset": null,
+     "note": null,
+     "where": "outside"
+    },
+    {
+     "key": "app_id",
+     "group": "identity",
+     "label": "App id",
+     "what": "Names the app in Saros's records.",
+     "value": "app-1ab5f1dfaaf3",
+     "source": "the connection file",
+     "unset": null,
+     "note": null
+    },
+    {
+     "key": "model",
+     "group": "models",
+     "label": "Model",
+     "what": "The exact name to send as the model.",
+     "value": "stand-chat",
+     "source": "the connection file",
+     "unset": null,
+     "note": null
+    }
+   ],
+   "addresses": {
+    "cluster": {
+     "address": null,
+     "source": "the deployment's setting CLUSTER_API_URL",
+     "reach": "",
+     "note": "Not set. DevOps sets CLUSTER_API_URL on this deployment."
+    },
+    "outside": {
+     "address": "https://saros.example.com",
+     "source": "the deployment's setting PUBLIC_API_URL",
+     "reach": "stand-in",
+     "note": "A stand-in: it only works on the machine Saros runs on."
+    }
+   },
+   "env_file": "saros-app-1ab5f1dfaaf3.env",
+   "own_side": [
+    {
+     "id": "network",
+     "do": "Let your namespace send traffic to Saros",
+     "detail": "Allow outgoing traffic from your namespace to the namespace shown here, on port 52650. Saros must also let your namespace in. Saros cannot see that rule itself: ask your Saros admin to confirm it.",
+     "value": null,
+     "unset": "Not known. DevOps sets CLUSTER_API_URL on this deployment."
+    },
+    {
+     "id": "address",
+     "do": "Point your app at Saros's address inside the cluster",
+     "detail": "Use this address, not the console's and not an older Saros's.",
+     "value": null,
+     "unset": "Not known. DevOps sets CLUSTER_API_URL on this deployment."
+    },
+    {
+     "id": "key",
+     "do": "Use a key made on this page",
+     "detail": "A key from an older Saros does not work here.",
+     "value": null,
+     "unset": null
+    }
+   ],
+   "models": {
+    "allowed": [
+     {
+      "id": "stand-chat",
+      "label": "stand-chat",
+      "location": null,
+      "kind": "chat"
+     }
+    ],
+    "default": "stand-chat",
+    "listed": [
+     "stand-chat"
+    ]
+   },
+   "granted": {
+    "tools": [],
+    "datasets": [],
+    "stores": []
+   },
+   "keys": [
+    {
+     "id": "wk-8aaa06349739",
+     "prefix": "afapp_00000000",
+     "state": "live",
+     "origin": "registered",
+     "created_at": "2026-12-24T08:58:46.264Z",
+     "created_by": "admin@example.com",
+     "expires_at": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "revoke_reason": null,
+     "last_used_at": null
+    }
+   ],
+   "signin": null,
+   "signin_unread": false,
+   "access_admins": {
+    "role": "Access admin",
+    "people": [
+     "Admin",
+     "Second Admin",
+     "Third Admin"
+    ],
+    "link": "/access/sign-in"
+   },
+   "approval": {
+    "state": "rejected",
+    "since": "2026-12-24T08:59:34.795Z",
+    "by": "Second Admin",
+    "reason": "test-reject",
+    "approvers": null,
+    "enforced": true
+   },
+   "owed": [
+    {
+     "id": "address",
+     "what": "A Saros address the app can call",
+     "state": "missing",
+     "detail": "The only address set is a stand-in that works on one machine.",
+     "who": {
+      "role": "DevOps (this deployment's settings)",
+      "people": [],
+      "link": null
+     },
+     "action": "Set the real address in the deployment's settings",
+     "for_owner": true
+    },
+    {
+     "id": "team",
+     "what": "People on the app's team",
+     "state": "missing",
+     "detail": "Nobody is named, so only admins can open this page.",
+     "who": {
+      "role": "Access admin",
+      "people": [
+       "Admin",
+       "Second Admin",
+       "Third Admin"
+      ],
+      "link": "/workloads/app-1ab5f1dfaaf3?tab=connect"
+     },
+     "action": "Name the app's team",
+     "for_owner": true
+    },
+    {
+     "id": "approval",
+     "what": "Approval",
+     "state": "missing",
+     "detail": "Rejected: test-reject",
+     "who": {
+      "role": "Platform admin",
+      "people": [
+       "Admin",
+       "Second Admin",
+       "Third Admin"
+      ],
+      "link": "/workloads/app-1ab5f1dfaaf3?tab=policy"
+     },
+     "action": "Change its policy and send it for approval again",
+     "for_owner": true
+    },
+    {
+     "id": "models",
+     "what": "A model it may call",
+     "state": "done",
+     "detail": "stand-chat",
+     "who": {
+      "role": "Platform admin",
+      "people": [
+       "Admin",
+       "Second Admin",
+       "Third Admin"
+      ],
+      "link": "/workloads/app-1ab5f1dfaaf3?tab=policy"
+     },
+     "action": "",
+     "for_owner": true
+    },
+    {
+     "id": "key",
+     "what": "Its key",
+     "state": "not known",
+     "detail": "A key was made on 2026-12-24T08:58:46.264Z; the app hasn't called with it yet.",
+     "who": {
+      "role": "The app's team",
+      "people": [],
+      "link": null
+     },
+     "action": "Put it in the app's secret store. Make a new one only if nobody has it",
+     "for_owner": false
+    }
+   ],
+   "standing": {
+    "state": "stopped",
+    "stops": 2,
+    "last_at": null,
+    "key_unused": true,
+    "moved": null
+   },
+   "notices": [
+    {
+     "event": "approval_waiting",
+     "what": "Rejected: test-reject",
+     "by": "Second Admin",
+     "at": "2026-12-24T08:59:34.795Z",
+     "old_stops_at": null,
+     "queued": []
+    }
+   ],
+   "channels": {
+    "on": [],
+    "says": "Shown in Saros only: no email or webhook is configured on this deployment."
+   }
+  },
+  "edit": {
+   "id": "app-1ab5f1dfaaf3",
+   "name": "chat-two",
+   "class": "chatbot",
+   "source": "application",
+   "owner": "admin@example.com",
+   "autonomy": null,
+   "key_prefix": "afapp_00000000",
+   "blocked": false,
+   "block": null,
+   "policy": {
+    "models": [
+     "stand-chat"
+    ],
+    "knowledge_stores": [],
+    "data_class": "internal",
+    "rate_per_minute": 25,
+    "budget": null,
+    "answers": "text",
+    "model": "stand-chat",
+    "namespaces": [],
+    "screen": "block",
+    "limits": {
+     "requests_per_minute": 25,
+     "cost_per_day_usd": null,
+     "tokens_per_day": null
+    },
+    "system_prompt": ""
+   },
+   "created_at": "2026-12-24T08:58:46.264Z",
+   "created_by": {
+    "sub": "person",
+    "name": "Admin",
+    "email": "admin@example.com"
+   },
+   "updated_at": "2026-12-24T09:00:42.030Z",
+   "removed_at": null,
+   "removed_by": null,
+   "policy_digest": "sha256:e959df4344749e6fa812893c0e081800345f3d83ff5e5e8ce5fd077659fbda91",
+   "state": "proposed",
+   "approval": {
+    "state": "awaiting",
+    "digest": "sha256:e959df4344749e6fa812893c0e081800345f3d83ff5e5e8ce5fd077659fbda91",
+    "works": false,
+    "proposed_by": [
+     "admin@example.com"
+    ]
+   },
+   "enforcement": {
+    "mode": null,
+    "chosen": false,
+    "exceptions": [],
+    "line": "Not chosen yet: the person who approves it chooses."
+   },
+   "limits_unread": false,
+   "unread": [],
+   "daily_limit": {
+    "amount_usd": 100.0,
+    "per": "day",
+    "default": true,
+    "editable": true,
+    "set_in": "run_limits",
+    "limit_id": "lim-47e396b6d0df",
+    "no_price": []
+   },
+   "activity": {
+    "window": "30d",
+    "last_seen": null,
+    "completions": 0,
+    "cost": 0.0,
+    "unpriced": 0,
+    "controls_fired": 0
+   }
+  },
+  "case": {
+   "id": "uc-4e2b75f57d94",
+   "name": "chat-two",
+   "owner": {
+    "sub": "person",
+    "name": "Admin",
+    "email": "admin@example.com"
+   },
+   "data_classes": [
+    "public",
+    "internal"
+   ],
+   "autonomy": "",
+   "workload": "app-1ab5f1dfaaf3",
+   "gates": [],
+   "state": "awaiting_approval",
+   "registered_at": "2026-12-24T08:58:46.264Z",
+   "registered_by": {
+    "sub": "person",
+    "name": "Admin",
+    "email": "admin@example.com"
+   },
+   "rag_sources": [],
+   "thresholds": {},
+   "eval_criteria": [],
+   "approver_roles": [],
+   "linked_workloads": []
+  }
+ },
+ "sent_back": {
+  "record": {
+   "id": "app-b36dcca99230",
+   "handle": "app-b36dcca99230",
+   "label": "chat-three",
+   "disconnected": null,
+   "returned_at": null,
+   "name_given_away": null,
+   "kind": "application",
+   "name": "chat-three",
+   "line": "",
+   "capabilities": [
+    "gateway",
+    "hosted_prompt",
+    "conversations",
+    "embeddings"
+   ],
+   "state": "proposed",
+   "owner": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "name": "Admin"
+   },
+   "team": "admin@example.com",
+   "cmdb_ref": null,
+   "scopes": [],
+   "policy_digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+   "approved_digest": null,
+   "approval": {
+    "state": "awaiting",
+    "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+    "works": false,
+    "proposed_by": [
+     "admin@example.com"
+    ]
+   },
+   "blocked": null,
+   "retired": null,
+   "console_url": "",
+   "runner": "",
+   "position": 1000,
+   "key": {
+    "prefix": "afapp_00000000",
+    "live": 1,
+    "environment": null,
+    "environment_verified": false
+   },
+   "risk_tier": "unset",
+   "allowed_environments": [],
+   "issuers": [],
+   "version": null,
+   "use_case": {
+    "id": "uc-c2ea8ff078ea",
+    "name": "chat-three",
+    "state": "awaiting_approval",
+    "workload": "app-b36dcca99230",
+    "binding": null
+   },
+   "screening_mode": "enforce",
+   "screening_modes": null,
+   "test_app": false,
+   "enforcement": {
+    "mode": null,
+    "chosen": false,
+    "exceptions": [],
+    "line": "Not chosen yet: the person who approves it chooses."
+   },
+   "reach": {
+    "tools": [],
+    "stores": [],
+    "grants": []
+   },
+   "last_run": null,
+   "created_at": "2026-12-24T08:58:56.984Z",
+   "updated_at": "2026-12-24T08:58:56.984Z",
+   "tool_changes": {
+    "state": "first",
+    "since": null,
+    "note": "This is the first approval, so there is no earlier one to compare with.",
+    "changes": [],
+    "tools": [],
+    "digest": "sha256:921ec920ff438ddac034313a91a9be430dd790b1d718b59e2c533255ec1e3cea"
+   },
+   "daily_limit": {
+    "amount_usd": 100.0,
+    "per": "day",
+    "default": true,
+    "editable": true,
+    "set_in": "run_limits",
+    "limit_id": "lim-4ac0ee08e35f",
+    "no_price": []
+   },
+   "keys": [
+    {
+     "id": "wk-65bdec61f215",
+     "prefix": "afapp_00000000",
+     "state": "live",
+     "origin": "registered",
+     "created_at": "2026-12-24T08:58:56.984Z",
+     "created_by": "admin@example.com",
+     "expires_at": null,
+     "revoked_at": null,
+     "revoked_by": null,
+     "revoke_reason": null,
+     "last_used_at": null
+    }
+   ],
+   "versions": [],
+   "approvals": []
+  },
+  "bundle": {
+   "bundle_id": "ob-7f5d0ebbe594",
+   "client_key": "wizard-c0546352-5c70-48f8-a1e9-2bc921fdb744",
+   "digest": "sha256:a143ad2626c5c5352fd4f89ba30fa05dd56f58e03cf369f2b40141bbf0757d8d",
+   "workload_id": "app-b36dcca99230",
+   "use_case_id": "uc-c2ea8ff078ea",
+   "proposed_by": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "kind": "person"
+   },
+   "created_at": "2026-12-24T08:58:56.997Z",
+   "state": "awaiting_approval",
+   "workload_state": "proposed",
+   "steps": [
+    {
+     "step": "workload_approval",
+     "what": "approve the application 'app-b36dcca99230' at its policy digest sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+     "permission": "configure",
+     "second_person": true,
+     "not": [
+      "admin@example.com"
+     ],
+     "eligible": [
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "POST /api/workloads/register/app-b36dcca99230/approve",
+     "body": {
+      "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc"
+     },
+     "state": "changes_requested",
+     "by": null,
+     "at": null
+    },
+    {
+     "step": "use_case_approval",
+     "what": "approve the use case 'chat-three'",
+     "permission": "approve",
+     "second_person": false,
+     "not": [],
+     "eligible": [
+      "admin@example.com",
+      "second.admin@example.com",
+      "third.admin@example.com"
+     ],
+     "address": "PATCH /api/use-cases/uc-c2ea8ff078ea",
+     "body": {
+      "state": "approved"
+     },
+     "state": "awaiting",
+     "by": null,
+     "at": null
+    }
+   ],
+   "key_prefix": "afapp_00000000"
+  },
+  "inbox": {
+   "items": [
+    {
+     "kind": "workload",
+     "id": "app-b36dcca99230",
+     "subject": {
+      "type": "workload",
+      "id": "app-b36dcca99230",
+      "name": "chat-three"
+     },
+     "title": "Approval of application chat-three (app-b36dcca99230)",
+     "asked_by": {
+      "sub": "person",
+      "email": "admin@example.com",
+      "name": "Admin"
+     },
+     "asked_at": "2026-12-24T08:58:56.984Z",
+     "deadline": null,
+     "state": "awaiting_approval",
+     "source_path": "/api/workloads/register/app-b36dcca99230",
+     "detail": {
+      "digest": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc",
+      "workload_kind": "application",
+      "class": "chatbot",
+      "autonomy": null,
+      "policy": {
+       "budget": null,
+       "models": [
+        "stand-chat"
+       ],
+       "answers": "text",
+       "data_class": "internal",
+       "rate_per_minute": null,
+       "knowledge_stores": []
+      },
+      "owner": {
+       "team": "admin@example.com",
+       "name": "Admin",
+       "email": "admin@example.com"
+      },
+      "daily_limit": {
+       "amount_usd": 100.0,
+       "per": "day",
+       "default": true,
+       "editable": true,
+       "set_in": "run_limits",
+       "limit_id": "lim-4ac0ee08e35f",
+       "no_price": []
+      },
+      "tool_changes": {
+       "state": "first",
+       "since": null,
+       "note": "This is the first approval, so there is no earlier one to compare with.",
+       "changes": [],
+       "tools": [],
+       "digest": "sha256:921ec920ff438ddac034313a91a9be430dd790b1d718b59e2c533255ec1e3cea"
+      },
+      "release_hold": null
+     },
+     "can_answer": false,
+     "why_not": "you registered 'app-b36dcca99230' or changed its policy, so a second person approves it",
+     "can_refuse": false,
+     "only_refuse": false,
+     "answers_as": null,
+     "nobody_can_answer": false,
+     "nobody_why": null,
+     "permission": "configure",
+     "decisions": [
+      "approve",
+      "reject",
+      "request_changes"
+     ],
+     "keeps_note": [
+      "reject",
+      "request_changes"
+     ],
+     "answer_path": "/api/inbox/workload/app-b36dcca99230/answer",
+     "changes_requested": [
+      {
+       "by": {
+        "name": "Second Admin",
+        "email": "second.admin@example.com"
+       },
+       "at": "2026-12-24T08:59:51.871Z",
+       "note": "test: lower the budget",
+       "about": "sha256:4bc9b82755a8925454c7ff149999e0f56ed9a2317a375d887f2a20d5bde699cc"
+      }
+     ]
+    }
+   ]
+  },
+  "case": {
+   "id": "uc-c2ea8ff078ea",
+   "name": "chat-three",
+   "owner": {
+    "sub": "person",
+    "name": "Admin",
+    "email": "admin@example.com"
+   },
+   "data_classes": [
+    "public",
+    "internal"
+   ],
+   "autonomy": "",
+   "workload": "app-b36dcca99230",
+   "gates": [],
+   "state": "awaiting_approval",
+   "registered_at": "2026-12-24T08:58:56.984Z",
+   "registered_by": {
+    "sub": "person",
+    "name": "Admin",
+    "email": "admin@example.com"
+   },
+   "rag_sources": [],
+   "thresholds": {},
+   "eval_criteria": [],
+   "approver_roles": [],
+   "linked_workloads": []
+  }
+ },
+ "refused": {
+  "record": {
+   "id": "agent-two",
+   "handle": "agent-two",
+   "label": "agent-two (retired 24 Dec)",
+   "disconnected": null,
+   "returned_at": null,
+   "name_given_away": "2026-12-24T09:02:00.289Z",
+   "kind": "agent",
+   "name": "agent-two",
+   "line": "",
+   "capabilities": [
+    "runs",
+    "journal",
+    "broker",
+    "gateway"
+   ],
+   "state": "retired",
+   "owner": {
+    "sub": "person",
+    "email": "admin@example.com",
+    "name": "Admin"
+   },
+   "team": "",
+   "cmdb_ref": null,
+   "scopes": [],
+   "policy_digest": "sha256:75183e32223dd704b30cb702c564d783cce68297f6398deb4ade41d98175b86d",
+   "approved_digest": null,
+   "approval": {
+    "state": "awaiting",
+    "digest": "sha256:75183e32223dd704b30cb702c564d783cce68297f6398deb4ade41d98175b86d",
+    "works": false,
+    "proposed_by": [
+     "admin@example.com"
+    ]
+   },
+   "blocked": null,
+   "retired": {
+    "at": "2026-12-24T09:02:00.289Z",
+    "how": "detached",
+    "reason": "test: not this quarter",
+    "replacement": null,
+    "by": "second.admin@example.com"
+   },
+   "console_url": "",
+   "runner": "",
+   "position": 1000,
+   "key": {
+    "prefix": null,
+    "live": 0,
+    "environment": null,
+    "environment_verified": false
+   },
+   "risk_tier": "unset",
+   "allowed_environments": [],
+   "issuers": [],
+   "version": null,
+   "use_case": {
+    "id": "uc-a68c7d1ad96f",
+    "name": "agent-two",
+    "state": "awaiting_approval",
+    "workload": "agent-two",
+    "binding": null
+   },
+   "screening_mode": "enforce",
+   "screening_modes": null,
+   "security_testing": false,
+   "test_app": false,
+   "enforcement": {
+    "mode": "enforce",
+    "chosen": true,
+    "exceptions": [],
+    "line": "Saros refuses, holds or changes calls that break its content and risk rules."
+   },
+   "reach": {
+    "tools": [],
+    "stores": [],
+    "grants": []
+   },
+   "last_run": null,
+   "created_at": "2026-12-24T09:01:54.032Z",
+   "updated_at": "2026-12-24T09:02:00.289Z",
+   "daily_limit": {
+    "amount_usd": 100.0,
+    "per": "day",
+    "default": true,
+    "editable": true,
+    "set_in": "run_limits",
+    "limit_id": "lim-44c2ef2c84f7",
+    "no_price": []
+   },
+   "keys": [
+    {
+     "id": "wk-ba7fde8a20db",
+     "prefix": "afatt_00000000",
+     "state": "revoked",
+     "origin": "registered",
+     "created_at": "2026-12-24T09:01:54.032Z",
+     "created_by": "admin@example.com",
+     "expires_at": null,
+     "revoked_at": "2026-12-24T09:01:54.032Z",
+     "revoked_by": "admin@example.com",
+     "revoke_reason": "made with the request and never shown",
+     "last_used_at": null
+    }
+   ],
+   "versions": [],
+   "approvals": []
+  },
+  "request": {
+   "id": "add-ebb52e5e1a93",
+   "kind": "agent",
+   "state": "refused",
+   "name": "agent-two",
+   "app_id": "agent-two",
+   "digest": "sha256:e6a001270e3f5d70d16458d27e136baf4b6aa5daf6320b65dfd01dbacf17af58",
+   "version": 2,
+   "owner": {
+    "user_id": "064e63a4-c5ac-448c-ad12-d886f63773ab",
+    "name": "Admin",
+    "email": "admin@example.com"
+   },
+   "team": [
+    {
+     "user_id": "064e63a4-c5ac-448c-ad12-d886f63773ab",
+     "name": "Admin",
+     "email": "admin@example.com"
+    }
+   ],
+   "note": "",
+   "asked_by": {
+    "name": "Admin",
+    "email": "admin@example.com"
+   },
+   "asked_at": "2026-12-24T09:01:54.032Z",
+   "edited_by": null,
+   "edited_at": null,
+   "sent": {
+    "kind": "agent",
+    "name": "agent-two",
+    "team": [
+     "064e63a4-c5ac-448c-ad12-d886f63773ab"
+    ],
+    "owner": "064e63a4-c5ac-448c-ad12-d886f63773ab",
+    "note": "",
+    "agent": {
+     "mode": "sdk",
+     "policy": {
+      "model": "stand-chat",
+      "grants": [],
+      "models": [
+       "stand-chat"
+      ],
+      "gate_at": "destructive",
+      "data_class": "internal",
+      "screening_mode": "enforce"
+     },
+     "language": "python",
+     "use_case": {
+      "name": "agent-two",
+      "gates": [],
+      "autonomy": "L1",
+      "data_classes": [
+       "public",
+       "internal"
+      ]
+     }
+    }
+   },
+   "shows": {
+    "models": [
+     "stand-chat"
+    ],
+    "default_model": "stand-chat",
+    "fallbacks": [],
+    "daily_limit": {
+     "amount_usd": 100.0,
+     "default": true
+    },
+    "limits": {},
+    "screening_mode": "enforce",
+    "tools": [],
+    "tool_changes": null,
+    "cannot": null,
+    "subagents": [],
+    "data_class": "internal",
+    "gates": [],
+    "gate_at": "destructive",
+    "use_case": {
+     "name": "agent-two",
+     "gates": [],
+     "autonomy": "L1",
+     "data_classes": [
+      "public",
+      "internal"
+     ]
+    },
+    "approves_use_case": null
+   },
+   "in_the_way": [],
+   "can_approve": [],
+   "you": {
+    "can_edit": true,
+    "can_send": true,
+    "can_withdraw": false,
+    "can_approve": false,
+    "why_not": "This was already refused."
+   },
+   "decided_by": {
+    "name": "Second Admin",
+    "email": "second.admin@example.com"
+   },
+   "decided_at": "2026-12-24T09:02:00.289Z",
+   "reason": "test: not this quarter",
+   "listed": null,
+   "connect_ref": null
+  },
+  "connect": {
+   "app": {
+    "ref": "agent-two",
+    "id": "agent-two",
+    "name": "agent-two",
+    "sort": "agent",
+    "kind": "Agent",
+    "retired": true
+   },
+   "via": "permission",
+   "may": {
+    "key": false,
+    "secret": false,
+    "test": false,
+    "env": false,
+    "block": false,
+    "placement": false,
+    "first_secret": false,
+    "line": false,
+    "team": true
+   },
+   "blocked": null,
+   "adds_agent": false,
+   "block": null,
+   "placement": null,
+   "last_connection": null,
+   "values": [
+    {
+     "key": "address_cluster",
+     "group": "address",
+     "label": "Saros address",
+     "what": "Where an app in the same cluster as Saros calls it.",
+     "value": null,
+     "source": "the deployment's setting CLUSTER_API_URL",
+     "unset": "Not set. DevOps sets CLUSTER_API_URL on this deployment.",
+     "note": "Not set. DevOps sets CLUSTER_API_URL on this deployment.",
+     "where": "cluster"
+    },
+    {
+     "key": "gateway_cluster",
+     "group": "address",
+     "label": "Model gateway",
+     "what": "The base URL an OpenAI client library takes.",
+     "value": null,
+     "source": "the address above and Saros's own path",
+     "unset": "Not set. DevOps sets CLUSTER_API_URL on this deployment.",
+     "note": null,
+     "where": "cluster"
+    },
+    {
+     "key": "broker_cluster",
+     "group": "address",
+     "label": "Tool broker",
+     "what": "Where the agent calls its granted tools (MCP).",
+     "value": null,
+     "source": "the address above and Saros's own path",
+     "unset": "Not set. DevOps sets CLUSTER_API_URL on this deployment.",
+     "note": null,
+     "where": "cluster"
+    },
+    {
+     "key": "address_outside",
+     "group": "address",
+     "label": "Saros address",
+     "what": "Where an app outside the cluster calls Saros.",
+     "value": "https://saros.example.com",
+     "source": "the deployment's setting PUBLIC_API_URL",
+     "unset": null,
+     "note": "A stand-in: it only works on the machine Saros runs on.",
+     "where": "outside"
+    },
+    {
+     "key": "gateway_outside",
+     "group": "address",
+     "label": "Model gateway",
+     "what": "The base URL an OpenAI client library takes.",
+     "value": "https://saros.example.com/api/a2a/gateway/v1",
+     "source": "the address above and Saros's own path",
+     "unset": null,
+     "note": null,
+     "where": "outside"
+    },
+    {
+     "key": "broker_outside",
+     "group": "address",
+     "label": "Tool broker",
+     "what": "Where the agent calls its granted tools (MCP).",
+     "value": "https://saros.example.com/api/a2a/mcp/agent-two",
+     "source": "the address above and Saros's own path",
+     "unset": null,
+     "note": null,
+     "where": "outside"
+    },
+    {
+     "key": "app_id",
+     "group": "identity",
+     "label": "Agent id",
+     "what": "Names the agent on every run and tool call.",
+     "value": "agent-two",
+     "source": "Saros's register",
+     "unset": null,
+     "note": null
+    },
+    {
+     "key": "model",
+     "group": "models",
+     "label": "Model",
+     "what": "The exact name to send as the model.",
+     "value": "stand-chat",
+     "source": "the app's policy, not approved yet",
+     "unset": null,
+     "note": null
+    }
+   ],
+   "addresses": {
+    "cluster": {
+     "address": null,
+     "source": "the deployment's setting CLUSTER_API_URL",
+     "reach": "",
+     "note": "Not set. DevOps sets CLUSTER_API_URL on this deployment."
+    },
+    "outside": {
+     "address": "https://saros.example.com",
+     "source": "the deployment's setting PUBLIC_API_URL",
+     "reach": "stand-in",
+     "note": "A stand-in: it only works on the machine Saros runs on."
+    }
+   },
+   "env_file": "saros-agent-two.env",
+   "own_side": [
+    {
+     "id": "network",
+     "do": "Let your namespace send traffic to Saros",
+     "detail": "Allow outgoing traffic from your namespace to the namespace shown here, on port 52650. Saros must also let your namespace in. Saros cannot see that rule itself: ask your Saros admin to confirm it.",
+     "value": null,
+     "unset": "Not known. DevOps sets CLUSTER_API_URL on this deployment."
+    },
+    {
+     "id": "address",
+     "do": "Point your app at Saros's address inside the cluster",
+     "detail": "Use this address, not the console's and not an older Saros's.",
+     "value": null,
+     "unset": "Not known. DevOps sets CLUSTER_API_URL on this deployment."
+    },
+    {
+     "id": "key",
+     "do": "Use a key made on this page",
+     "detail": "A key from an older Saros does not work here.",
+     "value": null,
+     "unset": null
+    }
+   ],
+   "models": {
+    "allowed": [
+     {
+      "id": "stand-chat",
+      "label": "stand-chat",
+      "location": null,
+      "kind": "chat"
+     }
+    ],
+    "default": "stand-chat",
+    "listed": [
+     "stand-chat"
+    ]
+   },
+   "granted": {
+    "tools": [],
+    "datasets": [],
+    "stores": []
+   },
+   "keys": [
+    {
+     "id": "wk-ba7fde8a20db",
+     "prefix": "afatt_00000000",
+     "state": "revoked",
+     "origin": "registered",
+     "created_at": "2026-12-24T09:01:54.032Z",
+     "created_by": "admin@example.com",
+     "expires_at": null,
+     "revoked_at": "2026-12-24T09:01:54.032Z",
+     "revoked_by": "admin@example.com",
+     "revoke_reason": "made with the request and never shown",
+     "last_used_at": null
+    }
+   ],
+   "signin": null,
+   "signin_unread": false,
+   "access_admins": {
+    "role": "Access admin",
+    "people": [
+     "Admin",
+     "Second Admin",
+     "Third Admin"
+    ],
+    "link": "/access/sign-in"
+   },
+   "approval": {
+    "state": "awaiting",
+    "since": "2026-12-24T09:02:00.289Z",
+    "by": null,
+    "reason": null,
+    "approvers": {
+     "role": "Platform admin",
+     "people": [
+      "Admin",
+      "Second Admin",
+      "Third Admin"
+     ],
+     "link": "/approvals"
+    },
+    "enforced": true
+   },
+   "owed": [
+    {
+     "id": "address",
+     "what": "A Saros address the app can call",
+     "state": "missing",
+     "detail": "The only address set is a stand-in that works on one machine.",
+     "who": {
+      "role": "DevOps (this deployment's settings)",
+      "people": [],
+      "link": null
+     },
+     "action": "Set the real address in the deployment's settings",
+     "for_owner": true
+    },
+    {
+     "id": "team",
+     "what": "People on the app's team",
+     "state": "done",
+     "detail": "1 person can open this page.",
+     "who": {
+      "role": "Access admin",
+      "people": [
+       "Admin",
+       "Second Admin",
+       "Third Admin"
+      ],
+      "link": "/workloads/agent-two?tab=connect"
+     },
+     "action": "Name the app's team",
+     "for_owner": true
+    },
+    {
+     "id": "approval",
+     "what": "Approval",
+     "state": "waiting",
+     "detail": "Its calls are refused until then. Testing its connection works now.",
+     "who": {
+      "role": "Platform admin",
+      "people": [
+       "Admin",
+       "Second Admin",
+       "Third Admin"
+      ],
+      "link": "/approvals"
+     },
+     "action": "Approve it",
+     "for_owner": true
+    },
+    {
+     "id": "use_case",
+     "what": "An approved use case",
+     "state": "missing",
+     "detail": "The workload 'agent-two' was retired 2026-12-24T09:02:00.289Z: its runs stay refused.",
+     "who": {
+      "role": "Platform admin",
+      "people": [
+       "Admin",
+       "Second Admin",
+       "Third Admin"
+      ],
+      "link": "/use-cases"
+     },
+     "action": "Register its use case and have it approved",
+     "for_owner": true
+    },
+    {
+     "id": "models",
+     "what": "A model it may call",
+     "state": "done",
+     "detail": "stand-chat",
+     "who": {
+      "role": "Platform admin",
+      "people": [
+       "Admin",
+       "Second Admin",
+       "Third Admin"
+      ],
+      "link": "/workloads/agent-two?tab=policy"
+     },
+     "action": "",
+     "for_owner": true
+    },
+    {
+     "id": "key",
+     "what": "Its key",
+     "state": "missing",
+     "detail": "No key works now.",
+     "who": {
+      "role": "The app's team",
+      "people": [],
+      "link": null
+     },
+     "action": "Make a key",
+     "for_owner": false
+    }
+   ],
+   "standing": {
+    "state": "retired",
+    "stops": 0,
+    "last_at": null,
+    "key_unused": false,
+    "moved": null
+   },
+   "notices": [],
+   "channels": {
+    "on": [],
+    "says": "Shown in Saros only: no email or webhook is configured on this deployment."
+   }
+  }
+ }
+}

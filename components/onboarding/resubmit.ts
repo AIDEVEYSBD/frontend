@@ -369,11 +369,21 @@ export const USE_CASES_PATH = "/api/use-cases";
 /** What a resubmission wrote: the workload's new digest (null: its PATCH was not sent), and whether its use case was sent again. */
 export interface Resubmitted {
   digest: string | null;
-  /** Where its approval stands after the change, as the service answered ("" when its PATCH was not sent). */
+  /** Where its approval stands after the change ("" when its PATCH was not sent). */
   approval: string;
   useCase: "resubmitted" | "unchanged" | "none";
   /** Why the use case's PATCH was refused after the workload's was written: the workload is resubmitted, the use case is not. */
   useCaseError: string;
+}
+
+/**
+ * Where the approval stands after the PATCH. Its answer says "awaiting" for a rejected policy sent as it was too: only the
+ * workload register knows a rejection. A register that can't be read leaves the PATCH's own word.
+ */
+async function standing(id: string, said: string): Promise<string> {
+  if (said === "approved") return said;
+  const row = rec(await getJson<unknown>(`/api/workloads/register/${encodeURIComponent(id)}`).catch(() => null));
+  return str(rec(row.approval).state) || said;
 }
 
 /**
@@ -395,7 +405,7 @@ export async function resubmit(d: Draft, presets: Preset[], scope: EditScope): P
     if (waitingOf(answer)) throw new Error("Its key works already, so the looser policy waits for a second person. Nothing has changed yet; see Approvals.");
     const row = rec(kind === "agent" ? answer.agent : answer.application);
     digest = str(row.policy_digest) || str(rec(row.approval).digest);
-    approval = str(rec(row.approval).state);
+    approval = await standing(d.id, str(rec(row.approval).state));
   } else if (appAutonomy) {
     // An approved application's autonomy is not policy, so its door takes it; it stays equal to its use case's.
     await sendJson<unknown>("PATCH", EDIT_SOURCE[kind], { id: d.id, autonomy: d.autonomy || null });

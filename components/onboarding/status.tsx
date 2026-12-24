@@ -184,7 +184,7 @@ export function recordsView(kind: Kind, w: WorkloadRead, uc: UseCaseRead | null,
 /** The view of one that was rejected, refused or retired: its own approval says so and is offered to nobody; a retired one waits for nothing at all. */
 export function stoppedView(view: View, stopped: Stopped | null): View {
   if (!stopped) return view;
-  const rows = view.approved ? view.rows : view.rows.map((r) => (r.step === "workload_approval" ? { ...r, what: r.what.replace(/ approved$/, ""), state: "failed" as const, word: stopped.word, line: saidNo(stopped) } : r));
+  const rows = view.approved ? view.rows : view.rows.map((r) => (r.step === "workload_approval" ? { ...r, state: "failed" as const, word: stopped.word, line: saidNo(stopped) } : r));
   return { ...view, rows, stopped, waiting: stopped.word === "Rejected" ? view.waiting.filter((w) => w.key !== "workload_approval") : [] };
 }
 
@@ -403,7 +403,7 @@ export function StatusScreen({
                   <span className="w-[110px] shrink-0">
                     <Status tone={TONE[r.state]}>{asked ? "Changes asked" : r.word ? r.word[0].toUpperCase() + r.word.slice(1) : WORD[r.state]}</Status>
                   </span>
-                  <span className="text-[12.5px] font-medium text-fg">{r.what}</span>
+                  <span className="text-[12.5px] font-medium text-fg">{asked || r.word ? r.what.replace(/ approved$/, "") : r.what}</span>
                   <span className="text-[11.5px] text-dim">{asked ? `${asked.by || "an approver"} asked for changes${asked.at ? ` at ${utc(asked.at)}` : ""}; waiting for the proposer` : r.line}</span>
                 </li>
               );

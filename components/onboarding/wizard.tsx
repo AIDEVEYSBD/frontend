@@ -182,8 +182,9 @@ export const WIZARD_TITLE = "Onboarding";
 export const WIZARD_LINE = "Onboard an agent or application: each step is checked as you go; nothing is written until you submit.";
 /** The heading once an edit was sent: what the service did with it. A person's change is approved as it is made where one admin is enough. */
 export const resubmittedTitle = (r: Pick<Resubmitted, "approval">): string => (r.approval === "approved" ? "Changed and approved" : r.approval === "rejected" ? "Still rejected" : "Resubmitted for approval");
-/** What is left to say of the use case beside an approved workload, or "". */
+/** What is said of the use case beside an approved workload while it waits. */
 const STILL_WAITS = "Its use case still waits for approval.";
+const PLACE_WAITS = "Its place in the use case still waits for approval.";
 /** The line on the page once the window of a resubmission is closed. */
 export function resubmittedLine(name: string, r: Resubmitted): string {
   if (r.approval === "approved") return `${name} was changed and approved.${r.useCase === "none" ? "" : ` ${STILL_WAITS}`}`;
@@ -596,7 +597,7 @@ export const keyWorks = (r: Pick<Submitted, "approvedNow" | "kind">, appApproval
 export const resultTitle = (r: Pick<Submitted, "failed" | "approvedNow">): string => (r.failed ? "Submission stopped" : r.approvedNow ? "Added and approved" : "Sent for approval");
 /** The line on the page once the result's window is closed. */
 export const resultLine = (name: string, r: Pick<Submitted, "failed" | "approvedNow" | "useCaseWaits">): string =>
-  r.failed ? `${name} was not sent: ${r.failed.message}` : r.approvedNow ? `${name} was added and approved.${r.useCaseWaits ? ` ${STILL_WAITS}` : ""}` : `${name} was sent for approval.`;
+  r.failed ? `${name} was not sent: ${r.failed.message}` : r.approvedNow ? `${name} was added and approved.${r.useCaseWaits ? ` ${r.useCaseWaits === "place" ? PLACE_WAITS : STILL_WAITS}` : ""}` : `${name} was sent for approval.`;
 
 /** What the submission wrote: the key once, what was created, and, when it stopped part-way, where and why. */
 function Result({ result: r, draft, appApproval, onBack }: { result: Submitted; draft: Draft; appApproval: "record" | "enforce" | null; onBack: () => void }) {
@@ -604,7 +605,7 @@ function Result({ result: r, draft, appApproval, onBack }: { result: Submitted; 
   return (
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4 px-5 py-7">
       <PageHeader title={resultTitle(r)} />
-      {r.approvedNow && r.useCaseWaits && <p className="text-[12.5px] text-dim">{STILL_WAITS}</p>}
+      {r.approvedNow && r.useCaseWaits && <p className="text-[12.5px] text-dim">{r.useCaseWaits === "place" ? PLACE_WAITS : STILL_WAITS}</p>}
       {r.failed && <Failure what={`Stopped at "${r.failed.what}"`} message={r.failed.message} />}
       <section className="flex flex-col rounded-md border border-line bg-surface">
         <header className="border-b border-line bg-raise/55 px-3 py-1.5 text-[12px] font-semibold">{r.created.length ? "Created" : "Nothing was created"}</header>

@@ -137,7 +137,7 @@ class FakeDocument extends Target {
 }
 
 const g = globalThis as unknown as Record<string, unknown>;
-const NAMES = ["IS_REACT_ACT_ENVIRONMENT", "document", "window", "innerWidth", "sessionStorage", "location", "Node", "Element", "HTMLElement", "HTMLAnchorElement", "HTMLIFrameElement", "addEventListener", "removeEventListener"];
+const NAMES = ["IS_REACT_ACT_ENVIRONMENT", "document", "window", "self", "innerWidth", "sessionStorage", "location", "history", "Node", "Element", "HTMLElement", "HTMLAnchorElement", "HTMLIFrameElement", "addEventListener", "removeEventListener"];
 
 export interface Screen {
   /** The text of the page, or of the top window. */
@@ -162,9 +162,11 @@ export async function open(element: ReactElement, kept: Record<string, string> =
     IS_REACT_ACT_ENVIRONMENT: true,
     document: doc,
     window: globalThis,
+    self: globalThis,
     innerWidth: 1440,
     sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
     location: { href: "https://console.saros.test/workloads", origin: "https://console.saros.test" },
+    history: { state: null, replaceState() {}, pushState() {} },
     Node: FakeNode,
     Element: FakeElement,
     HTMLElement: FakeElement,
