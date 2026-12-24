@@ -1,5 +1,6 @@
 import type { ResultRow, RunRecord, Shape, ShapeField } from "@/lib/api/results-view";
 import { FINDING_STATUS_META } from "@/components/finding-marks";
+import { DEVICE } from "../short-forms";
 import { PLACE, SEVERITY_ORDER, lastWord, severityOf, wordsOf } from "./words";
 
 /**
@@ -109,6 +110,14 @@ export function inTitle(rows: readonly ResultRow[], fields: readonly ShapeField[
   return { keys: new Set(found.map((f) => f.key)), plain: found.some((f) => groupOf(f) === "kind") };
 }
 
+/** For findings about the rules of a device: which rule, and on which device. Nobody finds the rule without them, so they stand by themselves, beside the six. */
+function ruleOf(shape: Shape): ShapeField[] {
+  const own = choosable(shape).filter((f) => !ours(f) && f.rows > 0).sort((a, b) => depth(a) - depth(b));
+  const rule = own.find((f) => /^rule (number|no|nr)$/.test(wordsOf(f.label).join(" ")));
+  const device = rule && DEVICE.flatMap((d) => own.filter((f) => [d, `${d} name`].includes(wordsOf(f.label).join(" "))))[0];
+  return [rule, device].filter((f): f is ShapeField => Boolean(f));
+}
+
 export function columnsOf(shape: Shape, said: ReadonlySet<string> = new Set()): ShapeField[] {
   const all = shape.selection === "all";
   const most = all ? COLUMNS_MOST - 2 : COLUMNS_MOST;
@@ -122,7 +131,8 @@ export function columnsOf(shape: Shape, said: ReadonlySet<string> = new Set()): 
   // One of each first, so that no group fills the table; then the rest of each in turn.
   take(judged[0], kind[0], ...place.slice(0, 3), judged[1], ...kind, ...of("word"), ...of("number"), ...of("date"), ...place, ...judged, ...of("text"));
   const order: Group[] = ["title", "severity", "judged", "place", "kind", "word", "number", "date", "text"];
-  const mine = order.flatMap((g) => got.filter((f) => groupOf(f) === g));
+  const rule = ruleOf(shape);
+  const mine = order.flatMap((g) => [...got.filter((f) => groupOf(f) === g && !rule.includes(f)), ...(g === "severity" ? rule : [])]);
   return all ? [...mine, ...["saros.runs", "saros.last_seen"].flatMap((k) => fieldOf(shape, k) ?? [])] : mine;
 }
 

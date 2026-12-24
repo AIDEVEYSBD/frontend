@@ -20,7 +20,7 @@ export { FindingModal } from "./finding";
 export { useKept } from "./use-kept";
 
 /** One run's results, or all runs': counts, charts, filters, table and export, laid out by what the tool sent (rules.ts). */
-export function ResultsLayout({ tool, run, record, filters, onFilters, tests, refresh, inModal }: ResultsLayoutProps) {
+export function ResultsLayout({ tool, run, record, filters, onFilters, tests, refresh, inModal, onRun }: ResultsLayoutProps) {
   const selection: Selection = { tool: tool.id, run, tests, filters };
   const ask = JSON.stringify([tool.id, run, tests, filters]);
   const [again, setAgain] = useState(0);
@@ -54,14 +54,15 @@ export function ResultsLayout({ tool, run, record, filters, onFilters, tests, re
         onPage={(n) => setAt({ of: ask, page: n })}
         open={open?.id ?? null}
         onOpen={setOpen}
+        onRun={onRun}
         tools={<ExportButton selection={selection} sort={sort} disabled={!shape.data?.matching} />}
       />
-      {open && <FindingModal key={open.id} tool={tool.id} row={open} fields={shape.data?.fields ?? []} tests={tests} onClose={() => setOpen(null)} onChanged={changed} />}
+      {open && <FindingModal key={open.id} tool={tool.id} row={open} fields={shape.data?.fields ?? []} tests={tests} onClose={() => setOpen(null)} onChanged={changed} onRun={onRun && ((id) => (setOpen(null), onRun(id)))} />}
     </div>
   );
 }
 
-export interface LayoutViewProps extends Pick<ResultsLayoutProps, "record" | "filters" | "onFilters"> {
+export interface LayoutViewProps extends Pick<ResultsLayoutProps, "record" | "filters" | "onFilters" | "onRun"> {
   shape: Shape | null;
   page: RowPage | null;
   busy: boolean;
@@ -76,7 +77,7 @@ export interface LayoutViewProps extends Pick<ResultsLayoutProps, "record" | "fi
 }
 
 /** The picture itself, from answers already read. */
-export function LayoutView({ shape, page, record, filters, onFilters, busy, error, onRetry, sort, onSort, onPage, open, onOpen, tools }: LayoutViewProps) {
+export function LayoutView({ shape, page, record, filters, onFilters, busy, error, onRetry, sort, onSort, onPage, open, onOpen, onRun, tools }: LayoutViewProps) {
   if (!shape) return error ? <Failed error={error} onRetry={onRetry} /> : <Bones />;
   const nothing = nothingText(shape, record);
   return (
@@ -100,7 +101,7 @@ export function LayoutView({ shape, page, record, filters, onFilters, busy, erro
           {shape.sent && filterCount(filters) > 0 && <Button h={32} onClick={() => onFilters(NO_FILTERS)}>Clear the filters</Button>}
         </Card>
       ) : page ? (
-        <Findings shape={shape} page={page} busy={busy} sort={sort} onSort={onSort} onPage={onPage} onOpen={onOpen} open={open} />
+        <Findings shape={shape} page={page} busy={busy} sort={sort} onSort={onSort} onPage={onPage} onOpen={onOpen} onRun={onRun} open={open} />
       ) : (
         !error && <Bones />
       )}

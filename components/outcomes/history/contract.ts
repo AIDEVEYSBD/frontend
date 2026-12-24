@@ -22,7 +22,10 @@ export const CHANGES: readonly ChangeKind[] = ["new", "still", "not_seen", "not_
 export type Counts = Partial<Record<ChangeKind, number | null>>;
 
 export interface Compared extends Counts {
-  against: { id: string; at: string; partial?: boolean };
+  /** `first`: that run looked at everything and sent only so many. */
+  against: { id: string; at: string; partial?: boolean; first?: number };
+  /** Both runs looked at the same commit. */
+  same_commit?: boolean;
   /** Parts of `new`: sent before the run it is compared with, and by an unfinished run between the two. */
   back?: number;
   seen_between?: number;
@@ -60,11 +63,14 @@ export interface ChangedRows extends Omit<RowPage, "rows"> {
   against: ResultRun | null;
   counts: Counts | null;
   against_partial?: boolean;
+  same_commit?: boolean;
   no_changes?: string;
 }
 
 type At = { id: string; at: string };
-export interface Sightings extends Omit<FindingHistory, "not_seen_in"> {
+export interface Sightings extends Omit<FindingHistory, "not_seen_in" | "not_checked_in"> {
+  /** `first`: that run looked at everything and sent only so many. */
+  not_checked_in?: (At & { first?: number })[];
   /** `sure: false`: that run wasn't checked to the end. */
   not_seen_in: (At & { sure?: boolean })[];
 }

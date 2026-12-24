@@ -180,6 +180,8 @@ export interface ResultRow {
   seen: { runs: number; filings: number; first: string; last: string; again: boolean };
   /** A person's decision in Saros; null until there is one. */
   status: FindingStanding | null;
+  /** The newest earlier run that proved it at runtime; only when the newest runtime result says something else. */
+  proven_on?: { run: string; at: string } | null;
 }
 
 export interface RowPage extends Answered {
@@ -302,6 +304,8 @@ export interface ResultsLayoutProps {
   refresh: number;
   /** In the history's modal: no outer page margins. */
   inModal?: boolean;
+  /** Opens a run a finding names, over what is on screen. */
+  onRun?: (run: string) => void;
 }
 
 /** `components/outcomes/history/index.tsx`, `export function ResultsHistory(props: ResultsHistoryProps)`. */

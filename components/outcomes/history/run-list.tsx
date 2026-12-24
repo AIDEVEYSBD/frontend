@@ -6,12 +6,12 @@ import { TableHead, TableRow } from "@/components/kit/primitives";
 import { Tag } from "@/components/kit/meta";
 import { PathText } from "@/components/kit/PathText";
 import { useViewport } from "@/components/kit/hooks";
-import { aboutText, startedText, tookText } from "../page-words";
+import { aboutText, firstOnly, startedText, tookText } from "../page-words";
 import { wordText } from "../layout/words";
 import { StateChip } from "../run-picker";
 import type { ChangeKind, PastRun } from "./contract";
 import { BySeverity } from "./parts";
-import { changeText, changeWords, foundText, num } from "./words";
+import { changeSaid, changeText, changeWords, foundText, num } from "./words";
 
 /** Past runs, newest first: the row opens the run, and a count in it opens exactly the findings it counts. */
 export function RunList({ runs, filtered, hidden, open, onOpen }: { runs: readonly PastRun[]; filtered: boolean; hidden: boolean; open: string | null; onOpen: (run: string, change?: ChangeKind) => void }) {
@@ -23,6 +23,7 @@ export function RunList({ runs, filtered, hidden, open, onOpen }: { runs: readon
       {!narrow && <TableHead template={template} cols={cols} />}
       {runs.map((r, i) => {
         const said = changeWords(r, { filtered, hidden });
+        const first = firstOnly(r);
         const took = tookText(r);
         const by = <span style={{ minWidth: 0, fontSize: 12.5, color: "var(--ar-text2)", overflowWrap: "anywhere" }}>{startedText(r)}</span>;
         // Said only where it isn't the row right below: a run that failed, or one on another target, stands between.
@@ -50,8 +51,8 @@ export function RunList({ runs, filtered, hidden, open, onOpen }: { runs: readon
               </span>
               <span style={{ minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                 {said.pieces.map((p) => (
-                  <button key={p.kind} type="button" className="orh-n" aria-haspopup="dialog" aria-label={`${changeText(p.kind, p.n)}, run of ${stamp(r.at)}`} onClick={() => onOpen(r.id, p.kind)}>
-                    <b>{num(p.n)}</b> {changeText(p.kind, p.n).slice(num(p.n).length + 1)}
+                  <button key={p.kind} type="button" className="orh-n" aria-haspopup="dialog" aria-label={`${changeText(p.kind, p.n, first)}, run of ${stamp(r.at)}`} onClick={() => onOpen(r.id, p.kind)}>
+                    <b>{num(p.n)}</b> {changeSaid(p.kind, first)}
                   </button>
                 ))}
                 {(said.note || skips) && (

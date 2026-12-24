@@ -11,13 +11,13 @@ import { Heading } from "../layout/fields";
 import { readSightings, type Sightings } from "./contract";
 import { Line, Severity } from "./parts";
 import { useRead } from "./use-read";
-import { SIGHTED, many, sightings } from "./words";
+import { many, sightedText, sightings } from "./words";
 
 /** The finding as the results show it, with every run that did or didn't see it in place of the plain list of runs. */
 export function PastFinding({ tool, tests, row, shape, onClose, onChanged, onOpenRun }: { tool: string; tests: boolean; row: ResultRow; shape: Shape | null; onClose: () => void; onChanged: () => void; onOpenRun: (run: string) => void }) {
   const read = useRead(`${tool} ${row.id} ${tests}`, 0, (o) => readSightings(tool, row.id, tests, o));
   const failed = read.error ? (refusalOf(read.error) === "gone" ? "This finding doesn't exist any more, or it isn't yours to see." : `Its runs could not be read. ${read.error.text}`) : "";
-  return <FindingModal tool={tool} row={row} fields={shape?.fields ?? []} tests={tests} onClose={onClose} onChanged={onChanged} runs={<FindingRuns seen={read.data} failed={failed} onRetry={read.again} onOpenRun={onOpenRun} />} />;
+  return <FindingModal tool={tool} row={row} fields={shape?.fields ?? []} tests={tests} onClose={onClose} onChanged={onChanged} onRun={onOpenRun} runs={<FindingRuns seen={read.data} failed={failed} onRetry={read.again} onOpenRun={onOpenRun} />} />;
 }
 
 const PER = 8;
@@ -46,7 +46,7 @@ export function FindingRuns({ seen, failed, onRetry, onOpenRun }: { seen: Sighti
               <TableRow key={`${s.id} ${s.how}`} template="8px minmax(0,1fr) auto 12px" style={{ padding: "8px 12px" }} onClick={() => onOpenRun(s.id)}>
                 <Dot tone="neutral" hollow={s.how !== "seen"} />
                 <span style={{ minWidth: 0, fontSize: 12.5 }}>
-                  <span style={{ fontWeight: 500 }}>{stamp(s.at)}</span> <span style={{ color: "var(--ar-text3)" }}>{SIGHTED[s.how]}</span>
+                  <span style={{ fontWeight: 500 }}>{stamp(s.at)}</span> <span style={{ color: "var(--ar-text3)" }}>{sightedText(s)}</span>
                 </span>
                 <span>{varies && <Severity value={s.severity} />}</span>
                 <Chevron />

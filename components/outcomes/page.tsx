@@ -9,6 +9,7 @@ import { useResource } from "../shell/resource";
 import { WindowPick, type Win } from "../window-pick";
 import { Bone, Button, Card, Segmented, Switch } from "../kit/primitives";
 import { ResultsHistory } from "./history";
+import { RunModal } from "./history/run-modal";
 import { ResultsLayout } from "./layout";
 import { RunLine } from "./page-run";
 import { offerOf, openingRun, openingTool, runStop, type Stop } from "./page-words";
@@ -47,6 +48,8 @@ export function ResultsPage({ summary }: { summary: (win: Win) => ReactNode }) {
   const [place, go] = usePlace();
   const [win, setWin] = useState<Win>("7d");
   const [refresh, setRefresh] = useState(0);
+  // The run a finding names ("Proven on"), over the results.
+  const [over, setOver] = useState<string | null>(null);
   useNames();
   const onTools = place.view === "tools";
 
@@ -132,8 +135,9 @@ export function ResultsPage({ summary }: { summary: (win: Win) => ReactNode }) {
           {tool && one && !record && (read.status === "loading" ? <PageBones head={false} /> : read.error && <RunRefused e={read.error} onRetry={read.reload} onOther={openingRun(tool) && openingRun(tool) !== settled ? () => pickRun(openingRun(tool)) : undefined} />)}
           {tool && one && record && (read.error?.status === 404 || read.error?.status === 403) && <RunRefused e={read.error} onRetry={read.reload} />}
           {tool && place.view === "results" && settled && (!one || (record && read.error?.status !== 404 && read.error?.status !== 403)) && (
-            <ResultsLayout key={`${tool.id} ${settled}`} tool={tool} run={settled} record={one ? record : null} filters={place.filters} onFilters={setFilters} tests={place.tests} refresh={refresh} />
+            <ResultsLayout key={`${tool.id} ${settled}`} tool={tool} run={settled} record={one ? record : null} filters={place.filters} onFilters={setFilters} tests={place.tests} refresh={refresh} onRun={setOver} />
           )}
+          {tool && over && place.view === "results" && <RunModal tool={tool} tests={place.tests} refresh={refresh} run={over} change={null} start={NO_FILTERS} shape={null} onOpen={setOver} />}
         </>
       )}
     </div>

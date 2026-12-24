@@ -139,6 +139,16 @@ describe("what it says of a run", () => {
     expect(say("stopped")).toMatch(/see why it stopped/);
     for (const state of ["finished", "going"] as const) expect(say(state)).not.toContain("see why it");
   });
+  it("a run that sent only its first findings says how many, and never that it wasn't checked", () => {
+    const say = (run: Partial<ResultRun>) => draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record(run) });
+    const capped = say({ findings: 50, checked: { state: "cap", cap: 50 } });
+    expect(capped).toContain("only the first 50 were sent");
+    expect(capped).not.toContain("not checked to the end");
+    expect(say({ findings: 50, findings_sent: { state: "sent", said: 138 }, checked: { state: "not_said", cap: null } })).toContain("only the first 50 were sent");
+    expect(say({ findings: 50, findings_sent: { state: "sent", said: 138 }, checked: { state: "partial", cap: null } })).toContain("not checked to the end");
+    for (const state of ["failed", "stopped", "going"] as const) expect(say({ state, findings: 50, checked: { state: "cap", cap: 50 } })).not.toContain("the first 50");
+    expect(say({ findings: 7, findings_sent: { state: "sent", said: 7 }, checked: { state: "whole", cap: 50 } })).not.toMatch(/the first|to the end/);
+  });
   it("a run that goes on says that it refreshes", () => {
     const text = draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ state: "going" }) });
     expect(text).toContain("New results show here by themselves.");
