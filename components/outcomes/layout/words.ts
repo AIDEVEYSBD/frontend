@@ -33,6 +33,8 @@ export const plural = (n: number, one: string): string => `${count(n)} ${one}${n
 const TONES: Record<string, ChipTone> = {
   ...Object.fromEntries(Object.entries(FINDING_STATUS_META).map(([k, m]) => [k, m.tone === "err" || m.tone === "warn" || m.tone === "ok" ? m.tone : "neutral"])),
   verified: "ok", inferred: "warn", unverified: "err", passed: "ok", failed: "err", pending: "warn",
+  // What a try showed: proven is as bad as confirmed.
+  proven: "err",
 };
 const plain = (v: string): string => v.trim().toLowerCase().replace(/[\s-]+/g, "_");
 export const toneOf = (v: string): ChipTone => (Object.hasOwn(TONES, plain(v)) ? TONES[plain(v)] : "neutral");

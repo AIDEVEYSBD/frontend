@@ -33,7 +33,7 @@ export interface ChangeWords {
 }
 
 /** What changed in a run, or in a few words why nothing can be said. */
-export function changeWords(run: Pick<PastRun, "state" | "changes" | "so_far" | "no_changes" | "part_of_run">, o: { filtered: boolean; hidden: boolean }): ChangeWords {
+export function changeWords(run: Pick<PastRun, "state" | "changes" | "so_far" | "no_changes" | "part_of_run"> & Partial<Pick<PastRun, "target">>, o: { filtered: boolean; hidden: boolean }): ChangeWords {
   const c = run.changes ?? run.so_far ?? null;
   const found = pieces(c);
   const against = c?.against ?? null;
@@ -48,7 +48,7 @@ export function changeWords(run: Pick<PastRun, "state" | "changes" | "so_far" | 
   return { pieces: found, note: notes.filter(Boolean).join(". "), against };
 }
 
-export function whyNot(run: Pick<PastRun, "state" | "no_changes" | "part_of_run">, soFar: boolean, hidden: boolean): string {
+export function whyNot(run: Pick<PastRun, "state" | "no_changes" | "part_of_run"> & Partial<Pick<PastRun, "target">>, soFar: boolean, hidden: boolean): string {
   const why = run.no_changes;
   if (run.part_of_run || why === "part_of_run") return "Part of another run, compared there";
   if (run.state === "going") return soFar ? "So far" : "Still going";
@@ -58,6 +58,7 @@ export function whyNot(run: Pick<PastRun, "state" | "no_changes" | "part_of_run"
   if (why === "said_nothing") return soFar ? "Sent no findings and no count, so nothing is proven gone" : "Sent no findings and no count, not compared";
   if (why === "nothing_sent") return "No findings in either run";
   if (why === "first") return hidden ? "The first finished run you can see" : "The first finished run";
+  if (why === "other_target" && run.target === "not_sent") return "Didn't say what it looked at, not compared";
   if (why === "other_target" || why === "first_of_this") return hidden ? "No earlier run you can see on the same target" : "No earlier run on the same target";
   if (why === "against_not_finished") return "The run before didn't finish, not compared";
   if (why === "against_said_nothing") return "The run before sent no findings and no count, not compared";

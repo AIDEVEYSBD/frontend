@@ -7,7 +7,7 @@ import { SafeLink } from "../../safe-link";
 import { Tag } from "../../kit/meta";
 import { MONO } from "../../kit/primitives";
 import { Word, valueIn } from "./cell";
-import { groupOf } from "./rules";
+import { groupOf, opaque } from "./rules";
 import { isCode, labelOfKey, numberText, wordText, yesNo } from "./words";
 
 /** Everything a tool sent for one finding, field by field. Text is only ever text: nothing in it is run, rendered or followed. */
@@ -119,6 +119,8 @@ export function FieldList({ items }: { items: FieldItem[] }) {
   );
 }
 
+/** What people judge by comes first, ids and hashes last. */
+const weight = (f: ShapeField | undefined): number => (!f ? 1 : opaque(f) ? 2 : groupOf(f) === "judged" ? 0 : 1);
 const FIRST = ["summary", "recommendation"];
 
 /** The whole of one finding (a row of the contract's part 3b): what it says in prose first, then every other field, in the shape's order. */
@@ -127,7 +129,7 @@ export function FindingFields({ row, fields, without = [] }: { row: ResultRow; f
   const order = new Map(fields.map((f, i) => [f.key, i]));
   const keys = Object.keys(row.fields)
     .filter((k) => k !== "title" && k !== "severity" && !without.includes(k) && valueIn(row, k) !== undefined)
-    .sort((a, b) => (order.get(a) ?? 1e6) - (order.get(b) ?? 1e6));
+    .sort((a, b) => weight(known.get(a)) - weight(known.get(b)) || (order.get(a) ?? 1e6) - (order.get(b) ?? 1e6));
   const item = (k: string): FieldItem => ({ field: known.get(k) ?? { key: k, label: labelOfKey(k), kind: "text" }, value: valueIn(row, k) });
   const prose = FIRST.filter((k) => keys.includes(k)).map(item);
   const rest = keys.filter((k) => !FIRST.includes(k)).map(item);

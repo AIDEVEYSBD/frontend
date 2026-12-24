@@ -10,7 +10,7 @@ import { chartsOf, groupOf, lateFindings, leadOf, runTiles, type Chart, type Mar
 import { chosenOf, filterCount, toggle } from "./selection";
 import { count, cutText, severityOf, toneOf, valueText } from "./words";
 
-const CHART_BARS = 6;
+const CHART_BARS = 4;
 const TONE = { ok: "var(--ar-ok)", err: "var(--ar-err)", warn: "var(--ar-warn)", neutral: "var(--ar-text3)" } as const;
 
 /** Known words in the console's colour for them; every other word in the one neutral colour. */
@@ -128,7 +128,7 @@ function Bars({ chart, shape, filters, onFilters }: { chart: Chart } & Omit<Prop
     const text = valueText(f, m.value);
     return (
       <button key={m.value} type="button" aria-pressed={on} data-search-row="" onClick={() => onFilters(toggle(filters, f.key, m.value))} title={`${text}: ${count(m.n)}`} className="ar-hover-raised"
-        style={{ display: "grid", gridTemplateColumns: "minmax(0,min(42%,220px)) minmax(0,1fr) auto", alignItems: "center", gap: 12, width: "100%", minHeight: 28, padding: "4px 18px", textAlign: "left", fontSize: 12.5, background: on ? "var(--ar-selected)" : undefined }}>
+        style={{ display: "grid", gridTemplateColumns: "minmax(0,1.35fr) minmax(0,1fr) auto", alignItems: "center", gap: 12, width: "100%", minHeight: 28, padding: "4px 18px", textAlign: "left", fontSize: 12.5, background: on ? "var(--ar-selected)" : undefined }}>
         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cutText(text, 80)}</span>
         <Bar h={8} value={m.n / most} color={on ? "var(--ar-accent)" : colorOf(f, m.value)} style={{ background: "transparent" }} transition={false} />
         <span style={{ minWidth: 34, textAlign: "right", color: "var(--ar-text2)", fontVariantNumeric: "tabular-nums" }}>{count(m.n)}</span>

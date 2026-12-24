@@ -1,4 +1,4 @@
-import type { RunRecord, Shape, ShapeField } from "@/lib/api/results-view";
+import type { ResultRow, RunRecord, Shape, ShapeField } from "@/lib/api/results-view";
 import { FINDING_STATUS_META } from "@/components/finding-marks";
 import { PLACE, SEVERITY_ORDER, lastWord, severityOf, wordsOf } from "./words";
 
@@ -13,6 +13,7 @@ import { PLACE, SEVERITY_ORDER, lastWord, severityOf, wordsOf } from "./words";
  *  3. Columns, six at most: the title, the severity, words people judge by (verdict, status, proof), the place
  *     (file, host, source, destination), what kind of thing it is, then other short values. A column needs a value in
  *     60% of the findings. Under All runs: four of the tool's own, then in how many runs and when last seen.
+ *     A field whose value the title repeats has no column of its own (inTitle).
  *  4. Long text, code and records are only in the finding. The column list holds everything short.
  *  5. Filters: fields with two or more listed values where values repeat; five in the row, the others behind More.
  *     Numbers and dates that differ filter by from and to.
@@ -74,6 +75,9 @@ export function groupOf(f: ShapeField): Group {
 }
 
 const RANK: Partial<Record<Group, string[]>> = { judged: JUDGED, place: PLACE, kind: KIND };
+/** What a try of the finding showed ("Runtime result", "Proof"). When a tool sends one it always has its column, filter and count, also when it's the same in every finding: "not tried" everywhere is news. */
+const TRIED = new Set(["proof", "proven", "result", "outcome"]);
+const tried = (f: ShapeField): boolean => !ours(f) && !f.key.includes("severity") && TRIED.has(lastWord(f.label)) && (f.kind === "word" || f.kind === "yesno") && Boolean(f.values?.length);
 const depth = (f: ShapeField) => f.key.split(".").length;
 /** Fields of one group in the order they're worth a place: nearest the top of what was sent, then by their name's place in the list above. */
 function inGroup(fields: ShapeField[], g: Group): ShapeField[] {
@@ -90,16 +94,31 @@ export const choosable = (shape: Shape): ShapeField[] => {
   return shape.fields.filter((f) => f.key !== "title" && short(f) && !lines.has(f.key));
 };
 
-export function columnsOf(shape: Shape): ShapeField[] {
+/**
+ * The fields whose value already stands in the title ("Weak hash in app/login.py:4" beside File and Weakness), by the rows in
+ * hand: they say nothing twice, so they get no column by themselves. `plain`: the title is made of what kind of thing it is, so
+ * many findings share it and the summary has to stand under it.
+ */
+export function inTitle(rows: readonly ResultRow[], fields: readonly ShapeField[]): { keys: ReadonlySet<string>; plain: boolean } {
+  const found = fields.filter((f) => {
+    const g = groupOf(f);
+    if (f.key === "title" || ours(f) || tried(f) || !["place", "kind", "word", "text"].includes(g)) return false;
+    const both = rows.filter((r) => typeof r.fields.title === "string" && typeof r.fields[f.key] === "string" && String(r.fields[f.key]).trim().length > 2);
+    return both.length > 0 && both.length >= rows.length * SHARE_LEAST && both.filter((r) => String(r.fields.title).toLowerCase().includes(String(r.fields[f.key]).trim().toLowerCase())).length >= both.length * 0.8;
+  });
+  return { keys: new Set(found.map((f) => f.key)), plain: found.some((f) => groupOf(f) === "kind") };
+}
+
+export function columnsOf(shape: Shape, said: ReadonlySet<string> = new Set()): ShapeField[] {
   const all = shape.selection === "all";
   const most = all ? COLUMNS_MOST - 2 : COLUMNS_MOST;
-  const may = choosable(shape).filter((f) => !ours(f) && !PROSE.has(f.key) && !opaque(f) && !same(f, shape) && !repeatsSeverity(f, shape) && share(f, shape) >= SHARE_LEAST);
+  const may = choosable(shape).filter((f) => !said.has(f.key) && !ours(f) && !PROSE.has(f.key) && !opaque(f) && !same(f, shape) && !repeatsSeverity(f, shape) && share(f, shape) >= SHARE_LEAST);
   const of = (g: Group) => inGroup(may, g);
   const [judged, place, kind] = [of("judged"), of("place"), of("kind")];
   const severity = fieldOf(shape, "severity");
   const got: ShapeField[] = [];
   const take = (...fs: (ShapeField | undefined)[]) => fs.forEach((f) => f && !got.includes(f) && got.length < most && got.push(f));
-  take(fieldOf(shape, "title"), severity);
+  take(fieldOf(shape, "title"), severity, ...inGroup(shape.fields.filter(tried), "judged").slice(0, 1));
   // One of each first, so that no group fills the table; then the rest of each in turn.
   take(judged[0], kind[0], ...place.slice(0, 3), judged[1], ...kind, ...of("word"), ...of("number"), ...of("date"), ...place, ...judged, ...of("text"));
   const order: Group[] = ["title", "severity", "judged", "place", "kind", "word", "number", "date", "text"];
@@ -127,7 +146,7 @@ export function filtersOf(shape: Shape): { row: FilterPlan[]; more: FilterPlan[]
   const of = (g: Group) => inGroup(common, g);
   const [judged, kind, place] = [of("judged"), of("kind"), of("place")];
   const first = [...of("severity"), ...judged.slice(0, 1), ...kind.slice(0, 1), ...status, ...place.slice(0, 1), ...of("word"), ...kind, ...place, ...judged];
-  const row = [...new Set(first)].slice(0, FILTERS_IN_ROW).map((field): FilterPlan => ({ field, by: "values" }));
+  const row = [...new Set([...of("severity"), ...inGroup(shape.fields.filter(tried), "judged").slice(0, 1), ...first])].slice(0, FILTERS_IN_ROW).map((field): FilterPlan => ({ field, by: "values" }));
   const date = ranges.find((f) => f.kind === "date" && share(f, shape) >= SHARE_LEAST);
   if (date && row.length < FILTERS_IN_ROW) row.push({ field: date, by: "range" });
   const has = new Set(row.map((p) => p.field.key));
@@ -142,11 +161,12 @@ export interface Mark {
   n: number;
 }
 
+const TRIED_ORDER = ["proven", "not proven", "not tried"];
 /** Values in the order people know, when every one of them is a known word; a severity of the tool's own words stands after the known ones. All else as the service gave it. */
 export function ordered(f: ShapeField): Mark[] {
   const vs = f.values ?? [];
   const status = Object.keys(FINDING_STATUS_META);
-  const order: readonly string[] | null = vs.every((v) => severityOf(v.value)) ? SEVERITY_ORDER : vs.every((v) => status.includes(v.value)) ? status : null;
+  const order: readonly string[] | null = vs.every((v) => severityOf(v.value)) ? SEVERITY_ORDER : vs.every((v) => status.includes(v.value)) ? status : vs.every((v) => TRIED_ORDER.includes(v.value.trim().toLowerCase())) ? TRIED_ORDER : null;
   if (!order && f.key === "severity") {
     const place = (m: Mark) => { const s = severityOf(m.value); return s ? SEVERITY_ORDER.indexOf(s) : SEVERITY_ORDER.length; };
     return [...vs].sort((a, b) => place(a) - place(b));
@@ -179,11 +199,12 @@ export interface Chart {
 }
 
 export function chartsOf(shape: Shape, lead: Lead | null): Chart[] {
-  if (shape.total < CHART_ROWS_LEAST) return [];
+  const outcome = inGroup(shape.fields.filter((f) => tried(f) && f !== lead?.field && (f.values?.length ?? 0) <= 6), "judged").slice(0, 1).map((field) => ({ field, marks: held(field) })).filter((c) => c.marks.length);
+  if (shape.total < CHART_ROWS_LEAST) return outcome;
   const may = shape.fields.filter((f) => listed(f) && !ours(f) && f !== lead?.field && f.key !== "severity" && f.key !== "title" && !opaque(f) && !repeatsSeverity(f, shape) && differ(f) > 1 && differ(f) <= f.rows / 2 && share(f, shape) >= SHARE_LEAST);
   const groups = (["judged", "kind", "place", "word"] as Group[]).map((g) => inGroup(may, g));
   const picked = [...new Set([...groups.flatMap((g) => g.slice(0, 1)), ...groups.flat()])];
-  return picked.slice(0, 2).map((field) => ({ field, marks: held(field) })).filter((c) => c.marks.length > 1);
+  return [...outcome, ...picked.filter((f) => f !== outcome[0]?.field).map((field) => ({ field, marks: held(field) })).filter((c) => c.marks.length > 1)].slice(0, 2);
 }
 
 /* ── what the tool said of its own run ── */
@@ -202,7 +223,7 @@ const countsFindings = (f: RunNumber): boolean => {
 export function runTiles(record: RunRecord | null): RunNumber[] {
   const own = (record?.numbers.state === "sent" ? record.numbers.fields : undefined)?.filter((f) => !f.key.includes(".") && !countsFindings(f) && !ID.has(lastWord(f.label))) ?? [];
   const counted = (f: RunNumber) => (f as { count?: boolean }).count === true;
-  return [...own.filter((f) => f.kind === "number" && counted(f)), ...own.filter((f) => f.kind === "number" && !counted(f)), ...own.filter((f) => f.kind === "yesno")].slice(0, 5);
+  return [...own.filter((f) => f.kind === "number" && counted(f)), ...own.filter((f) => f.kind === "number" && !counted(f)), ...own.filter((f) => f.kind === "yesno" && !/^(partial|incomplete|truncated)$/.test(f.key))].slice(0, 5);
 }
 
 /** Findings that came only as a list at the end of the run: shown as they came, in no count, filter or export. */

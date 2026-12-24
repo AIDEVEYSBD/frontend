@@ -121,7 +121,7 @@ export function Notes({ past, cut }: { past: PastRuns; cut: boolean }) {
   const said = [
     past.runs_hidden && "Some runs may be hidden from you. Each run is compared with the last one you can see.",
     cut && "Every run is listed. The numbers count only findings that fit.",
-    past.runs.some((r) => r.target === "not_sent" || r.changes?.about_told === false) && "This tool doesn't say what each run looked at, so runs are compared in order of time.",
+    past.runs.some((r) => r.target === "not_sent" || r.changes?.about_told === false) && (past.runs.some((r) => r.about) ? "Some runs don't say what they looked at: those are not compared with the others." : "This tool doesn't say what each run looked at, so runs are compared in order of time."),
     outside > 0 && `${many(outside, "finding")} sent outside a run: see All findings.`,
   ].filter(Boolean);
   return said.length ? <Line>{said.join(" ")}</Line> : null;

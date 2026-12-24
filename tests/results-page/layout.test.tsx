@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { NO_FILTERS, placeOf, searchOf, type Filters, type ResultRow, type RowPage, type RunRecord, type Shape } from "@/lib/api/results-view";
-import { chartsOf, choosable, columnsOf, filtersOf, leadOf, nothingText, runTiles } from "@/components/outcomes/layout/rules";
+import { chartsOf, choosable, columnsOf, filtersOf, inTitle, leadOf, nothingText, runTiles } from "@/components/outcomes/layout/rules";
 import { choose, chosenOf, filterCount, momentOf, rangeOf, setRange, toggle, without } from "@/components/outcomes/layout/selection";
 import { filterText } from "@/components/outcomes/layout/filters";
 import { FindingFields } from "@/components/outcomes/layout/fields";
@@ -149,6 +149,39 @@ describe("a run without results", () => {
     // What it says it filed isn't what arrived: it stays in the list of all it reported.
     expect(own).not.toContain("findings_filed");
     expect(numbersOf(T["sample-firewall"].runs[0].result).fields?.map((f: { key: string }) => f.key)).toContain("findings_filed");
+  });
+});
+
+describe("what real scans showed", () => {
+  const scan = (more: (i: number) => Record<string, unknown> = () => ({}), n = 8) =>
+    Array.from({ length: n }, (_, i) => ({ id: `s-${i}`, run: "r", at: "2026-12-24T08:00:00Z", cut: [], status: null, seen: { runs: 1, filings: 1, first: "2026-12-24T08:00:00Z", last: "2026-12-24T08:00:00Z", again: false },
+      fields: { title: `Weak spot in app/part${i % 3}.py:${i + 1}`, severity: i % 2 ? "high" : "medium", summary: `Summary number ${i}`, "detail.file": `app/part${i % 3}.py`, "detail.line_start": i + 1, "detail.weakness": i % 4 ? "Weak spot" : "weak spot", "detail.cwe": `CWE-${20 + (i % 3)}`, ...more(i) } }));
+  it("a field the title repeats has no column, and the summary stands under a title many share", () => {
+    const s = shape(scan());
+    const said = inTitle(scan() as never, s.fields);
+    expect([...said.keys].sort()).toEqual(["detail.file", "detail.weakness"]);
+    expect(columnsOf(s, said.keys).map((f) => f.key)).toEqual(["title", "severity", "detail.cwe"]);
+    expect(choosable(s).map((f) => f.key)).toContain("detail.file");
+    expect(draw(scan())).toContain("Summary number 3");
+    // A title of its own words keeps its columns and stands alone.
+    expect(inTitle(latest("sample-firewall").rows, shape(latest("sample-firewall").rows).fields)).toMatchObject({ plain: false });
+  });
+  it("whether a weakness was proven at runtime is a column, a filter and a count", () => {
+    const results = ["proven", "not proven", "not tried"];
+    const rows = scan((i) => ({ "detail.runtime_result": results[i % 3], "detail.runtime_request": "GET /search?q=<script>alert(1)</script>\n\nx", "detail.runtime_reason": `Because ${i}` }));
+    const s = shape(rows);
+    expect(columnsOf(s).slice(0, 3).map((f) => f.key)).toEqual(["title", "severity", "detail.runtime_result"]);
+    expect(filtersOf(s).row.map((p) => p.field.key).slice(0, 2)).toEqual(["severity", "detail.runtime_result"]);
+    expect(chartsOf(s, leadOf(s))[0].marks.map((m) => [m.value, m.n])).toEqual([["proven", 3], ["not proven", 3], ["not tried", 2]]);
+    const html = draw(rows);
+    for (const word of ["Proven", "Not proven", "Not tried"]) expect(html).toContain(word);
+    expect(html).not.toContain("<script");
+  });
+  it("also with few findings, and when none could be tried", () => {
+    const s = shape(scan(() => ({ "detail.runtime_result": "not tried" }), 3));
+    expect(columnsOf(s).map((f) => f.key)).toContain("detail.runtime_result");
+    expect(filtersOf(s).row.map((p) => p.field.key)).toContain("detail.runtime_result");
+    expect(chartsOf(s, leadOf(s)).map((c) => c.marks)).toEqual([[{ value: "not tried", n: 3 }]]);
   });
 });
 

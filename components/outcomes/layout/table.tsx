@@ -8,8 +8,8 @@ import { Pagination } from "../../kit/Pagination";
 import { Button, Card, Chevron, Chip, SelectBox, TableHead, TableRow } from "../../kit/primitives";
 import { SearchDialog, matches } from "../../kit/SearchDialog";
 import { Cell, Clamp, valueIn } from "./cell";
-import { COLUMNS_CHOSEN_MOST, choosable, columnsOf, groupOf } from "./rules";
-import { count, toneOf } from "./words";
+import { COLUMNS_CHOSEN_MOST, choosable, columnsOf, groupOf, inTitle } from "./rules";
+import { count, cutText, toneOf } from "./words";
 
 export const PER_PAGE = 25;
 
@@ -34,7 +34,11 @@ export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, open
   const [chosen, setChosen] = useState<string[] | null>(() => kept.get(shape.tool.id) ?? null);
   const [choosing, setChoosing] = useState(false);
   const { narrow } = useViewport();
-  const standard = useMemo(() => columnsOf(shape), [shape]);
+  // Judged once per run, by the first rows read, so that paging and filters never move the columns.
+  const of = `${page.tool.id} ${page.run?.id ?? page.selection}`;
+  const [said, setSaid] = useState(() => ({ of, rows: page.rows.length, ...inTitle(page.rows, shape.fields) }));
+  if (said.of !== of || (!said.rows && page.rows.length)) setSaid({ of, rows: page.rows.length, ...inTitle(page.rows, shape.fields) });
+  const standard = useMemo(() => columnsOf(shape, said.keys), [shape, said.keys]);
   const can = useMemo(() => choosable(shape), [shape]);
   const title = standard.find((f) => f.key === "title");
   const others = (chosen ? chosen.flatMap((k) => can.find((f) => f.key === k) ?? []) : standard.filter((f) => f.key !== "title"));
@@ -53,6 +57,7 @@ export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, open
   const name = (r: ResultRow) => (
     <span style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <Clamp text={typeof r.fields.title === "string" ? r.fields.title : r.id} strong />
+      {said.plain && !keys.includes("summary") && typeof r.fields.summary === "string" && <Below text={r.fields.summary} />}
       {status && r.status && <Chip tone={toneOf(r.status)} style={{ width: "fit-content" }}>{findingStatusMeta(r.status).label}</Chip>}
     </span>
   );
@@ -120,6 +125,9 @@ export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, open
     </Card>
   );
 }
+
+/** One line of the summary under a title that many findings share. */
+const Below = ({ text }: { text: string }) => <span title={cutText(text, 600)} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11.5, color: "var(--ar-text3)" }}>{cutText(text, 240)}</span>;
 
 function Sorter({ field, sort, onSort }: { field: ShapeField; sort: string; onSort: (s: string) => void }) {
   const text = headOf(field);

@@ -32,11 +32,15 @@ export function FindingList({ rows, shape, onOpen }: { rows: readonly ResultRow[
     <>
       {!narrow && <TableHead template={template} cols={[{ label: "Finding" }, ...(graded ? [{ label: "Severity" }] : []), { label: "First seen" }, { label: "Last seen" }, { label: "Runs", align: "right" as const }]} />}
       {rows.map((r) => {
-        const place = placeOf(r, shape);
+        // A title that names the place already has the summary under it instead.
+        const at = placeOf(r, shape);
+        const place = at && titleOf(r).includes(at) ? "" : at;
+        const summary = !place && typeof r.fields.summary === "string" ? r.fields.summary : "";
         return (
           <TableRow key={r.id} template={template} gap={narrow ? "6px" : undefined} onClick={() => onOpen(r)}>
             <span style={{ minWidth: 0 }}>
               <span style={{ display: "block", fontSize: 13, fontWeight: 500, overflowWrap: "anywhere" }}>{titleOf(r)}</span>
+              {summary && <span title={summary.slice(0, 600)} style={{ display: "block", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11.5, color: "var(--ar-text3)" }}>{summary.slice(0, 240)}</span>}
               {place && (
                 <span style={{ display: "block", marginTop: 2, fontFamily: "var(--ar-mono)", fontSize: 11.5, color: "var(--ar-text3)", overflowWrap: "anywhere" }}>
                   <PathText text={place} />
