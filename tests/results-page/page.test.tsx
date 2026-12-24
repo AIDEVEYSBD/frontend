@@ -108,6 +108,7 @@ describe("what it says of a run", () => {
   it("says what it looked at, and when it wasn't checked to the end", () => {
     const text = draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record({ about: { key: "repository", label: "Repository", value: "https://git.example.test/demo/shop.git" }, checked: { state: "partial", cap: null } }) });
     expect(aboutText({ about: { key: "r", label: "R", value: "https://git.example.test/demo/shop.git" } })).toBe("git.example.test/demo/shop");
+    expect(aboutText({ about: { key: "engagement_id", label: "Engagement id", value: "87c9a8b1b08bf28133fd3f0872018681" } })).toBe("Engagement id 87c9a8b1");
     expect(text).toContain("not checked to the end");
     expect(draw("tool=scanner&run=r3", { ...tools([TOOL]), "/api/results/run": record() })).not.toContain("not checked to the end");
   });
