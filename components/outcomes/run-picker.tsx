@@ -8,7 +8,7 @@ import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { Bone, Button, Chip, ChoiceRow, Icon, Segmented, TextField, onChoiceKeys } from "../kit/primitives";
 import { stamp } from "@/lib/when";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
-import { runName, sentText, startedText, stateOf, type RunStanding } from "./page-words";
+import { aboutText, notWhole, runName, sentText, startedText, stateOf, type RunStanding } from "./page-words";
 
 /** A closed picker: what it picks, what is picked, and the button that opens the list. */
 export function PickButton({ label, children, onClick, width }: { label: string; children: ReactNode; onClick: () => void; width?: number }) {
@@ -85,7 +85,7 @@ export function RunPicker({ tool, run, about, tests, onPick }: { tool: ResultToo
         ) : about ? (
           <>
             <span style={{ ...cut, flexShrink: 0, maxWidth: "100%" }}>{runName(about)}</span>
-            <span style={{ ...cut, color: "var(--ar-text3)", fontWeight: 400 }}>{startedText(about)}</span>
+            <span style={{ ...cut, color: "var(--ar-text3)", fontWeight: 400 }}>{[aboutText(about), startedText(about)].filter(Boolean).join(" · ")}</span>
           </>
         ) : (
           <span style={cut}>Choose a run</span>
@@ -224,7 +224,7 @@ export function RunRow({ r, on, tabbable, latest, onPick }: { r: ResultRun; on: 
       onPick={onPick}
       title={<Sans>{runName(r)}</Sans>}
       badge={r.labels?.kind ? <Tag title="What the tool calls this run">{r.labels.kind}</Tag> : undefined}
-      sub={`${startedText(r)} · ${sentText(r)}`}
+      sub={[aboutText(r), startedText(r), sentText(r), notWhole(r) ? "not checked to the end" : ""].filter(Boolean).join(" · ")}
       value={<StateChip r={r} />}
       note={latest ? "latest finished" : undefined}
     />

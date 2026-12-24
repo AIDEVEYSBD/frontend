@@ -93,6 +93,10 @@ const said = (r) => {
   r.findings = r.findings || null;
   r.findings_sent = r.findings ? { state: "sent", said: null } : { state: "none", said: null };
   r.labels ??= r.id.startsWith("scan-") ? { kind: r.id === "scan-empty" ? "dast" : null, ids: r.id === "scan-going" ? {} : { scan_id: "s-1" } } : { kind: null, ids: {} };
+  const scan = r.id.includes("code") || r.id.startsWith("scan-");
+  const n = Number(r.id.replace(/\D/g, "")) || 1;
+  r.about ??= scan ? { key: "repository", label: "Repository", value: `https://git.example.test/demo/${["shop", "portal", "billing"][n % 3]}.git` } : r.id.includes("rule") ? { key: "export_id", label: "Export id", value: `exp-${1000 + n}` } : null;
+  r.checked ??= r.id.includes("rule") ? { state: "cap", cap: 50 } : { state: scan && n % 5 === 1 ? "partial" : "not_said", cap: null };
   return r;
 };
 for (const r of Object.values(RUNS)) r.forEach(said);
@@ -179,7 +183,7 @@ const RESULTS = {
     const i = RUNS[t.id].findIndex((r) => r.id === (q.get("run") === "latest" ? finished(t.id).id : q.get("run")));
     const r = RUNS[t.id][i];
     if (!r) return NOT_THERE;
-    const flat = (o, pre = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) ? flat(v, `${pre}${k}.`) : [{ key: pre + k, label: label((pre + k).replace(/^detail\./, "")), kind: typeof v === "number" ? "number" : typeof v === "boolean" ? "yesno" : Array.isArray(v) ? "list" : "text", value: v }]));
+    const flat = (o, pre = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) ? flat(v, `${pre}${k}.`) : [{ key: pre + k, label: label((pre + k).replace(/^detail\./, "")), ...(typeof v === "number" && !/cap|_ms|calls|retries/.test(k) ? { count: true } : {}), kind: typeof v === "number" ? "number" : typeof v === "boolean" ? "yesno" : Array.isArray(v) ? "list" : "text", value: v }]));
     const numbers = NUMBERS[t.id] && r.state === "finished" ? { state: "sent", fields: flat(NUMBERS[t.id]) } : t.id === "code-scanner" && r.state === "finished" ? { state: "sent", fields: [{ key: "files_scanned", label: "Files scanned", kind: "number", value: 1204 }, { key: "lines", label: "Lines read", kind: "number", value: 88210 }] } : { state: "none" };
     return { body: { tool: refTool(t), run: r, previous: RUNS[t.id][i + 1]?.id ?? null, next: RUNS[t.id][i - 1]?.id ?? null, numbers: r.id === "scan-empty" ? { state: "none" } : numbers, together: RUNS[t.id].filter((x) => x !== r && r.labels.ids.scan_id && x.labels.ids.scan_id === r.labels.ids.scan_id).map((x) => ({ ...ref(x), kind: x.labels.kind, by: "scan_id" })), error: r.state === "failed" ? { state: "sent", text: "The repository could not be cloned: the address did not answer." } : { state: "none" }, documents: r.documents ? [{ id: `dlv-${r.id}`, title: "Report", kind: "report", file: "report.md", content_type: "text/markdown", bytes: 18233, at: r.ended, state: "draft", download: null }] : [] } };
   },
