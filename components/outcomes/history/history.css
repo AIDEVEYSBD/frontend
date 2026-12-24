@@ -1,0 +1,15 @@
+/* A past run: the whole row opens it, and each count in it opens its own findings. */
+.ar .orh-run { position: relative; }
+.ar .orh-run:hover { background: var(--ar-raised); }
+.ar .orh-open { font: inherit; font-size: 13px; font-weight: 500; color: var(--ar-text); text-align: left; }
+.ar .orh-open::after { content: ""; position: absolute; inset: 0; }
+.ar .orh-open:focus-visible { outline: none; }
+.ar .orh-open:focus-visible::after { outline: 2px solid var(--ar-focus); outline-offset: -2px; }
+.ar .orh-n { position: relative; z-index: 1; height: 24px; padding: 0 7px; border: 1px solid var(--ar-line); border-radius: 5px; background: var(--ar-surface); font: inherit; font-size: 12px; color: var(--ar-text2); white-space: nowrap; cursor: pointer; }
+.ar .orh-n b { font-weight: 600; color: var(--ar-text); font-variant-numeric: tabular-nums; }
+.ar .orh-n:hover { border-color: var(--ar-line-strong); background: var(--ar-hover); color: var(--ar-text); }
+.ar .orh-n:focus-visible { outline: 2px solid var(--ar-focus); outline-offset: 2px; }
+.ar .orh-busy { opacity: .6; transition: opacity 150ms 200ms; }
+/* A run in its modal: as tall for three findings as for three hundred, and its tabs stay in sight. */
+.ar .orh-inside { min-height: min(calc(88dvh - 150px), 830px); }
+.ar .orh-tabs { position: sticky; top: 0; z-index: 2; padding: 0 22px; background: var(--ar-surface); border-bottom: 1px solid var(--ar-line); }
