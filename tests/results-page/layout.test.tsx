@@ -146,6 +146,9 @@ describe("a run without results", () => {
     const own = runTiles(record(T["sample-firewall"].runs[0].result)).map((f) => f.key);
     expect(own.slice(0, 2)).toEqual(["rules", "rules_with_findings"]);
     expect(own).not.toContain("export_id");
+    // What it says it filed isn't what arrived: it stays in the list of all it reported.
+    expect(own).not.toContain("findings_filed");
+    expect(numbersOf(T["sample-firewall"].runs[0].result).fields?.map((f: { key: string }) => f.key)).toContain("findings_filed");
   });
 });
 
@@ -209,6 +212,11 @@ describe("words, filters, sorting", () => {
     expect(numberText(1040, f("Rule number"))).toBe("1040");
     expect(numberText(1204, f("Hit count"))).toBe("1,204");
     expect(numberText(0.7, { key: "confidence", label: "Confidence" })).toBe("70%");
+  });
+  it("a yes or no on top stands with the name of its field", () => {
+    const html = draw(Array.from({ length: 8 }, (_, i) => row(`x${i}`, { title: `T${i}`, "detail.allowed": i > 2 })));
+    expect(html).toContain("Allowed: yes");
+    expect(html).toContain("Allowed: no");
   });
   it("known words keep the console's colours, others are neutral", () => {
     expect([toneOf("confirmed"), toneOf("unconfirmed"), toneOf("replace")]).toEqual(["err", "neutral", "neutral"]);
