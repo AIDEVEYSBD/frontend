@@ -1,14 +1,13 @@
 "use client";
 
 import { NONE_SEEN, RUNS_HIDDEN } from "@/lib/runs-hidden";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button, Status, Tag } from "./ui";
 import { OwnOnlyLine } from "./own-only";
 import { ownOnlyOf } from "@/lib/own-only";
 import { stamp } from "@/lib/when";
 import { Banner } from "./overlays";
-import { GroupHeader } from "./page-tabs";
-import { WindowPick, type Win } from "./window-pick";
+import type { Win } from "./window-pick";
 import { NotConnected, useDoor } from "./pending";
 import { notBuilt, notBuiltOf } from "@/lib/not-built";
 import { FINDING_STATUSES, FindingStatusMark, FindingsDrillLink, RunLink, SeverityBar, WorkloadOffersProvider, count, findingStatusMeta, runStateMeta, shortWhen } from "./finding-marks";
@@ -30,7 +29,7 @@ import { type Answer, type FindingsSummary } from "@/lib/api/pending";
  *
  * A use case the register offers that no app here ran for has a card saying nothing is recorded.
  *
- * The body (`OutcomesBody`) is drawn twice: as the Summary tab of Results, and as the Workload results board on
+ * The body (`OutcomesBody`) is drawn twice: as "All tools" on Results, and as the Workload results board on
  * Dashboards. It reads the door itself, so both show the same figures for the same window.
  */
 
@@ -243,28 +242,5 @@ export function OutcomesBody({ win, figures, compact = false }: { win: Win; figu
         </div>
       )}
     </WorkloadOffersProvider>
-  );
-}
-
-export function OutcomesView() {
-  const [win, setWin] = useState<Win>("7d");
-
-  return (
-    <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-5 px-5 py-7" data-hue="red">
-      <GroupHeader
-        group="results"
-        tab="outcomes"
-        actions={
-          <span className="flex items-center gap-2">
-            <span className="text-[11px] font-medium text-faint">Window</span>
-            <WindowPick value={win} onChange={setWin} />
-          </span>
-        }
-      >
-        Runs and findings of each app over the window. The same finding in several runs counts once, if the app reports it in the same words and details.
-      </GroupHeader>
-
-      <OutcomesBody win={win} />
-    </div>
   );
 }
