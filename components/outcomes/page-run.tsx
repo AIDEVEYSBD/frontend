@@ -5,13 +5,13 @@ import type { RunRecord } from "@/lib/api/results-view";
 import { stamp } from "@/lib/when";
 import { DeliverableModal } from "../deliverables";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
-import { MetaItem, MetaRow } from "../kit/meta";
+import { MetaItem, MetaRow, Tag } from "../kit/meta";
 import { Button, Chevron, TableRow } from "../kit/primitives";
-import { sentText, startedText, tookText } from "./page-words";
+import { findingsText, sentText, startedText, stateOf, tookText } from "./page-words";
 import { StateChip } from "./run-picker";
 
 /** One run in a line: how it ended, when, who started it, how long it took, what it sent, its documents; and why it failed. */
-export function RunLine({ record, when = true }: { record: RunRecord; /** Say when it was started; off where the picker above says it. */ when?: boolean }) {
+export function RunLine({ record, when = true, onRun }: { record: RunRecord; /** Opens a run that belongs with this one; without it they are only named. */ onRun?: (id: string) => void; /** Say when it was started; off where the picker above says it. */ when?: boolean }) {
   const [files, setFiles] = useState(false);
   const r = record.run;
   const docs = record.documents;
@@ -19,13 +19,14 @@ export function RunLine({ record, when = true }: { record: RunRecord; /** Say wh
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }} data-run-line={r?.id ?? "none"}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px" }}>
         {r && <StateChip r={r} />}
+        {r?.labels?.kind && <Tag title="What the tool calls this run">{r.labels.kind}</Tag>}
         {r && (
           <MetaRow label="This run">
             {when && <MetaItem icon="calendar" label="Started">{stamp(r.at)}</MetaItem>}
             <MetaItem icon="person" label="Started by">{startedText(r)}</MetaItem>
             {tookText(r) && <MetaItem icon="clock" label="Took">{tookText(r)}</MetaItem>}
-            {/* The refusal is said where the findings would be; here only what is known. */}
-            {!(record.runs_hidden && r.findings === null) && <MetaItem icon="shield" label="Sent">{sentText(r)}</MetaItem>}
+            {/* With `runs_hidden`, "none" would be said where some may only be hidden: the results below say it. */}
+            {!(record.runs_hidden && r.findings === null) && <MetaItem icon="shield" label="Sent">{docs.length ? findingsText(r) : sentText(r)}</MetaItem>}
           </MetaRow>
         )}
         {docs.length > 0 && (
@@ -34,6 +35,16 @@ export function RunLine({ record, when = true }: { record: RunRecord; /** Say wh
           </Button>
         )}
       </div>
+      {Boolean(record.together?.length) && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 8px", fontSize: 12.5, color: "var(--ar-text3)" }}>
+          Belongs with
+          {record.together!.slice(0, 3).map((t) => {
+            const text = [stamp(t.at), t.kind ?? "", stateOf(t).word].filter(Boolean).join(", ");
+            return onRun ? <Button key={t.id} h={28} onClick={() => onRun(t.id)}>{text}</Button> : <span key={t.id} style={{ color: "var(--ar-text2)" }}>{text}</span>;
+          })}
+          {record.together!.length > 3 && <span>and {record.together!.length - 3} more</span>}
+        </div>
+      )}
       {record.error.state === "sent" && record.error.text && (
         <p role="note" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ar-err)", overflowWrap: "anywhere" }}>{record.error.text}</p>
       )}

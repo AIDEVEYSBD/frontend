@@ -3,11 +3,12 @@
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ALL_RUNS, NO_RUN, readRuns, type ResultRun, type ResultTool, type RunPage, type RunState } from "@/lib/api/results-view";
 import { asApiError, isAbort } from "@/lib/api/http";
+import { Tag } from "../kit/meta";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { Badge, Bone, Button, Chip, ChoiceRow, Icon, Segmented, TextField, onChoiceKeys } from "../kit/primitives";
 import { stamp } from "@/lib/when";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
-import { runName, sentText, startedText, stateOf } from "./page-words";
+import { runName, sentText, startedText, stateOf, type RunStanding } from "./page-words";
 
 /** A closed picker: what it picks, what is picked, and the button that opens the list. */
 export function PickButton({ label, children, onClick, width }: { label: string; children: ReactNode; onClick: () => void; width?: number }) {
@@ -185,7 +186,7 @@ export function RunDialog({ tool, run, tests, onClose, onPick }: { tool: ResultT
         {page && (
           <div role="radiogroup" aria-label="Runs" onKeyDown={move}>
             {any && <ChoiceRow dataKey={ALL_RUNS} on={run === ALL_RUNS} tabbable={first === ALL_RUNS} onPick={() => onPick(ALL_RUNS)} title={<Sans>All runs</Sans>} sub="Each finding once, however many runs it turned up in" value="" />}
-            {outside && <ChoiceRow dataKey={NO_RUN} on={run === NO_RUN} tabbable={first === NO_RUN} onPick={() => onPick(NO_RUN)} title={<Sans>Sent outside a run</Sans>} sub={sentText({ ...outside, state: "finished" })} value="" />}
+            {outside && <ChoiceRow dataKey={NO_RUN} on={run === NO_RUN} tabbable={first === NO_RUN} onPick={() => onPick(NO_RUN)} title={<Sans>Sent outside a run</Sans>} sub={sentText({ ...outside, state: "finished", findings_sent: undefined })} value="" />}
             {runs.map((r) => (
               <RunRow key={r.id} r={r} on={r.id === run} tabbable={first === r.id} latest={r.id === page.latest_finished} onPick={() => onPick(r.id)} />
             ))}
@@ -222,14 +223,19 @@ export function RunRow({ r, on, tabbable, latest, onPick }: { r: ResultRun; on: 
       tabbable={tabbable}
       onPick={onPick}
       title={<Sans>{runName(r)}</Sans>}
-      badge={latest ? <Badge>Latest finished</Badge> : undefined}
+      badge={
+        <>
+          {latest && <Badge>Latest finished</Badge>}
+          {r.labels?.kind && <Tag title="What the tool calls this run">{r.labels.kind}</Tag>}
+        </>
+      }
       sub={`${startedText(r)} · ${sentText(r)}`}
       value={<StateChip r={r} />}
     />
   );
 }
 
-export function StateChip({ r }: { r: Pick<ResultRun, "state" | "waiting"> }) {
+export function StateChip({ r }: { r: RunStanding }) {
   const st = stateOf(r);
   return (
     <Chip tone={st.tone} dot={{ tone: st.dot, pulse: st.pulse }}>

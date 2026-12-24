@@ -2,9 +2,13 @@
  * A stand-in for the service, for looking at the Results page before (and without) the real one: MADE-UP DATA ONLY, shaped
  * by night/pm/RESULTS-CONTRACT.md. `PORT=0 node tests/results-page/stand-in.mjs` prints its address. Not part of the console.
  *
+ * `SAMPLES=<folder>` takes the findings and numbers of the first four tools from sast, pentest, firewall and
+ * threat-hunting.json there (night/pm/samples, invented too, with the fields the real tools send).
+ *
  * Run ids to try: scan-going (goes on, sends one more finding every 5 s, ends after two minutes), scan-empty (sent nothing),
- * scan-failed, scan-hidden (403 is never given: 404, as the service says it), and `?as=nobody` in a cookie for no rights.
+ * scan-failed, and any other word for one that is not there.
  */
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 const BORN = Date.now();
@@ -38,6 +42,20 @@ const LABEL = { "detail.cwe": "CWE", "detail.cvss": "CVSS", "detail.url": "Addre
 const label = (k) => LABEL[k] ?? k.replace(/^detail\./, "").replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
 const RANK = ["critical", "high", "medium", "low", "info"];
 
+const NUMBERS = {}; // tool → what a finished run returned
+if (process.env.SAMPLES) {
+  const NAMES = { "code-scanner": ["sast", "SAST/DAST"], "web-tester": ["pentest", "Penetration testing"], "rule-reviewer": ["firewall", "Firewall rule review"], "log-hunter": ["threat-hunting", "Threat hunting"] };
+  for (const t of TOOLS) {
+    if (!NAMES[t.id]) continue;
+    const [file, name] = NAMES[t.id];
+    const { runs } = JSON.parse(readFileSync(`${process.env.SAMPLES}/${file}.json`, "utf8"));
+    const rows = [...new Map(runs.flatMap((r) => r.rows).map((r) => [r.fields["detail.fingerprint"] ?? JSON.stringify([r.fields.title, r.fields["detail.rule_uid"]]), r.fields])).values()];
+    Object.assign(t, { name, use_cases: [] });
+    MAKE[t.id] = Object.assign((i) => rows[i % rows.length], { size: rows.length });
+    NUMBERS[t.id] = runs[0].result;
+  }
+}
+
 const RUNS = {};
 const SENT = {}; // run → [finding number]
 const many = { "code-scanner": 503, "web-tester": 9, "rule-reviewer": 4, "log-hunter": 21, "licence-check": 2, "demo-scanner": 3 };
@@ -47,7 +65,7 @@ for (const [t, n] of Object.entries(many)) {
     const state = i === 0 ? "finished" : rnd() < 0.07 ? "failed" : rnd() < 0.03 ? "stopped" : "finished";
     const seconds = 40 + Math.floor(rnd() * 4000);
     const id = `run-${t.slice(0, 4)}-${String(n - i).padStart(4, "0")}`;
-    const found = state !== "finished" ? [] : Array.from({ length: t === "rule-reviewer" ? 60 : 8 + Math.floor(rnd() * 9) }, (_, k) => k + Math.floor((n - i) / 6));
+    const found = state !== "finished" ? [] : Array.from({ length: t === "rule-reviewer" ? 60 : 8 + Math.floor(rnd() * 9) }, (_, k) => k + Math.floor((n - i) / 6)).map((k) => k % (MAKE[t].size ?? 1e9)).filter((k, at, all) => all.indexOf(k) === at);
     SENT[id] = found;
     return { id, at: iso(at), started: iso(at + 2000), ended: iso(at + 2000 + seconds * 1000), seconds, state, waiting: false, saros_state: state, started_by: pick(STARTERS), findings: found.length || null, documents: state === "finished" && i % 2 === 0 ? 1 : null };
   });
@@ -64,11 +82,20 @@ RUNS["code-scanner"].splice(5, 0, special("scan-empty", 30 * H, { state: "finish
 for (const r of Object.values(RUNS)) r.sort((a, b) => b.at.localeCompare(a.at));
 const live = () => {
   const n = Math.floor((Date.now() - BORN) / 5000);
-  SENT["scan-going"] = Array.from({ length: Math.min(n, 24) }, (_, i) => 80 + i);
+  SENT["scan-going"] = Array.from({ length: Math.min(n, 24) }, (_, i) => (80 + i) % (MAKE["code-scanner"].size ?? 1e9)).filter((k, at, all) => all.indexOf(k) === at);
   GOING.findings = SENT["scan-going"].length || null;
-  if (n >= 24) Object.assign(GOING, { state: "finished", saros_state: "done", ended: iso(BORN + 120_000), seconds: 660 });
+  said(GOING);
+  if (n >= 24 && GOING.state === "going") Object.assign(GOING, { state: "finished", saros_state: "done", ended: iso(BORN + 120_000), seconds: 660 });
 };
 
+/* scan-empty is the live test of a scan: it ended with no findings and no count, as its own kind. */
+const said = (r) => {
+  r.findings = r.findings || null;
+  r.findings_sent = r.findings ? { state: "sent", said: null } : { state: "none", said: null };
+  r.labels ??= r.id.startsWith("scan-") ? { kind: r.id === "scan-empty" ? "dast" : null, ids: r.id === "scan-going" ? {} : { scan_id: "s-1" } } : { kind: null, ids: {} };
+  return r;
+};
+for (const r of Object.values(RUNS)) r.forEach(said);
 const ref = (r) => (r ? { id: r.id, at: r.at, state: r.state } : null);
 const refTool = (t) => ({ id: t.id, name: t.name, test_app: t.test_app });
 const finished = (t) => RUNS[t].find((r) => r.state === "finished");
@@ -138,7 +165,7 @@ function shapeOf(rows, wheres, q, all) {
 
 const RESULTS = {
   "/tools": (q) => {
-    const list = [...TOOLS, ...(q.get("tests") === "true" ? [TEST] : [])].map((t) => ({ ...t, runs: RUNS[t.id].length, findings: new Set(RUNS[t.id].flatMap((r) => SENT[r.id])).size, documents: RUNS[t.id].filter((r) => r.documents).length || null, latest_run: ref(RUNS[t.id][0]), latest_finished: ref(finished(t.id)), last_result: finished(t.id).ended }));
+    const list = [...TOOLS, ...(q.get("tests") === "true" ? [TEST] : [])].map((t) => ({ ...t, runs: RUNS[t.id].length, findings: new Set(RUNS[t.id].flatMap((r) => SENT[r.id])).size, documents: RUNS[t.id].filter((r) => r.documents).length || null, latest_run: ref(RUNS[t.id][0]), latest_finished: ref(finished(t.id)), latest_with_results: ref(RUNS[t.id].find((r) => r.findings)), last_result: finished(t.id).ended }));
     return { body: { tools: list.sort((a, b) => b.last_result.localeCompare(a.last_result)), test_apps: { shown: q.get("tests") === "true", count: 1, ids: ["demo-scanner"] } } };
   },
   "/runs": (q, t) => {
@@ -152,8 +179,9 @@ const RESULTS = {
     const i = RUNS[t.id].findIndex((r) => r.id === (q.get("run") === "latest" ? finished(t.id).id : q.get("run")));
     const r = RUNS[t.id][i];
     if (!r) return NOT_THERE;
-    const numbers = t.id === "code-scanner" && r.state === "finished" ? { state: "sent", fields: [{ key: "files_scanned", label: "Files scanned", kind: "number", value: 1204 }, { key: "lines", label: "Lines read", kind: "number", value: 88210 }] } : { state: "none" };
-    return { body: { tool: refTool(t), run: r, previous: RUNS[t.id][i + 1]?.id ?? null, next: RUNS[t.id][i - 1]?.id ?? null, numbers, error: r.state === "failed" ? { state: "sent", text: "The repository could not be cloned: the address did not answer." } : { state: "none" }, documents: r.documents ? [{ id: `dlv-${r.id}`, title: "Report", kind: "report", file: "report.md", content_type: "text/markdown", bytes: 18233, at: r.ended, state: "draft", download: null }] : [] } };
+    const flat = (o, pre = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) ? flat(v, `${pre}${k}.`) : [{ key: pre + k, label: label((pre + k).replace(/^detail\./, "")), kind: typeof v === "number" ? "number" : typeof v === "boolean" ? "yesno" : Array.isArray(v) ? "list" : "text", value: v }]));
+    const numbers = NUMBERS[t.id] && r.state === "finished" ? { state: "sent", fields: flat(NUMBERS[t.id]) } : t.id === "code-scanner" && r.state === "finished" ? { state: "sent", fields: [{ key: "files_scanned", label: "Files scanned", kind: "number", value: 1204 }, { key: "lines", label: "Lines read", kind: "number", value: 88210 }] } : { state: "none" };
+    return { body: { tool: refTool(t), run: r, previous: RUNS[t.id][i + 1]?.id ?? null, next: RUNS[t.id][i - 1]?.id ?? null, numbers: r.id === "scan-empty" ? { state: "none" } : numbers, together: RUNS[t.id].filter((x) => x !== r && r.labels.ids.scan_id && x.labels.ids.scan_id === r.labels.ids.scan_id).map((x) => ({ ...ref(x), kind: x.labels.kind, by: "scan_id" })), error: r.state === "failed" ? { state: "sent", text: "The repository could not be cloned: the address did not answer." } : { state: "none" }, documents: r.documents ? [{ id: `dlv-${r.id}`, title: "Report", kind: "report", file: "report.md", content_type: "text/markdown", bytes: 18233, at: r.ended, state: "draft", download: null }] : [] } };
   },
 };
 const selected = (then) => (q, t) => {

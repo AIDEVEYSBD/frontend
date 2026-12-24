@@ -1,5 +1,5 @@
 /**
- * The Results page's types and calls (`/outcomes`), after night/pm/RESULTS-CONTRACT.md v1 (part numbers below are its).
+ * The Results page's types and calls (`/outcomes`), after night/pm/RESULTS-CONTRACT.md v1.2 (part numbers below are its).
  *
  * What a tool sends is described as data (`Shape.fields`), never per tool, so a new kind of result needs no page of its
  * own. null = not sent, 0 = really zero, and hidden is said (`runs_hidden`), never counted as 0.
@@ -26,6 +26,10 @@ export interface ResultRun {
   /** Different findings it sent; null when it sent none. */
   findings: number | null;
   documents: number | null;
+  /** Part 0a: whether it sent findings at all. `said`: the count the tool itself gave at the end. */
+  findings_sent?: { state: "sent" | "zero" | "none" | "said_only" | "in_finish" | "hidden"; said: number | null };
+  /** What the tool called the run, and the ids it gave it; null when this person may not read it. */
+  labels?: { kind: string | null; ids: Record<string, string> } | null;
 }
 
 export type RunRef = Pick<ResultRun, "id" | "at" | "state">;
@@ -44,6 +48,8 @@ export interface ResultTool {
   documents: number | null;
   latest_run: RunRef | null;
   latest_finished: RunRef | null;
+  /** Its newest run with findings or documents. */
+  latest_with_results?: RunRef | null;
   last_result: string | null;
 }
 
@@ -86,9 +92,11 @@ export interface RunRecord {
   run: ResultRun | null;
   previous: string | null;
   next: string | null;
-  numbers: { state: "sent" | "none" | "hidden"; fields?: { key: string; label: string; kind: FieldKind; long?: boolean; value: unknown }[] };
+  numbers: { state: "sent" | "none" | "hidden"; fields?: { key: string; label: string; kind: FieldKind; long?: boolean; /** A list of findings that came only with the end of the run. */ like_findings?: boolean; value: unknown }[] };
   error: { state: "sent" | "none" | "hidden"; text?: string };
   documents: RunDocument[];
+  /** Other runs that share an id with this one (a code scan and its live test); null when hidden. */
+  together?: (RunRef & { kind: string | null; by: string })[] | null;
   runs_hidden?: boolean;
 }
 
@@ -161,20 +169,36 @@ export interface RowPage extends Answered {
 
 /* ── history (part 5) ── */
 
+export interface Against {
+  id: string;
+  at: string;
+  /** It says itself that it wasn't whole: "new" can also mean "left out last time". */
+  partial?: boolean;
+}
+
 export interface Changes {
-  against: { id: string; at: string };
+  against: Against;
   new: number;
   still: number;
   not_seen: number;
-  /** Part of `new`: sent before `against` too. */
+  /** Parts of `new`: sent before `against` too; sent by a run in between that didn't finish. */
   back?: number;
+  seen_between?: number;
+  /** Counted apart from `new` and `still`; null when the tool says nothing about it. */
   said_fixed: number | null;
+  /** How many sub-runs are counted with it. */
+  parts?: number;
+  others_may_lie_between?: boolean;
 }
 
 export interface HistoryRun extends ResultRun {
   by_severity: Record<string, number> | null;
   changes: Changes | null;
-  no_changes?: "first" | "not_finished" | "nothing_sent";
+  no_changes?: "first" | "not_finished" | "nothing_sent" | "other_target" | "part_not_finished" | "partial";
+  /** Beside `changes: null` for a run that isn't whole: what is missing there was not checked, never "not seen". */
+  so_far?: Omit<Changes, "not_seen" | "said_fixed"> & { not_checked: number; said_fixed?: number | null };
+  target?: "sent" | "not_sent";
+  part_of_run?: string;
 }
 
 export interface HistoryPage {
@@ -185,15 +209,18 @@ export interface HistoryPage {
   findings: number | null;
   first: string | null;
   last: string | null;
+  outside_runs?: number | null;
   runs_hidden?: boolean;
 }
 
-export type Change = "new" | "still" | "not_seen";
+export type Change = "new" | "still" | "not_seen" | "said_fixed" | "not_checked";
 
 export interface ChangePage extends RowPage {
   rows: (ResultRow & { change: Change })[];
   against: ResultRun | null;
-  counts: Record<Change, number>;
+  against_partial?: boolean;
+  counts: Partial<Record<Change, number>> | null;
+  no_changes?: HistoryRun["no_changes"] | "against_not_finished";
 }
 
 export interface FindingHistory {
@@ -204,6 +231,9 @@ export interface FindingHistory {
   runs: { id: string; at: string; state: RunState; filing: string; severity: string | null }[];
   outside_runs: number;
   not_seen_in: { id: string; at: string }[];
+  not_seen_more?: number;
+  not_checked_in?: { id: string; at: string }[];
+  not_checked_more?: number;
 }
 
 /* ── what the parts of the page hand to each other ── */

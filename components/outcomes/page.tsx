@@ -11,7 +11,7 @@ import { Bone, Button, Card, Segmented, Switch } from "../kit/primitives";
 import { ResultsHistory } from "./history";
 import { ResultsLayout } from "./layout";
 import { RunLine } from "./page-run";
-import { openingRun, openingTool, runStop, type Stop } from "./page-words";
+import { offerOf, openingRun, openingTool, runStop, type Stop } from "./page-words";
 import { RunPicker, ToolPicker } from "./run-picker";
 
 /**
@@ -121,7 +121,7 @@ export function ResultsPage({ summary }: { summary: (win: Win) => ReactNode }) {
                 {tool && place.view === "results" && <RunPicker tool={tool} run={settled} about={record?.run ?? null} tests={place.tests} onPick={pickRun} />}
                 <TestApps count={list.data?.test_apps?.count ?? 0} ids={list.data?.test_apps?.ids} on={place.tests} onToggle={() => setTests(!place.tests)} />
               </div>
-              {tool && one && record && <RunLine record={record} when={false} />}
+              {tool && one && record && <RunLine record={record} when={false} onRun={pickRun} />}
               {tool && one && record && <Standing tool={tool} record={record} run={settled} onPick={pickRun} />}
               {list.stale && <Line tone="err">The list of tools could not be read again. {list.error?.text}</Line>}
               {read.stale && read.error?.status !== 404 && read.error?.status !== 403 && <Line tone="err">The run could not be read again. {read.error?.text}</Line>}
@@ -162,11 +162,17 @@ function Standing({ tool, record, run, onPick }: { tool: ResultTool; record: Run
   const text = standingText(tool, record);
   const latest = tool.latest_finished;
   const newer = latest && latest.id !== run && record.run && latest.at > record.run.at ? latest.id : "";
-  if (!text && !newer) return null;
+  const offer = offerOf(tool, record.run);
+  if (!text && !newer && !offer) return null;
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
       {text && <Line>{text}</Line>}
-      {newer && (
+      {offer && (
+        <Button h={28} onClick={() => onPick(offer)}>
+          Open the latest run with results
+        </Button>
+      )}
+      {newer && newer !== offer && (
         <Button h={28} onClick={() => onPick(newer)}>
           Open the latest finished run
         </Button>

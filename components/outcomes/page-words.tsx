@@ -13,8 +13,13 @@ const STATE: Record<RunState, { word: string; tone: ChipTone; dot: DotTone; puls
   going: { word: "still going", tone: "neutral", dot: "run", pulse: true },
 };
 
+export type RunStanding = Pick<ResultRun, "state" | "waiting"> & Partial<Pick<ResultRun, "findings_sent" | "documents">>;
+
+/** It ended, and nothing says what it found: never drawn as if it were clean. */
+export const saysNothing = (r: Partial<Pick<ResultRun, "findings_sent" | "documents">>): boolean => Boolean(r.findings_sent && !["sent", "zero"].includes(r.findings_sent.state) && !r.documents);
+
 /** How a run stands, for a Chip. */
-export const stateOf = (r: Pick<ResultRun, "state" | "waiting">) => (r.waiting ? { ...STATE.going, word: "waiting for a person", pulse: false } : (STATE[r.state] ?? { word: String(r.state), tone: "neutral" as const, dot: "idle" as const, pulse: false }));
+export const stateOf = (r: RunStanding) => (r.waiting ? { ...STATE.going, word: "waiting for a person", pulse: false } : r.state === "finished" && saysNothing(r) ? { ...STATE.finished, tone: "neutral" as const, dot: "idle" as const, pulse: false } : (STATE[r.state] ?? { word: String(r.state), tone: "neutral" as const, dot: "idle" as const, pulse: false }));
 
 /** Who or what started a run, and whose word that is when it isn't proven: "Asha Rao", "Schedule", "Asha Rao (reported by app)". */
 export function startedText(r: Pick<ResultRun, "started_by">): string {
@@ -26,10 +31,28 @@ export function startedText(r: Pick<ResultRun, "started_by">): string {
 
 const many = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
 
-/** What a run sent: "14 findings, 1 document"; "sent nothing", or "nothing yet" while it goes on. */
-export function sentText(r: Pick<ResultRun, "findings" | "documents" | "state">): string {
-  const parts = [r.findings === null ? "" : many(r.findings, "finding"), r.documents === null ? "" : many(r.documents, "document")].filter(Boolean);
-  return parts.join(", ") || (r.state === "going" ? "nothing yet" : "sent nothing");
+/** Its findings in a few words. `null` alone is never 0: only a tool that said 0 found nothing. */
+export function findingsText(r: Pick<ResultRun, "findings" | "state" | "findings_sent">): string {
+  const f = r.findings_sent;
+  if (r.findings !== null) return many(r.findings, "finding");
+  if (r.state === "going") return "nothing sent yet";
+  if (f?.state === "zero") return "0 findings";
+  if (f?.state === "said_only" && f.said !== null) return `reported ${many(f.said, "finding")}, sent none`;
+  if (f?.state === "in_finish" && f.said !== null) return `${many(f.said, "finding")} only in its closing report`;
+  return "sent no findings";
+}
+
+/** What a run sent: "14 findings, 1 document". */
+export function sentText(r: Pick<ResultRun, "findings" | "documents" | "state" | "findings_sent">): string {
+  if (!r.documents) return !r.findings_sent || r.findings_sent.state === "none" ? (r.findings === null && r.state !== "going" ? "sent no results" : findingsText(r)) : findingsText(r);
+  const docs = many(r.documents, "document");
+  return r.findings === null && r.findings_sent?.state !== "zero" ? docs : `${findingsText(r)}, ${docs}`;
+}
+
+/** The run the page offers when the chosen one sent nothing: the newest with results, if that is another. */
+export function offerOf(tool: Pick<ResultTool, "latest_with_results">, run: ResultRun | null): string {
+  const other = tool.latest_with_results;
+  return run && other && other.id !== run.id && run.state !== "going" && !run.findings && !run.documents ? other.id : "";
 }
 
 /** How long it took: "42 s", "8 min", "2 h 5 min"; "" when not known. */
