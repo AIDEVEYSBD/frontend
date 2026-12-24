@@ -177,6 +177,12 @@ describe("what real scans showed", () => {
     for (const word of ["Proven", "Not proven", "Not tried"]) expect(html).toContain(word);
     expect(html).not.toContain("<script");
   });
+  it("the first part of a scan in two runs points at the other part", () => {
+    const half = { ...record(null, { findings_sent: { state: "none", said: null }, checked: { state: "partial", cap: null } }), together: [{ id: "r2", at: "", state: "finished", kind: "dast", by: "scan_id" }] } as RunRecord;
+    const none = { sent: false, matching: 0, selection: "run", run: null } as never;
+    expect(nothingText(none, half)).toContain("The rest is in the related run above");
+    expect(nothingText(none, { ...half, together: [] })).toBe("This run sent no results");
+  });
   it("also with few findings, and when none could be tried", () => {
     const s = shape(scan(() => ({ "detail.runtime_result": "not tried" }), 3));
     expect(columnsOf(s).map((f) => f.key)).toContain("detail.runtime_result");

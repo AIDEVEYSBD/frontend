@@ -244,5 +244,7 @@ export function nothingText(shape: Pick<Shape, "sent" | "matching" | "runs_hidde
   if (said?.state === "said_only") return `The tool reported ${findings(said.said ?? 0)} and sent none of them`;
   if (said?.state === "in_finish") return `${findings(said.said ?? 0)} came only with the end of the run`;
   if (said?.state === "hidden") return "This run sent no findings. You can't see whether it gave a count";
+  // One half of a run in two parts: the tool said it isn't the whole, and another run shares its id.
+  if (said?.state === "none" && run?.checked?.state === "partial" && record?.together?.length) return "This run is one part and sent no results itself. The rest is in the related run above";
   return "This run sent no results";
 }
