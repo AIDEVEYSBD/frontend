@@ -147,12 +147,15 @@ export function WorkloadCard({ entry, win, tests = false, twin = false, partial 
 
       {entry.reported && (
         <>
+          {/* An app that sends no severity, or no verdict of its own, has no such part here: nothing is drawn as nought. */}
+          {(entry.findings === 0 || Object.values(entry.by_severity).some(Boolean)) && (
           <div className="flex flex-col gap-2">
             <span className="text-[11px] font-semibold text-dim">Findings by severity</span>
             {entry.findings === 0 ? <Quiet>{partial ? "No findings you can see" : "No findings"} {WINDOW_WORDS[win]}.</Quiet> : <SeverityBar counts={entry.by_severity} href={(s) => findings(`&severity=${s}`)} />}
           </div>
+          )}
 
-          {entry.findings > 0 && (
+          {entry.findings > 0 && said.some(([word]) => word) && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5" data-app-verdicts>
               <span className="text-[11px] font-semibold text-dim">The app&rsquo;s own verdict</span>
               {said.map(([word, n]) => (

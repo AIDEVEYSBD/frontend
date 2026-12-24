@@ -5,7 +5,7 @@ import { ALL_RUNS, NO_RUN, readRuns, type ResultRun, type ResultTool, type RunPa
 import { asApiError, isAbort } from "@/lib/api/http";
 import { Tag } from "../kit/meta";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
-import { Badge, Bone, Button, Chip, ChoiceRow, Icon, Segmented, TextField, onChoiceKeys } from "../kit/primitives";
+import { Bone, Button, Chip, ChoiceRow, Icon, Segmented, TextField, onChoiceKeys } from "../kit/primitives";
 import { stamp } from "@/lib/when";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { runName, sentText, startedText, stateOf, type RunStanding } from "./page-words";
@@ -223,14 +223,10 @@ export function RunRow({ r, on, tabbable, latest, onPick }: { r: ResultRun; on: 
       tabbable={tabbable}
       onPick={onPick}
       title={<Sans>{runName(r)}</Sans>}
-      badge={
-        <>
-          {latest && <Badge>Latest finished</Badge>}
-          {r.labels?.kind && <Tag title="What the tool calls this run">{r.labels.kind}</Tag>}
-        </>
-      }
+      badge={r.labels?.kind ? <Tag title="What the tool calls this run">{r.labels.kind}</Tag> : undefined}
       sub={`${startedText(r)} · ${sentText(r)}`}
       value={<StateChip r={r} />}
+      note={latest ? "latest finished" : undefined}
     />
   );
 }

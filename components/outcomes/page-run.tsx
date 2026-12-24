@@ -37,7 +37,7 @@ export function RunLine({ record, when = true, onRun }: { record: RunRecord; /**
       </div>
       {Boolean(record.together?.length) && (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 8px", fontSize: 12.5, color: "var(--ar-text3)" }}>
-          Belongs with
+          {record.together!.length === 1 ? "Related run" : "Related runs"}
           {record.together!.slice(0, 3).map((t) => {
             const text = [stamp(t.at), t.kind ?? "", stateOf(t).word].filter(Boolean).join(", ");
             return onRun ? <Button key={t.id} h={28} onClick={() => onRun(t.id)}>{text}</Button> : <span key={t.id} style={{ color: "var(--ar-text2)" }}>{text}</span>;
