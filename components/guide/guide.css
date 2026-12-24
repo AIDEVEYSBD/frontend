@@ -1,0 +1,49 @@
+/* The Guide: one page of text. Colours, faces and radii are the design system's tokens. */
+.guide-page { display: flex; justify-content: center; gap: 40px; max-width: 1120px; margin: 0 auto; padding: 24px; }
+.guide-article { flex: 1 1 auto; min-width: 0; max-width: 780px; display: flex; flex-direction: column; gap: 14px; }
+.guide-link { color: var(--ar-accent); text-decoration: underline; text-underline-offset: 2px; border-radius: 2px; }
+.guide-link:hover { color: var(--ar-accent-hover); }
+.guide-text { font-size: 14px; line-height: 1.65; color: var(--ar-text); overflow-wrap: break-word; }
+.guide-text h2 { margin: 30px 0 8px; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; scroll-margin-top: 16px; }
+.guide-text h3 { margin: 22px 0 6px; font-size: 15px; line-height: 1.35; font-weight: 600; scroll-margin-top: 16px; }
+.guide-text > :first-child { margin-top: 0; }
+.guide-text p { margin: 10px 0; }
+.guide-text strong { font-weight: 600; }
+.guide-text em { font-style: italic; }
+.guide-text ol, .guide-text ul { margin: 10px 0; padding-left: 24px; }
+.guide-text ol { list-style: decimal; }
+.guide-text ul { list-style: disc; }
+.guide-text li { margin: 6px 0; padding-left: 4px; }
+.guide-text li::marker { color: var(--ar-text3); font-variant-numeric: tabular-nums; }
+.guide-text code { font-size: 12.5px; padding: 1px 5px; border-radius: 4px; background: var(--ar-raised); border: 1px solid var(--ar-line); overflow-wrap: anywhere; }
+.guide-text pre { margin: 12px 0; padding: 12px 14px; font-size: 12.5px; line-height: 1.55; border: 1px solid var(--ar-line); border-radius: 6px; background: var(--ar-raised); overflow-x: auto; }
+.guide-table { margin: 14px 0; overflow-x: auto; border: 1px solid var(--ar-line); border-radius: 8px; background: var(--ar-surface); }
+.guide-table table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; text-align: left; }
+.guide-table th { padding: 9px 14px; font-size: 11.5px; font-weight: 500; color: var(--ar-text3); background: var(--ar-raised); }
+.guide-table td { padding: 9px 14px; vertical-align: top; border-top: 1px solid var(--ar-line); min-width: 110px; }
+.guide-contents { flex: 0 0 200px; align-self: flex-start; position: sticky; top: 24px; max-height: calc(100dvh - 120px); overflow-y: auto; font-size: 12.5px; }
+.guide-contents-title { display: block; font-weight: 600; margin-bottom: 6px; }
+.guide-contents ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.guide-contents .guide-link { color: var(--ar-text2); text-decoration: none; }
+.guide-contents .guide-link:hover { color: var(--ar-text); text-decoration: underline; }
+.guide-contents[data-inline] { display: none; }
+.guide-text section { scroll-margin-top: 16px; }
+.guide-text section + section { margin-top: 34px; padding-top: 6px; border-top: 1px solid var(--ar-line); }
+.guide-text section > h2 { margin-top: 20px; }
+.guide-text section:first-child > h2 { margin-top: 0; }
+
+@media (max-width: 1199px) {
+  .guide-contents:not([data-inline]) { display: none; }
+  .guide-contents[data-inline] { display: block; position: static; flex: none; align-self: stretch; max-height: none; padding: 12px 16px; border: 1px solid var(--ar-line); border-radius: 8px; background: var(--ar-surface); }
+}
+@media (max-width: 767px) { .guide-page { padding: 16px; } }
+
+/* On paper: the page alone, over as many sheets as it needs. The console's frame is one window high and scrolls inside. */
+@media print {
+  body:has([data-guide]) :is(aside, div:has(> #main) > :not(#main), a[href="#main"], .guide-contents) { display: none !important; }
+  body:has([data-guide]) :is(div:has(#main), #main) { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; background: none !important; }
+  .guide-page, .guide-article { display: block; max-width: none; padding: 0; }
+  .guide-text h2, .guide-text h3 { break-after: avoid; }
+  .guide-text tr { break-inside: avoid; }
+  .guide-table { overflow: visible; }
+}

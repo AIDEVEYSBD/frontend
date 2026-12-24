@@ -186,6 +186,7 @@ const SIDE = "border-r border-[var(--t-side-line)] bg-[var(--t-side)] text-white
 // Keyboard focus on the dark sidebar: a solid white ring. `outline-none` alone sets the style to none, so the ring
 // names its style; the full-width rows (the logo) draw it inside, where nothing clips it.
 const SIDE_RING = "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-white/70";
+const GUIDE = "/guide";
 const SIDE_FOCUS = `${SIDE_RING} focus-visible:outline-offset-2`;
 const SIDE_FOCUS_INSET = `${SIDE_RING} focus-visible:-outline-offset-2`;
 /** A button on the sidebar: an opaque fill a step lighter than the sidebar, a further step on hover (never transparent). */
@@ -297,6 +298,28 @@ function RailLinks({ areas, here, badge }: { areas: Area[]; here: Here; badge: B
   );
 }
 
+/** The Guide (app/guide), at the foot of the menu for everybody, whatever their role. */
+function GuideLink({ rail = false, onNavigate }: { rail?: boolean; onNavigate?: () => void }) {
+  const current = usePathname() === GUIDE;
+  const look = current ? "bg-white/10 text-white" : "text-white/75 hover:bg-white/8 hover:text-white";
+  return (
+    <NavLink
+      href={GUIDE}
+      onClick={onNavigate}
+      aria-current={current ? "page" : undefined}
+      {...(rail ? { title: "Guide", "aria-label": "Guide" } : {})}
+      className={rail ? `${SIDE_FOCUS} grid size-9 shrink-0 place-items-center rounded-md transition-colors duration-100 ${look}` : `${SIDE_FOCUS} ${ROW} ${look}`}
+    >
+      <svg width={rail ? 17 : 16} height={rail ? 17 : 16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+        <path d="M12 17h.01" />
+      </svg>
+      {!rail && <span className="grow truncate">Guide</span>}
+    </NavLink>
+  );
+}
+
 function CollapseButton({ rail }: { rail: boolean }) {
   const label = rail ? "Expand the sidebar" : "Collapse the sidebar";
   return (
@@ -386,6 +409,7 @@ function Sidebar({ areas, here, badge, who }: { areas: Area[]; here: Here; badge
         </NavLink>
         <RailLinks areas={areas} here={here} badge={badge} />
         <div className="flex w-full shrink-0 flex-col items-center gap-1 border-t border-white/10 py-2">
+          <GuideLink rail />
           <RailPerson who={who} />
           <CollapseButton rail />
         </div>
@@ -399,6 +423,7 @@ function Sidebar({ areas, here, badge, who }: { areas: Area[]; here: Here; badge
       </NavLink>
       <AreaLinks areas={areas} here={here} badge={badge} />
       <div className="flex shrink-0 flex-col gap-1 border-t border-white/10 px-2.5 py-2">
+        <GuideLink />
         <Person who={who} />
         <CollapseButton rail={false} />
       </div>
@@ -632,6 +657,8 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
   const teamApps = useTeamApps(loaded && noRole && !session.disabled);
   // A sign-in app makes no runs.
   const teamRuns = (pathname === "/runs" || pathname === "/limits") && teamApps.some((a) => !a.ref.startsWith("app:"));
+  // The Guide is read by everybody who is signed in, also with no role yet; not by somebody whose access was ended.
+  const guide = pathname === GUIDE && !session.disabled;
   const areas = teamRuns ? TEAM_AREAS : noRole ? [] : visibleAreas(can);
   const barred = loaded ? barredPage(pathname, params, hash, can) : null;
   const badge = useInboxBadge(loaded && !noRole && mayAnswerAnything(session.permissions, session.scopedPermissions));
@@ -795,7 +822,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
           <main id="main" ref={mainRef} tabIndex={-1} className="min-h-0 grow overflow-y-auto overscroll-contain outline-none data-[roomy]:pb-24 sm:data-[roomy]:pb-20">
             {!loaded ? (
               <LoadingBlock rows={6} label="Reading who you are" />
-            ) : noRole && !teamRuns ? (
+            ) : noRole && !teamRuns && !guide ? (
               <NoAccessScreen name={session.name} email={session.email} help={session.accessHelp} canSignOut={me.sso} signOut={signOut} />
             ) : barred?.needs ? (
               <NoPermission page={barred.label} needs={barred.needs} roles={session.appRoles} />
@@ -819,6 +846,7 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
               </div>
               <AreaLinks areas={areas} here={here} badge={badge} onNavigate={() => setDrawer(false)} />
               <div className="flex shrink-0 flex-col border-t border-white/10 px-2.5 py-2">
+                <GuideLink onNavigate={() => setDrawer(false)} />
                 <Person who={me} />
               </div>
             </div>
@@ -838,5 +866,5 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
   );
   // Somebody with no role who is on an app's team sees that app's Connect page, its runs, and nothing else of the console; anybody else with no role
   // sees the no-access screen. A person whose access was ended is on no page at all, whatever team they were on.
-  return loaded && noRole && !session.disabled && !teamRuns ? <TeamHome name={me.name} signOut={signOut} canSignOut={me.sso} fallback={frame} /> : frame;
+  return loaded && noRole && !session.disabled && !teamRuns && !guide ? <TeamHome name={me.name} signOut={signOut} canSignOut={me.sso} fallback={frame} /> : frame;
 }
