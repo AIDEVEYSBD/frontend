@@ -8,7 +8,7 @@ import { Tag } from "../../kit/meta";
 import { MONO } from "../../kit/primitives";
 import { Word, valueIn } from "./cell";
 import { groupOf, opaque } from "./rules";
-import { isCode, labelOfKey, numberText, wordText, yesNo } from "./words";
+import { isCode, labelOfKey, lastWord, numberText, wordText, yesNo } from "./words";
 
 /** Everything a tool sent for one finding, field by field. Text is only ever text: nothing in it is run, rendered or followed. */
 
@@ -119,8 +119,8 @@ export function FieldList({ items }: { items: FieldItem[] }) {
   );
 }
 
-/** What people judge by comes first, ids and hashes last. */
-const weight = (f: ShapeField | undefined): number => (!f ? 1 : opaque(f) ? 2 : groupOf(f) === "judged" ? 0 : 1);
+/** What people judge by comes first, then the reason for it; ids and hashes last. */
+const weight = (f: ShapeField | undefined): number => (!f ? 2 : opaque(f) ? 3 : groupOf(f) === "judged" ? 0 : lastWord(f.label) === "reason" ? 1 : 2);
 const FIRST = ["summary", "recommendation"];
 
 /** The whole of one finding (a row of the contract's part 3b): what it says in prose first, then every other field, in the shape's order. */
