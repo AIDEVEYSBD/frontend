@@ -655,10 +655,10 @@ function Frame({ pathname, session, loaded, signOut, children }: { pathname: str
   // The menu is always this person's own: drawn from the permissions the service gave them, never the whole map.
   // Somebody with no role who is on an app's team has three pages: their apps' own, and the runs and the limits of those apps.
   const teamApps = useTeamApps(loaded && noRole && !session.disabled);
-  // A sign-in app makes no runs.
-  const teamRuns = (pathname === "/runs" || pathname === "/limits") && teamApps.some((a) => !a.ref.startsWith("app:"));
   // The Guide is read by everybody who is signed in, also with no role yet; not by somebody whose access was ended.
   const guide = pathname === GUIDE && !session.disabled;
+  // A sign-in app makes no runs.
+  const teamRuns = (pathname === "/runs" || pathname === "/limits" || guide) && teamApps.some((a) => !a.ref.startsWith("app:"));
   const areas = teamRuns ? TEAM_AREAS : noRole ? [] : visibleAreas(can);
   const barred = loaded ? barredPage(pathname, params, hash, can) : null;
   const badge = useInboxBadge(loaded && !noRole && mayAnswerAnything(session.permissions, session.scopedPermissions));
