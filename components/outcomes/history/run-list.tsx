@@ -7,6 +7,7 @@ import { Tag } from "@/components/kit/meta";
 import { PathText } from "@/components/kit/PathText";
 import { useViewport } from "@/components/kit/hooks";
 import { aboutText, startedText, tookText } from "../page-words";
+import { wordText } from "../layout/words";
 import { StateChip } from "../run-picker";
 import type { ChangeKind, PastRun } from "./contract";
 import { BySeverity } from "./parts";
@@ -37,7 +38,7 @@ export function RunList({ runs, filtered, hidden, open, onOpen }: { runs: readon
               </span>
               <span style={{ display: "flex", flexWrap: "wrap", gap: "3px 8px", alignItems: "center" }}>
                 <StateChip r={r} />
-                {r.labels?.kind && <Tag>{r.labels.kind}</Tag>}
+                {r.labels?.kind && <Tag>{wordText(r.labels.kind)}</Tag>}
                 {took && <span style={{ flexBasis: narrow ? undefined : "100%", fontSize: 11.5, color: "var(--ar-text3)" }}>{took}</span>}
                 {narrow && by}
               </span>

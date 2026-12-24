@@ -1,6 +1,7 @@
 import { FINDING_STATUS_META } from "@/components/finding-marks";
 import type { ShapeField } from "@/lib/api/results-view";
 import { stamp } from "@/lib/when";
+import { SHORT } from "../short-forms";
 import { isSev, type ChipTone } from "../../kit/primitives";
 
 /** How a value is written. Pure: the same words stand in the table, the filters, the charts and the finding. */
@@ -41,8 +42,18 @@ export const severityOf = (v: unknown): (typeof SEVERITY_ORDER)[number] | null =
   return isSev(s) ? s : null;
 };
 
-/** `snake_case` words are written as words; everything else as it was sent. */
-export const wordText = (v: string): string => (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(v) ? v.replace(/_/g, " ") : v);
+/** Labels that name a place. */
+export const PLACE = ["file", "path", "host", "hostname", "asset", "target", "url", "endpoint", "address", "device", "gateway", "repository", "repo", "source", "destination", "dest", "service", "zone", "resource", "bucket", "component", "package", "server", "account", "user", "region", "project"];
+const AS_SENT = new Set([...PLACE, "protocol", "port", "method", "language", "command", "action", "branch", "tag", "group", "name", "owner"]);
+/**
+ * Plain lower case words ("unused", "admin_port_exposed") are written like the labels: "Unused", "Admin port exposed".
+ * Anything that may be code stays as it was sent: a name of a place, a protocol, a short form, a digit, a dash, a capital.
+ */
+export function wordText(v: string, field?: Pick<ShapeField, "label">): string {
+  if (field && AS_SENT.has(lastWord(field.label))) return v;
+  if (/^[a-z]+([_ ][a-z]+)*$/.test(v)) return SHORT.test(v.split(/[_ ]/)[0]) ? v.replace(/_/g, " ") : sentence(v.replace(/_/g, " "));
+  return v;
+}
 
 const COUNTED = /^(count|hit|total|byte|call|finding|rule|file|line|event|amount|record|request|package|host|run|download|session|user|install)$/;
 const NAMED = /^(number|id|uid|port|year|by|start|end|code|version|ref)$/;
@@ -64,7 +75,8 @@ export function valueText(field: Pick<ShapeField, "key" | "label" | "kind" | "mi
   if (field.kind === "date") return stamp(value) || value;
   const sev = severityOf(value);
   if (sev) return sentence(sev);
-  return wordText(value);
+  // The items of a list stand as they were sent, in the table as well.
+  return field.kind === "word" ? wordText(value, field) : value;
 }
 
 /** Text that is code, a request or a log: drawn as such, never run or rendered. */

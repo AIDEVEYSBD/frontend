@@ -10,7 +10,7 @@ import { FindingFields } from "@/components/outcomes/layout/fields";
 import { citedEvidence, rowOf } from "@/components/outcomes/layout/finding";
 import { LayoutView } from "@/components/outcomes/layout";
 import { nextSort } from "@/components/outcomes/layout/table";
-import { numberText, toneOf, valueText } from "@/components/outcomes/layout/words";
+import { numberText, toneOf, valueText, wordText } from "@/components/outcomes/layout/words";
 import { allRows, labelOf, licences, many, nasty, numbersOf, pageOf, row, shapeOf, tools, wide } from "./layout-service.mjs";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/outcomes", useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ prefetch() {}, push() {}, replace() {} }) }));
@@ -140,7 +140,7 @@ describe("a run without results", () => {
   it("what the run returned may be hidden, and is then not 'none'", () => {
     const r = record(null);
     r.numbers = { state: "hidden" };
-    expect(draw(licences(), {}, { record: r })).toContain("You can’t see what this run returned.");
+    expect(draw(licences(), {}, { record: r })).toContain("You can’t see the figures the tool reported.");
   });
   it("the tool's own numbers: what it counted first, ids and times left to the list", () => {
     const own = runTiles(record(T["sample-firewall"].runs[0].result)).map((f) => f.key);
@@ -149,6 +149,23 @@ describe("a run without results", () => {
     // What it says it filed isn't what arrived: it stays in the list of all it reported.
     expect(own).not.toContain("findings_filed");
     expect(numbersOf(T["sample-firewall"].runs[0].result).fields?.map((f: { key: string }) => f.key)).toContain("findings_filed");
+  });
+});
+
+describe("the same capitals everywhere, and one count of the findings", () => {
+  it("plain words are written like labels; what may be code stays as it was sent", () => {
+    expect(["unused", "admin_port_exposed", "broad source", "Shadowed"].map((v) => wordText(v, { label: "Check" }))).toEqual(["Unused", "Admin port exposed", "Broad source", "Shadowed"]);
+    for (const v of ["group-partners", "tcp", "dast", "web-1", "db_01", "CWE-89", "camelCase"]) expect(wordText(v, { label: "Check" })).toBe(v);
+    expect(wordText("any", { label: "Sources" })).toBe("any");
+    expect(wordText("srv_files", { label: "Host" })).toBe("srv_files");
+    expect(valueText({ key: "detail.layers", label: "Layers", kind: "list" }, "any")).toBe("any");
+  });
+  it("the tool's own count of its findings, all or of one severity, never stands beside ours", () => {
+    const f = (key: string, label: string) => ({ key, label, kind: "number", value: 0 });
+    const r = record(null);
+    r.numbers = { state: "sent", fields: [f("filed", "Findings filed"), f("total_findings", "Total findings"), f("critical", "Critical"), f("high_findings", "High findings"), f("rules", "Rules"), f("rules_with_findings", "Rules with findings")] } as never;
+    expect(runTiles(r).map((x) => x.key)).toEqual(["rules", "rules_with_findings"]);
+    expect(draw(licences(), {}, { record: r })).toContain("All it reported (6)");
   });
 });
 
@@ -241,7 +258,7 @@ describe("words, filters, sorting", () => {
   });
   it("a filter without a button still shows and can be taken off", () => {
     const s = shape(licences());
-    expect(filterText(s, [{ key: "detail.verdict", op: "not", value: "keep" }])).toBe("Verdict is not keep");
+    expect(filterText(s, [{ key: "detail.verdict", op: "not", value: "keep" }])).toBe("Verdict is not Keep");
     expect(draw(licences(), { where: ["detail.gone:is:a b"] }, { filters: { ...NO_FILTERS, where: ["detail.gone:is:a b"] } })).toContain("Gone is a b");
   });
   it("a heading sorts worst and biggest first, words from A, then the other way", () => {

@@ -1,6 +1,6 @@
 import type { RunRecord, Shape, ShapeField } from "@/lib/api/results-view";
 import { FINDING_STATUS_META } from "@/components/finding-marks";
-import { SEVERITY_ORDER, lastWord, severityOf, wordsOf } from "./words";
+import { PLACE, SEVERITY_ORDER, lastWord, severityOf, wordsOf } from "./words";
 
 /**
  * How the page fits itself to what a tool sent. Nothing here knows a tool: every decision is read from the facts of
@@ -33,7 +33,6 @@ export const CHART_ROWS_LEAST = 6;
 const SHARE_LEAST = 0.6;
 
 const JUDGED = ["severity", "priority", "risk", "criticality", "rating", "urgency", "verdict", "proof", "proven", "status", "state", "outcome", "result", "decision", "disposition", "verification", "allowed", "compliant", "exploitable", "reachable", "impact", "likelihood"];
-const PLACE = ["file", "path", "host", "hostname", "asset", "target", "url", "endpoint", "address", "device", "gateway", "repository", "repo", "source", "destination", "dest", "service", "zone", "resource", "bucket", "component", "package", "server", "account", "user", "region", "project"];
 const KIND = ["weakness", "category", "type", "class", "check", "technique", "tactic", "control", "family", "kind", "issue", "cwe", "owasp"];
 const ID = new Set(["id", "uid", "uuid", "guid", "hash", "sha", "fingerprint", "digest", "checksum", "ref", "commit", "version", "vector", "token"]);
 
@@ -187,9 +186,17 @@ export function chartsOf(shape: Shape, lead: Lead | null): Chart[] {
 
 export type RunNumber = NonNullable<RunRecord["numbers"]["fields"]>[number];
 
-/** The few of the run's own numbers worth a place: what it counted, other numbers, then yes or no. Its own count of the findings it sent is left to the list: the counts below are of what arrived. */
+const OF_FINDINGS = new Set(["finding", "issue", "vulnerability", "filed", "sent", "recorded", "submitted", "reported", "count", "total", "number", "of"]);
+/** The tool's own count of its findings, all of them or those of one severity. Saros holds that number itself, and the two may differ. */
+const countsFindings = (f: RunNumber): boolean => {
+  const w = wordsOf(f.label);
+  const rest = w.filter((x) => !severityOf(x));
+  return f.kind === "number" && rest.every((x) => OF_FINDINGS.has(x)) && (rest.length < w.length || rest.some((x) => x === "finding" || x === "issue" || x === "vulnerability"));
+};
+
+/** The few of the run's own numbers worth a place: what it counted, other numbers, then yes or no. Its own counts of the findings it sent are left to the list: the counts below are of what arrived. */
 export function runTiles(record: RunRecord | null): RunNumber[] {
-  const own = (record?.numbers.state === "sent" ? record.numbers.fields : undefined)?.filter((f) => !f.key.includes(".") && !/^findings(_(filed|sent|recorded|submitted|count))?$/.test(f.key) && !ID.has(lastWord(f.label))) ?? [];
+  const own = (record?.numbers.state === "sent" ? record.numbers.fields : undefined)?.filter((f) => !f.key.includes(".") && !countsFindings(f) && !ID.has(lastWord(f.label))) ?? [];
   const counted = (f: RunNumber) => (f as { count?: boolean }).count === true;
   return [...own.filter((f) => f.kind === "number" && counted(f)), ...own.filter((f) => f.kind === "number" && !counted(f)), ...own.filter((f) => f.kind === "yesno")].slice(0, 5);
 }

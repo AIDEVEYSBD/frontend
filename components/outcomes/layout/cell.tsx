@@ -56,7 +56,7 @@ export function Cell({ row, field }: { row: ResultRow; field: ShapeField }) {
   if (field.kind === "date" && !field.mixed) return <span style={{ fontVariantNumeric: "tabular-nums" }}>{stamp(String(v)) || String(v)}</span>;
   if (typeof v === "number") return <span style={{ fontVariantNumeric: "tabular-nums" }}>{field.key === "saros.runs" ? count(v) : numberText(v, field)}</span>;
   if (field.kind === "place" || field.kind === "link") return <span style={{ display: "block", minWidth: 0, fontFamily: MONO, fontSize: 11.5 }}><MiddleName name={cutText(placeText(row, field), 400)} wrapOnPhones={false} /></span>;
-  return <Clamp text={field.kind === "word" ? wordText(String(v)) : String(v)} />;
+  return <Clamp text={field.kind === "word" ? wordText(String(v), field) : String(v)} />;
 }
 
 export function Clamp({ text, mono, strong }: { text: string; mono?: boolean; strong?: boolean }) {

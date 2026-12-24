@@ -30,7 +30,7 @@ export function FieldValue({ field, value }: { field: Known; value: unknown }): 
     if (g === "severity" || g === "judged") return <Word value={value} field={f} />;
     if (isBlock(field, value)) return isCode(field.label) ? <Pre text={value} /> : <Prose text={value} />;
     if (field.kind === "place" || isCode(field.label)) return <span style={{ fontFamily: MONO, fontSize: 11.5 }}>{value}</span>;
-    return field.kind === "word" ? wordText(value) : value;
+    return field.kind === "word" ? wordText(value, field) : value;
   }
   if (Array.isArray(value) && value.every(flat)) {
     return (

@@ -8,6 +8,7 @@ import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { Bone, Button, Chip, ChoiceRow, Icon, Segmented, TextField, onChoiceKeys } from "../kit/primitives";
 import { stamp } from "@/lib/when";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
+import { wordText } from "./layout/words";
 import { aboutText, notWhole, runName, sentText, startedText, stateOf, type RunStanding } from "./page-words";
 
 /** A closed picker: what it picks, what is picked, and the button that opens the list. */
@@ -223,7 +224,7 @@ export function RunRow({ r, on, tabbable, latest, onPick }: { r: ResultRun; on: 
       tabbable={tabbable}
       onPick={onPick}
       title={<Sans>{runName(r)}</Sans>}
-      badge={r.labels?.kind ? <Tag title="What the tool calls this run">{r.labels.kind}</Tag> : undefined}
+      badge={r.labels?.kind ? <Tag title="What the tool calls this run">{wordText(r.labels.kind)}</Tag> : undefined}
       sub={[aboutText(r), startedText(r), sentText(r), notWhole(r) ? "not checked to the end" : ""].filter(Boolean).join(" · ")}
       value={<StateChip r={r} />}
       note={latest ? "latest finished" : undefined}

@@ -71,7 +71,7 @@ export function RunNumbers({ record }: { record: RunRecord | null }) {
   const [all, setAll] = useState(false);
   const id = useId();
   if (!record || record.numbers.state === "none") return null;
-  if (record.numbers.state === "hidden") return <p style={{ margin: 0, fontSize: 12.5, color: "var(--ar-text3)" }}>You can&rsquo;t see what this run returned.</p>;
+  if (record.numbers.state === "hidden") return <p style={{ margin: 0, fontSize: 12.5, color: "var(--ar-text3)" }}>You can&rsquo;t see the figures the tool reported.</p>;
   const fields = record.numbers.fields ?? [];
   const tiles = runTiles(record);
   if (!fields.length) return null;
