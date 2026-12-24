@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { NO_FILTERS, type Filters, type ResultRow, type RowPage, type RunRecord, type Shape } from "@/lib/api/results-view";
+import { NO_FILTERS, placeOf, searchOf, type Filters, type ResultRow, type RowPage, type RunRecord, type Shape } from "@/lib/api/results-view";
 import { chartsOf, choosable, columnsOf, filtersOf, leadOf, nothingText, runTiles } from "@/components/outcomes/layout/rules";
 import { choose, chosenOf, filterCount, momentOf, rangeOf, setRange, toggle, without } from "@/components/outcomes/layout/selection";
 import { filterText } from "@/components/outcomes/layout/filters";
@@ -238,6 +238,16 @@ describe("words, filters, sorting", () => {
     expect(rangeOf(setRange(f, "n", { from: "", to: "9" }), "n")).toEqual({ from: "", to: "9" });
     expect([momentOf("2026-12-24", false), momentOf("2026-12-24", true)]).toEqual(["2026-12-24T00:00:00.000Z", "2026-12-24T23:59:59.999Z"]);
     expect(momentOf("", true)).toBe("");
+  });
+  it("every filter the layout can make comes back from the address as it was", () => {
+    let f = choose(NO_FILTERS, "detail.a%2Eb%3Ac", ["x:y z", "50% & more=1", "名前"]);
+    f = setRange(f, "detail.released", { from: momentOf("2026-12-01", false), to: momentOf("2026-12-24", true) });
+    f = { ...setRange(f, "detail.cvss", { from: "7.5", to: "" }), q: "a+b #1 & c" };
+    const place = { ...placeOf("tool=t&run=r"), filters: f };
+    expect(placeOf(searchOf(place)).filters).toEqual(f);
+  });
+  it("a severity in a tool's own words stands after the known ones", () => {
+    expect(leadOf(shape(nasty()))?.marks.map((m) => m.value)).toEqual(["HIGH", "low", "catastrophic"]);
   });
   it("a filter without a button still shows and can be taken off", () => {
     const s = shape(licences());

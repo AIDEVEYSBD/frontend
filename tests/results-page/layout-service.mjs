@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 const LADDER = ["critical", "severe", "very high", "high", "major", "medium", "moderate", "minor", "low", "very low", "informational", "info", "none"];
-const UPPER = new Set(["cwe", "cve", "cvss", "url", "ip", "id", "owasp", "mitre", "api", "http", "tls", "dns", "sql"]);
+const UPPER = new Set(["cwe", "cve", "cvss", "url", "ip", "id", "owasp", "mitre", "api", "http", "tls", "dns", "sql", "uri", "nat", "https", "ssl", "os", "ttp", "ioc", "acl", "vlan", "sla", "cpe", "mac", "poc"]);
 const LABELS = { "saros.status": "Status in Saros", "saros.first_seen": "First seen", "saros.last_seen": "Last seen", "saros.runs": "Seen in runs" };
 const PROSE = ["title", "summary", "recommendation"];
 const DATE = /^[12]\d{3}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/;
@@ -54,7 +54,7 @@ function kindOf(key, vs, distinct) {
   if (vs.every((v) => DATE.test(v))) return { kind: "date", min: [...vs].sort()[0], max: [...vs].sort().at(-1) };
   if (vs.every((v) => /^https?:\/\/\S+$/i.test(v))) return { kind: "link" };
   const name = partsOf(key).at(-1).toLowerCase();
-  if (!long && ["file", "path", "filepath", "filename", "location"].includes(name) && vs.every((v) => /[./\\]/.test(v) || !v.includes(" "))) return { kind: "place" };
+  if (!long && ((["file", "path", "filepath", "filename", "location", "source_file"].includes(name) && vs.every((v) => /[./\\]/.test(v) || !v.includes(" "))) || vs.every((v) => /^[^\s:][^\n:]*\.[A-Za-z0-9]{1,8}:\d+(:\d+)?$/.test(v)))) return { kind: "place" };
   if (key === "severity" || key === "saros.status") return { kind: "word" };
   if (long) return { kind: "text", long };
   if (IDENTIFIES.test(partsOf(key).at(-1)) || vs.some((v) => CODE.test(v))) return { kind: "text" };
@@ -84,7 +84,7 @@ export function shapeOf(rows, { where = [], q = "", selection = "run", run = nul
   const numbers = new Set(fields.filter((f) => f.kind === "number").map((f) => f.key));
   for (const f of fields) {
     const above = f.key.slice(0, f.key.lastIndexOf(".") + 1);
-    const line = f.kind === "place" && ["line", "line_start", "start_line"].map((n) => above + n).find((k) => numbers.has(k));
+    const line = f.kind === "place" && ["line", "line_start", "start_line", "line_number", "lineno", "startline", "linestart"].map((n) => above + n).find((k) => numbers.has(k));
     if (line) f.line = line;
   }
   const at = (f) => (f.key.startsWith("saros.") ? 5 : f.key === "title" ? 0 : f.key === "severity" ? 1 : f.key === "summary" ? 3 : f.key === "recommendation" ? 4 : 2);
