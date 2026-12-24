@@ -5,13 +5,13 @@ import type { RunRecord } from "@/lib/api/results-view";
 import { stamp } from "@/lib/when";
 import { DeliverableModal } from "../deliverables";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
-import { MetaItem, MetaRow, MiddleName, Tag } from "../kit/meta";
+import { MetaItem, MetaRow, Tag } from "../kit/meta";
 import { Button, Chevron, Chip, TableRow } from "../kit/primitives";
 import { aboutText, findingsText, notWhole, sentText, startedText, stateOf, tookText } from "./page-words";
 import { StateChip } from "./run-picker";
 
 /** One run in a line: how it ended, when, who started it, how long it took, what it sent, its documents; and why it failed. */
-export function RunLine({ record, when = true, onRun }: { record: RunRecord; /** Opens a run that belongs with this one; without it they are only named. */ onRun?: (id: string) => void; /** Say when it was started; off where the picker above says it. */ when?: boolean }) {
+export function RunLine({ record, when = true, onRun }: { record: RunRecord; /** Opens a run that belongs with this one; without it they are only named. */ onRun?: (id: string) => void; /** Say when it was started and what it looked at; off where the picker above says both. */ when?: boolean }) {
   const [files, setFiles] = useState(false);
   const r = record.run;
   const docs = record.documents;
@@ -22,7 +22,7 @@ export function RunLine({ record, when = true, onRun }: { record: RunRecord; /**
         {r?.labels?.kind && <Tag title="What the tool calls this run">{r.labels.kind}</Tag>}
         {r && (
           <MetaRow label="This run">
-            {aboutText(r) && <MetaItem icon="folder" strong label={r.about!.label}><MiddleName name={aboutText(r)} /></MetaItem>}
+            {when && aboutText(r) && <MetaItem icon="folder" strong label={r.about!.label}>{aboutText(r)}</MetaItem>}
             {when && <MetaItem icon="calendar" label="Started">{stamp(r.at)}</MetaItem>}
             <MetaItem icon="person" label="Started by">{startedText(r)}</MetaItem>
             {tookText(r) && <MetaItem icon="clock" label="Took">{tookText(r)}</MetaItem>}
@@ -30,7 +30,7 @@ export function RunLine({ record, when = true, onRun }: { record: RunRecord; /**
             {!(record.runs_hidden && r.findings === null) && <MetaItem icon="shield" label="Sent">{docs.length ? findingsText(r) : sentText(r)}</MetaItem>}
           </MetaRow>
         )}
-        {notWhole(r ?? {}) && <Chip tone="warn" title="What is missing here may still exist">not checked to the end</Chip>}
+        {notWhole(r) && <Chip tone="warn" title="What is missing here may still exist">not checked to the end</Chip>}
         {docs.length > 0 && (
           <Button h={28} aria-haspopup="dialog" onClick={() => setFiles(true)}>
             {docs.length === 1 ? "1 document" : `${docs.length} documents`}

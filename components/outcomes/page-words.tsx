@@ -55,8 +55,8 @@ export function offerOf(tool: Pick<ResultTool, "latest_with_results">, run: Resu
   return run && other && other.id !== run.id && run.state !== "going" && !run.findings && !run.documents ? other.id : "";
 }
 
-/** The tool says itself that it stopped before the end. */
-export const notWhole = (r: Pick<ResultRun, "checked">): boolean => r.checked?.state === "partial" || r.checked?.state === "cap";
+/** It ended well and says itself that it stopped before the end; one that failed or goes on needs no such word. */
+export const notWhole = (r: Pick<ResultRun, "checked" | "state"> | null): boolean => r?.state === "finished" && (r.checked?.state === "partial" || r.checked?.state === "cap");
 
 /** What it looked at, without the ends of an address nobody reads: "git.example.com/demo/shop". */
 export const aboutText = (r: Pick<ResultRun, "about">): string => (r.about ? String(r.about.value).replace(/^https?:\/\//, "").replace(/(\.git)?\/?$/, "") : "");

@@ -49,7 +49,7 @@ if (process.env.SAMPLES) {
     if (!NAMES[t.id]) continue;
     const [file, name] = NAMES[t.id];
     const { runs } = JSON.parse(readFileSync(`${process.env.SAMPLES}/${file}.json`, "utf8"));
-    const rows = [...new Map(runs.flatMap((r) => r.rows).map((r) => [r.fields["detail.fingerprint"] ?? JSON.stringify([r.fields.title, r.fields["detail.rule_uid"]]), r.fields])).values()];
+    const rows = [...new Map(runs.flatMap((r) => r.rows).map((r) => [r.fields["detail.fingerprint"] ?? JSON.stringify([r.fields.title, r.fields["detail.rule_uid"]]), r.fields])).values()].slice(0, 50);
     Object.assign(t, { name, use_cases: [] });
     MAKE[t.id] = Object.assign((i) => rows[i % rows.length], { size: rows.length });
     NUMBERS[t.id] = runs[0].result;
@@ -95,8 +95,8 @@ const said = (r) => {
   r.labels ??= r.id.startsWith("scan-") ? { kind: r.id === "scan-empty" ? "dast" : null, ids: r.id === "scan-going" ? {} : { scan_id: "s-1" } } : { kind: null, ids: {} };
   const scan = r.id.includes("code") || r.id.startsWith("scan-");
   const n = Number(r.id.replace(/\D/g, "")) || 1;
-  r.about ??= scan ? { key: "repository", label: "Repository", value: `https://git.example.test/demo/${["shop", "portal", "billing"][n % 3]}.git` } : r.id.includes("rule") ? { key: "export_id", label: "Export id", value: `exp-${1000 + n}` } : null;
-  r.checked ??= r.id.includes("rule") ? { state: "cap", cap: 50 } : { state: scan && n % 5 === 1 ? "partial" : "not_said", cap: null };
+  r.about ??= scan ? { key: "repository", label: "Repository", value: `https://git.example.test/demo/${["shop", "portal", "billing"][n % 3]}.git` } : r.id.includes("rule") ? { key: "export_id", label: "Export id", value: `exp-${1000 + (n % 2)}` } : null;
+  r.checked ??= r.id.includes("rule") ? { state: "cap", cap: 50 } : { state: scan && r.id.includes("code") && n % 5 === 1 ? "partial" : "not_said", cap: null };
   return r;
 };
 for (const r of Object.values(RUNS)) r.forEach(said);
@@ -184,7 +184,7 @@ const RESULTS = {
     const r = RUNS[t.id][i];
     if (!r) return NOT_THERE;
     const flat = (o, pre = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) ? flat(v, `${pre}${k}.`) : [{ key: pre + k, label: label((pre + k).replace(/^detail\./, "")), ...(typeof v === "number" && !/cap|_ms|calls|retries/.test(k) ? { count: true } : {}), kind: typeof v === "number" ? "number" : typeof v === "boolean" ? "yesno" : Array.isArray(v) ? "list" : "text", value: v }]));
-    const numbers = NUMBERS[t.id] && r.state === "finished" ? { state: "sent", fields: flat(NUMBERS[t.id]) } : t.id === "code-scanner" && r.state === "finished" ? { state: "sent", fields: [{ key: "files_scanned", label: "Files scanned", kind: "number", value: 1204 }, { key: "lines", label: "Lines read", kind: "number", value: 88210 }] } : { state: "none" };
+    const numbers = NUMBERS[t.id] && r.state === "finished" ? { state: "sent", fields: flat({ ...NUMBERS[t.id], ...("partial" in NUMBERS[t.id] ? { partial: r.checked.state === "partial", findings: r.findings } : {}) }) } : t.id === "code-scanner" && r.state === "finished" ? { state: "sent", fields: [{ key: "files_scanned", label: "Files scanned", kind: "number", value: 1204 }, { key: "lines", label: "Lines read", kind: "number", value: 88210 }] } : { state: "none" };
     return { body: { tool: refTool(t), run: r, previous: RUNS[t.id][i + 1]?.id ?? null, next: RUNS[t.id][i - 1]?.id ?? null, numbers: r.id === "scan-empty" ? { state: "none" } : numbers, together: RUNS[t.id].filter((x) => x !== r && r.labels.ids.scan_id && x.labels.ids.scan_id === r.labels.ids.scan_id).map((x) => ({ ...ref(x), kind: x.labels.kind, by: "scan_id" })), error: r.state === "failed" ? { state: "sent", text: "The repository could not be cloned: the address did not answer." } : { state: "none" }, documents: r.documents ? [{ id: `dlv-${r.id}`, title: "Report", kind: "report", file: "report.md", content_type: "text/markdown", bytes: 18233, at: r.ended, state: "draft", download: null }] : [] } };
   },
 };
@@ -216,11 +216,12 @@ RESULTS["/history"] = (q, t) => {
   const runs = list.slice(from, from + limit).map((r) => {
     const sev = {};
     for (const n of SENT[r.id]) { const s = MAKE[t.id](n).severity; if (s) sev[s] = (sev[s] ?? 0) + 1; }
-    const before = r.state === "finished" ? RUNS[t.id].find((x) => x.at < r.at && x.state === "finished") : null;
+    const told = r.state === "finished" && r.findings;
+    const before = told ? RUNS[t.id].find((x) => x.at < r.at && x.state === "finished" && x.findings && x.about?.value === r.about?.value) : null;
     const now = new Set(SENT[r.id]);
     const old = new Set(before ? SENT[before.id] : []);
     const still = [...now].filter((n) => old.has(n)).length;
-    return { ...r, by_severity: Object.keys(sev).length ? sev : null, changes: before ? { against: { id: before.id, at: before.at }, new: now.size - still, still, not_seen: old.size - still, said_fixed: null } : null, ...(before ? {} : { no_changes: r.state === "finished" ? "first" : "not_finished" }) };
+    return { ...r, by_severity: Object.keys(sev).length ? sev : null, changes: before ? { against: { id: before.id, at: before.at }, new: now.size - still, still, not_seen: old.size - still, said_fixed: null } : null, ...(before ? {} : { no_changes: told ? "first" : r.state === "finished" ? "said_nothing" : "not_finished" }) };
   });
   return { body: { tool: refTool(t), runs, total: list.length, next: from + limit < list.length ? String(from + limit) : null, findings: new Set(list.flatMap((r) => SENT[r.id])).size || null, first: list.at(-1)?.at ?? null, last: list[0]?.at ?? null } };
 };

@@ -85,7 +85,7 @@ export function RunPicker({ tool, run, about, tests, onPick }: { tool: ResultToo
         ) : about ? (
           <>
             <span style={{ ...cut, flexShrink: 0, maxWidth: "100%" }}>{runName(about)}</span>
-            <span style={{ ...cut, color: "var(--ar-text3)", fontWeight: 400 }}>{[aboutText(about), startedText(about)].filter(Boolean).join(" · ")}</span>
+            <span style={{ ...cut, color: "var(--ar-text3)", fontWeight: 400 }}>{aboutText(about)}</span>
           </>
         ) : (
           <span style={cut}>Choose a run</span>
