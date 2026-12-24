@@ -187,9 +187,9 @@ export function chartsOf(shape: Shape, lead: Lead | null): Chart[] {
 
 export type RunNumber = NonNullable<RunRecord["numbers"]["fields"]>[number];
 
-/** The few of the run's own numbers worth a place: what it counted, other numbers, then yes or no. Its count of findings stands already in the tiles. */
+/** The few of the run's own numbers worth a place: what it counted, other numbers, then yes or no. Its own count of the findings it sent is left to the list: the counts below are of what arrived. */
 export function runTiles(record: RunRecord | null): RunNumber[] {
-  const own = (record?.numbers.state === "sent" ? record.numbers.fields : undefined)?.filter((f) => !f.key.includes(".") && f.key !== "findings" && !ID.has(lastWord(f.label))) ?? [];
+  const own = (record?.numbers.state === "sent" ? record.numbers.fields : undefined)?.filter((f) => !f.key.includes(".") && !/^findings(_(filed|sent|recorded|submitted|count))?$/.test(f.key) && !ID.has(lastWord(f.label))) ?? [];
   const counted = (f: RunNumber) => (f as { count?: boolean }).count === true;
   return [...own.filter((f) => f.kind === "number" && counted(f)), ...own.filter((f) => f.kind === "number" && !counted(f)), ...own.filter((f) => f.kind === "yesno")].slice(0, 5);
 }

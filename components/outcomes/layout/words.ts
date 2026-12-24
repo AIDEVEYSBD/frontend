@@ -42,9 +42,9 @@ export const severityOf = (v: unknown): (typeof SEVERITY_ORDER)[number] | null =
 };
 
 /** `snake_case` words are written as words; everything else as it was sent. */
-export const wordText = (v: string): string => (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(v) ? sentence(v.replace(/_/g, " ")) : v);
+export const wordText = (v: string): string => (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(v) ? v.replace(/_/g, " ") : v);
 
-const COUNTED = /^(count|hit|total|byte|call|finding|rule|file|line|event|amount|record|request|package|host|run)$/;
+const COUNTED = /^(count|hit|total|byte|call|finding|rule|file|line|event|amount|record|request|package|host|run|download|session|user|install)$/;
 const NAMED = /^(number|id|uid|port|year|by|start|end|code|version|ref)$/;
 /** A number as sent; thousands are grouped only where the field counts something, never in a port, an id or a year. */
 export function numberText(n: number, field?: Pick<ShapeField, "key" | "label" | "min" | "max">): string {

@@ -20,6 +20,9 @@ export function colorOf(field: ShapeField, value: string): string {
   return sev ? SEV_FG[sev] : g === "judged" ? TONE[toneOf(value)] : TONE.neutral;
 }
 
+/** "Yes" or "7.5" alone says nothing: those stand with the name of their field. */
+const named = (f: ShapeField, value: string): string => (f.kind === "word" || f.kind === "text" ? valueText(f, value) : `${f.label}: ${valueText(f, value).toLowerCase()}`);
+
 type Props = { shape: Shape; record: RunRecord | null; filters: Filters; onFilters: (f: Filters) => void };
 
 export function Counts({ shape, filters, onFilters }: Omit<Props, "record">) {
@@ -32,7 +35,7 @@ export function Counts({ shape, filters, onFilters }: Omit<Props, "record">) {
         <Tile value={count(shape.matching)} label={narrowed ? `of ${count(shape.total)} findings` : shape.matching === 1 ? "finding" : "findings"} />
         {lead?.marks.map((m) => {
           const on = chosen.includes(m.value);
-          return <Tile key={m.value} value={count(m.n)} label={valueText(lead.field, m.value)} color={lead.field.key === "severity" || toneOf(m.value) !== "neutral" ? colorOf(lead.field, m.value) : undefined} on={on} onPress={() => onFilters(toggle(filters, lead.field.key, m.value))} title={`${on ? "Take off" : "Show only"} ${lead.field.label}: ${valueText(lead.field, m.value)}`} />;
+          return <Tile key={m.value} value={count(m.n)} label={named(lead.field, m.value)} color={lead.field.key === "severity" || toneOf(m.value) !== "neutral" ? colorOf(lead.field, m.value) : undefined} on={on} onPress={() => onFilters(toggle(filters, lead.field.key, m.value))} title={`${on ? "Take off" : "Show only"} ${lead.field.label}: ${valueText(lead.field, m.value)}`} />;
         })}
       </div>
       {lead?.whole && (
@@ -55,7 +58,7 @@ function Tile({ value, label, color, on, onPress, title }: { value: string; labe
       </span>
     </>
   );
-  const style = { flex: "1 1 104px", minWidth: 0, padding: "12px 16px", textAlign: "left", borderRight: "1px solid var(--ar-line)", marginRight: -1, background: on ? "var(--ar-selected)" : undefined, boxShadow: on ? "inset 0 0 0 1px var(--ar-selected-line)" : undefined } as const;
+  const style = { flex: "1 1 104px", minWidth: 0, padding: "12px 16px", textAlign: "left", borderRight: "1px solid var(--ar-line)", marginRight: -1, borderTop: "1px solid var(--ar-line)", marginTop: -1, background: on ? "var(--ar-selected)" : undefined, boxShadow: on ? "inset 0 0 0 1px var(--ar-selected-line)" : undefined } as const;
   return onPress ? (
     <button type="button" aria-pressed={Boolean(on)} title={title} onClick={onPress} className="ar-hover-raised" style={style}>{inner}</button>
   ) : (
@@ -74,14 +77,14 @@ export function RunNumbers({ record }: { record: RunRecord | null }) {
   if (!fields.length) return null;
   return (
     <div data-run-numbers="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", fontSize: 12.5 }}>
-      <span style={{ color: "var(--ar-text3)" }}>The tool reported</span>
+      {tiles.length > 0 && <span style={{ color: "var(--ar-text3)" }}>The tool reported</span>}
       {tiles.map((f) => (
         <span key={f.key} style={{ display: "inline-flex", gap: 6, minWidth: 0 }}>
           <span style={{ color: "var(--ar-text2)" }}>{f.label}</span>
           <strong style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}><FieldValue field={f} value={f.value} /></strong>
         </span>
       ))}
-      {fields.length > tiles.length && <Button h={28} aria-haspopup="dialog" onClick={() => setAll(true)}>{`All it reported (${fields.length})`}</Button>}
+      {fields.length > tiles.length && <Button h={28} aria-haspopup="dialog" onClick={() => setAll(true)}>{tiles.length ? `All it reported (${fields.length})` : `What the tool reported (${fields.length})`}</Button>}
       {all && (
         <Dialog onClose={() => setAll(false)} labelledBy={id} width={640} scroll>
           <DialogHead id={id} title="What the tool reported about this run" />
@@ -125,7 +128,7 @@ function Bars({ chart, shape, filters, onFilters }: { chart: Chart } & Omit<Prop
     const text = valueText(f, m.value);
     return (
       <button key={m.value} type="button" aria-pressed={on} data-search-row="" onClick={() => onFilters(toggle(filters, f.key, m.value))} title={`${text}: ${count(m.n)}`} className="ar-hover-raised"
-        style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.3fr) auto", alignItems: "center", gap: 12, width: "100%", minHeight: 28, padding: "4px 18px", textAlign: "left", fontSize: 12.5, background: on ? "var(--ar-selected)" : undefined }}>
+        style={{ display: "grid", gridTemplateColumns: "minmax(0,min(42%,220px)) minmax(0,1fr) auto", alignItems: "center", gap: 12, width: "100%", minHeight: 28, padding: "4px 18px", textAlign: "left", fontSize: 12.5, background: on ? "var(--ar-selected)" : undefined }}>
         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cutText(text, 80)}</span>
         <Bar h={8} value={m.n / most} color={on ? "var(--ar-accent)" : colorOf(f, m.value)} style={{ background: "transparent" }} transition={false} />
         <span style={{ minWidth: 34, textAlign: "right", color: "var(--ar-text2)", fontVariantNumeric: "tabular-nums" }}>{count(m.n)}</span>
