@@ -584,12 +584,14 @@ export function Resubmission({ kind, id, done }: { kind: Kind; id: string; done:
 export const keyWorks = (r: Pick<Submitted, "approvedNow" | "kind">, appApproval: "record" | "enforce" | null): boolean => r.approvedNow || (r.kind === "application" && appApproval === "record");
 
 /** What the submission wrote: the key once, what was created, and, when it stopped part-way, where and why. */
+/** The result's title says what happened: added and approved in one go, or still waiting for an approval. */
+export const resultTitle = (r: Pick<Submitted, "failed" | "waits">): string => (r.failed ? "Submission stopped" : r.waits ? "Submitted for approval" : "Added and approved");
+
 function Result({ result: r, draft, appApproval, onBack }: { result: Submitted; draft: Draft; appApproval: "record" | "enforce" | null; onBack: () => void }) {
   const works = keyWorks(r, appApproval);
-  const ok = !r.failed;
   return (
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4 px-5 py-7">
-      <PageHeader title={ok ? "Submitted for approval" : "Submission stopped"} />
+      <PageHeader title={resultTitle(r)} />
       {r.failed && <Failure what={`Stopped at "${r.failed.what}"`} message={r.failed.message} />}
       <section className="flex flex-col rounded-md border border-line bg-surface">
         <header className="border-b border-line bg-raise/55 px-3 py-1.5 text-[12px] font-semibold">{r.created.length ? "Created" : "Nothing was created"}</header>
@@ -620,7 +622,7 @@ function Result({ result: r, draft, appApproval, onBack }: { result: Submitted; 
       <div className="flex flex-wrap gap-2">
         {r.workload && (
           <Button size="sm" variant="solid" tone="ink" href={statusHref(r.kind, r.workload, r.bundleId)}>
-            Follow the approvals
+            {r.waits ? "Follow the approvals" : "See its approval"}
           </Button>
         )}
         {!r.workload && (

@@ -12,6 +12,7 @@ vi.hoisted(() => {
 });
 
 import { attachBody, emptyDraft, type Draft } from "@/components/onboarding/logic";
+import { resultTitle } from "@/components/onboarding/wizard";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { catalogueOf, checkAppGateAt, NotServed, probeBundle, readPresets, readStatus, readWorkload, readWorkloadIssuers, Refused, requestChanges, submit } from "@/lib/api/onboarding";
@@ -67,6 +68,30 @@ describe("submitting through the bundle", () => {
     const r = await submit(agent(), [], "wizard-1234");
     expect(r.approvedNow).toBe(true);
     expect(r.created[0]).toEqual({ what: "Agent", id: "ticket-triage" });
+  });
+
+  it("says it waits only while an approval is really still to be given", async () => {
+    const after = async (steps: { step: string; state: string }[], useCase = "uc-1", patch: Partial<Draft> = {}) => {
+      serve({ "POST /api/onboarding": () => ({ status: 201, body: { valid: true, workload_id: "ticket-triage", bundle_id: "ob-1", use_case_id: useCase, key: "afatt_secret", steps } }) });
+      const r = await submit(agent(patch), [], "wizard-1234");
+      return { title: resultTitle(r), what: r.created.map((c) => c.what) };
+    };
+    const own = (state: string) => ({ step: "workload_approval", state });
+    const its = (state: string) => ({ step: "use_case_approval", state });
+    expect(await after([own("approved"), its("approved")])).toEqual({ title: "Added and approved", what: ["Agent", "Use case", "Onboarding bundle"] });
+    expect(await after([own("approved")], "")).toEqual({ title: "Added and approved", what: ["Agent", "Onboarding bundle"] });
+    expect(await after([own("approved"), its("awaiting")])).toEqual({ title: "Submitted for approval", what: ["Agent", "Use case (awaiting approval)", "Onboarding bundle"] });
+    expect((await after([own("awaiting"), its("awaiting")])).title).toBe("Submitted for approval");
+    const joined = (state: string) => ({ step: "use_case_binding_approval", state });
+    expect(await after([own("approved"), joined("approved")], "uc-1", { useCase: "uc-1" })).toEqual({ title: "Added and approved", what: ["Agent", "Use case (joined)", "Onboarding bundle"] });
+    expect(await after([own("approved"), joined("awaiting")], "uc-1", { useCase: "uc-1" })).toEqual({ title: "Submitted for approval", what: ["Agent", "Use case (joined) (awaiting approval)", "Onboarding bundle"] });
+    // An answer that doesn't say is not taken for an approval.
+    expect((await after([])).title).toBe("Submitted for approval");
+  });
+
+  it("says a refused submission stopped", async () => {
+    serve({ "POST /api/onboarding": () => ({ status: 409, body: { error: "no" } }) });
+    expect(resultTitle(await submit(agent(), [], "wizard-1234"))).toBe("Submission stopped");
   });
 
   it("says a replay's key was already shown, and never shows it again", async () => {

@@ -69,7 +69,7 @@ describe("the wizard's stable names (W3-onboarding-08, W3-onboarding-21)", () =>
     const src = readFileSync(join(ROOT, "components/onboarding/wizard.tsx"), "utf8");
     expect(src).toMatch(/>\s*Back\s*</);
     expect(src).toMatch(/>\s*Submit for approval\s*</);
-    expect(src).toMatch(/title=\{ok \? "Submitted for approval" : "Submission stopped"\}/);
+    expect(src).toMatch(/title=\{resultTitle\(r\)\}/);
     expect(src).toMatch(/<Status tone=\{works \? "ok" : "neutral"\}>key<\/Status>/);
     expect(src).toMatch(/<CopyButton text=\{r\.key\} \/>/);
     expect(text(renderToStaticMarkup(createElement(CopyButton, { text: "k" }))).trim()).toBe("Copy");
