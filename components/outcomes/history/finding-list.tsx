@@ -28,10 +28,11 @@ const SMALL = { fontSize: 12, color: "var(--ar-text2)", fontVariantNumeric: "tab
 export function FindingList({ rows, shape, onOpen, onRun }: { rows: readonly ResultRow[]; shape: Shape | null; onOpen: (row: ResultRow) => void; onRun?: (run: string) => void }) {
   const { narrow } = useViewport();
   const graded = rows.some((r) => r.fields.severity !== undefined && r.fields.severity !== null);
-  const template = narrow ? "minmax(0,1fr)" : `minmax(0,1fr) ${graded ? "84px " : ""}164px 164px 52px`;
+  const proven = rows.some((r) => r.proven_on);
+  const template = narrow ? "minmax(0,1fr)" : `minmax(0,1fr) ${graded ? "84px " : ""}${proven ? "150px " : ""}164px 164px 52px`;
   return (
     <>
-      {!narrow && <TableHead template={template} cols={[{ label: "Finding" }, ...(graded ? [{ label: "Severity" }] : []), { label: "First seen" }, { label: "Last seen" }, { label: "Runs", align: "right" as const }]} />}
+      {!narrow && <TableHead template={template} cols={[{ label: "Finding" }, ...(graded ? [{ label: "Severity" }] : []), ...(proven ? [{ label: "Proven earlier" }] : []), { label: "First seen" }, { label: "Last seen" }, { label: "Runs", align: "right" as const }]} />}
       {rows.map((r) => {
         // A title that names the place already has the summary under it instead.
         const at = placeOf(r, shape);
@@ -49,10 +50,8 @@ export function FindingList({ rows, shape, onOpen, onRun }: { rows: readonly Res
               )}
             </span>
           }>
-            {r.proven_on && !narrow ? (
-              <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>{graded && <Severity value={r.fields.severity} />}<ProvenOn row={r} onRun={onRun} /></span>
-            ) : graded && (narrow && r.fields.severity == null ? null : <span><Severity value={r.fields.severity} /></span>)}
-            {narrow && <ProvenOn row={r} onRun={onRun} />}
+            {graded && (narrow && r.fields.severity == null ? null : <span><Severity value={r.fields.severity} /></span>)}
+            {narrow ? <ProvenOn row={r} onRun={onRun} /> : proven && <span><ProvenOn row={r} onRun={onRun} /></span>}
             {narrow ? (
               <span style={SMALL}>
                 First {stamp(r.seen.first)}, last {stamp(r.seen.last)}, in {num(r.seen.runs)} {r.seen.runs === 1 ? "run" : "runs"}

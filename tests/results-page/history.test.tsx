@@ -143,6 +143,16 @@ describe("one finding over its runs", () => {
     expect(html).not.toMatch(/fixed/i);
   });
 
+  it("gives an earlier proof a column of its own, and only when there is one", () => {
+    const base = { id: 1, fields: { title: "SQL Injection", severity: "high" }, seen: { first: "2026-12-20T20:35:13Z", last: "2026-12-23T20:35:31Z", runs: 2 } };
+    const draw = (row: object) => renderToStaticMarkup(createElement(FindingList, { rows: [row as ResultRow], shape: null, onOpen() {}, onRun() {} }));
+    const html = draw({ ...base, proven_on: { run: "r-1", at: "2026-12-23T08:35:22Z" } });
+    expect(html).toContain("Proven earlier");
+    expect(html).toContain("84px 150px 164px");
+    expect(text(html)).toContain("Proven on 23 Dec 2026");
+    expect(draw(base)).not.toContain("Proven");
+  });
+
   it("the list has no severity column when the tool sent none", () => {
     const list = (r: ResultRow) => text(renderToStaticMarkup(createElement(FindingList, { rows: [r], shape: null, onOpen() {} })));
     expect(list(row)).toContain("Severity");

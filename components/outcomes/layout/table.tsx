@@ -5,7 +5,7 @@ import type { ResultRow, RowPage, Shape, ShapeField } from "@/lib/api/results-vi
 import { findingStatusMeta } from "../../finding-marks";
 import { useViewport } from "../../kit/hooks";
 import { Pagination } from "../../kit/Pagination";
-import { Button, Card, Chevron, Chip, SelectBox, TableHead, TableRow } from "../../kit/primitives";
+import { Button, Card, Chevron, Chip, SelectBox, TableHead } from "../../kit/primitives";
 import { SearchDialog, matches } from "../../kit/SearchDialog";
 import { Cell, Clamp, valueIn } from "./cell";
 import { COLUMNS_CHOSEN_MOST, choosable, columnsOf, groupOf, inTitle } from "./rules";
