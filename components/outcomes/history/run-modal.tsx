@@ -11,13 +11,13 @@ import { Button, Card, Chevron } from "@/components/kit/primitives";
 import { ResultsLayout } from "../layout";
 import { filterText } from "../layout/filters";
 import { RunLine } from "../page-run";
-import { aboutText } from "../page-words";
+import { aboutText, firstOnly, firstText, type RunExtent } from "../page-words";
 import { readChanged, type ChangeKind, type ChangedRows } from "./contract";
 import { PastFinding } from "./finding";
 import { FindingList } from "./finding-list";
 import { Empty, Line, RowBones } from "./parts";
 import { useRead } from "./use-read";
-import { changeText, cutsFindings, pieces, whyNot } from "./words";
+import { changeText, cutsFindings, num, pieces, whyNot } from "./words";
 
 const PER = 25;
 type Tab = "all" | ChangeKind;
@@ -70,10 +70,11 @@ function Inside({ tool, tests, refresh, run, change, start, shape, onOpen, recor
 
   const got = changed.data?.page ?? null;
   const counts = pieces(got?.counts);
+  const first = firstOnly(record?.run ?? null);
   const kinds = counts.map((c) => c.kind);
-  const tabs: DrawerTab<Tab>[] = [{ id: "all", label: "Results" }, ...counts.map((c) => ({ id: c.kind, label: changeText(c.kind, c.n) }))];
+  const tabs: DrawerTab<Tab>[] = [{ id: "all", label: "Results" }, ...counts.map((c) => ({ id: c.kind, label: changeText(c.kind, c.n, first) }))];
   // The clicked change keeps its tab while it is read, and when the filters leave nothing in it.
-  if (tab !== "all" && !kinds.includes(tab)) tabs.push({ id: tab, label: got ? changeText(tab, 0) : "Reading" });
+  if (tab !== "all" && !kinds.includes(tab)) tabs.push({ id: tab, label: got ? changeText(tab, 0, first) : "Reading" });
   const turn = (t: Tab) => (setTab(t), setPage(1));
 
   if (!record) {
@@ -101,10 +102,10 @@ function Inside({ tool, tests, refresh, run, change, start, shape, onOpen, recor
       <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`} tabIndex={0} style={{ padding: tab === "all" ? 0 : "16px 22px 22px" }}>
         {tab === "all" ? (
           // It brings its own margins.
-          <ResultsLayout tool={tool} run={run} record={record} filters={filters} onFilters={setFilters} tests={tests} refresh={refresh} inModal />
+          <ResultsLayout tool={tool} run={run} record={record} filters={filters} onFilters={setFilters} tests={tests} refresh={refresh} onRun={onOpen} inModal />
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <Line>{MEANS[tab]}</Line>
+            <Line>{tab === "not_checked" && first ? `In the run it is compared with. ${firstText(first)} here, so it can't say.` : MEANS[tab]}</Line>
             {cutsFindings(filters) && (
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
                 <Line>Only what fits: {[...filters.where.flatMap((w) => whereOf(w) ?? []).map((w) => filterText({ fields: shape?.fields ?? [] }, [w])), filters.q && `“${filters.q}”`].filter(Boolean).join(", ")}.</Line>
@@ -118,7 +119,7 @@ function Inside({ tool, tests, refresh, run, change, start, shape, onOpen, recor
                 <RowBones label="Reading the findings" />
               ) : got.rows.length ? (
                 <div className={changed.busy ? "orh-busy" : undefined} aria-busy={changed.busy}>
-                  <FindingList rows={got.rows} shape={shape} onOpen={setFinding} />
+                  <FindingList rows={got.rows} shape={shape} onOpen={setFinding} onRun={onOpen} />
                 </div>
               ) : (
                 <Empty bare title="No findings here" />
@@ -142,9 +143,10 @@ const MEANS: Record<ChangeKind, string> = {
 };
 
 /** What this run is compared with, or why with nothing. */
-function Against({ got, about }: { got: ChangedRows | null; about: { state: "finished" | "failed" | "stopped" | "going" } | null }) {
+function Against({ got, about }: { got: ChangedRows | null; about: RunExtent | null }) {
   if (!got || !about) return null;
-  const why = whyNot({ state: about.state, no_changes: got.no_changes }, true, Boolean(got.runs_hidden));
-  if (got.counts && got.against) return <Line>{(got.no_changes || about.state !== "finished") && `${why}. `}Compared with the run of {stamp(got.against.at)}{got.against_partial ? ", which wasn't checked to the end" : ""}.{got.runs_hidden ? " Runs you can't see may lie between." : ""}</Line>;
-  return <Line>{whyNot({ state: about.state, no_changes: got.no_changes }, false, Boolean(got.runs_hidden))}.</Line>;
+  const why = whyNot({ ...about, no_changes: got.no_changes }, true, Boolean(got.runs_hidden));
+  const before = firstOnly(got.against);
+  if (got.counts && got.against) return <Line>{(got.no_changes || about.state !== "finished") && `${why}. `}Compared with the run of {stamp(got.against.at)}{before ? `, which sent only its first ${num(before)}` : got.against_partial ? (got.against.checked?.state === "hidden" ? ", which may not be whole" : ", which wasn't checked to the end") : ""}.{got.same_commit ? " Same commit." : ""}{got.runs_hidden ? " Runs you can't see may lie between." : ""}</Line>;
+  return <Line>{whyNot({ ...about, no_changes: got.no_changes }, false, Boolean(got.runs_hidden))}.</Line>;
 }

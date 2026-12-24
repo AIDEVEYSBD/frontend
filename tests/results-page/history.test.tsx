@@ -6,7 +6,7 @@ import type { ResultRow } from "@/lib/api/results-view";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/outcomes", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ prefetch() {}, push() {}, replace() {} }) }));
 
-import { aboutTexts, changeWords, emptyRuns, foundText, severities, sightings, SIGHTED, sumText } from "@/components/outcomes/history/words";
+import { aboutTexts, changeWords, emptyRuns, foundText, severities, sightings, SIGHTED, sightedText, sumText } from "@/components/outcomes/history/words";
 import { pastPath } from "@/components/outcomes/history/contract";
 import { RunList } from "@/components/outcomes/history/run-list";
 import { FindingRuns } from "@/components/outcomes/history/finding";
@@ -46,6 +46,27 @@ describe("what changed from run to run", () => {
     expect(changeWords(run("r2", "2026-12-23T14:30:00Z", { changes: { against, new: 3, still: 1, not_seen: 0, back: 1, seen_between: 1 } }), open).note).toBe("2 of the new were seen earlier");
     expect(changeWords(run("r2", "2026-12-23T14:30:00Z", { changes: { against, new: 0, still: 1, not_seen: 4, not_seen_sure: false } }), open).note).toBe("This run wasn't checked to the end");
     expect(changeWords(run("r2", "2026-12-23T14:30:00Z", { changes: { against: { ...against, partial: true }, new: 4, still: 1, not_seen: 0 } }), open).note).toContain("new may be older");
+  });
+
+  it("a run that sent only its first findings: nothing is proven gone, and nobody reads that it wasn't checked", () => {
+    const capped = { findings: 50, checked: { state: "cap" as const, cap: 50 }, no_changes: "partial", so_far: { against, new: 1, still: 40, not_checked: 9 } };
+    expect(changeWords(run("r2", "2026-12-23T14:30:00Z", capped), open).note).toBe("Only the first 50 were sent, so nothing is proven gone");
+    const html = text(renderToStaticMarkup(createElement(RunList, { runs: [run("r2", "2026-12-23T14:30:00Z", capped)], filtered: false, hidden: false, open: null, onOpen() {} })));
+    expect(html).toContain("9 not among the first 50");
+    expect(html).not.toMatch(/not checked/i);
+    expect(changeWords(run("r2", "2026-12-23T14:30:00Z", { ...capped, checked: { state: "partial", cap: null } }), open).note).toBe("Not checked to the end, so nothing is proven gone");
+    expect(changeWords(run("r2", "2026-12-23T14:30:00Z", { ...capped, checked: { state: "hidden", cap: null } }), open).note).not.toMatch(/checked/);
+    expect(changeWords(run("r2", "2026-12-23T14:30:00Z", { changes: { against: { ...against, partial: true, first: 50 }, new: 4, still: 1, not_seen: 0 } }), open).note).toBe("Only the first 50 were sent by the run before, so new may be older");
+    expect(sightedText({ how: "not_checked", first: 50 })).toBe("Not among the first 50 sent");
+    expect(sightedText({ how: "not_checked" })).toBe("Not checked to the end");
+  });
+
+  it("says when both runs looked at the same commit, and blames the scanner only where both are whole", () => {
+    const note = (more: Partial<PastRun>) => changeWords(run("r2", "2026-12-23T14:30:00Z", more), open).note;
+    expect(note({ changes: { against, new: 3, still: 1, not_seen: 2, same_commit: true } })).toBe("Same commit: the scanner's answers differ");
+    expect(note({ changes: { against, new: 0, still: 4, not_seen: 0, same_commit: true } })).toBe("Same commit");
+    expect(note({ no_changes: "partial", so_far: { against, new: 3, still: 1, not_checked: 2, same_commit: true } })).toBe("Not checked to the end, so nothing is proven gone. Same commit");
+    expect(note({ changes: { against, new: 3, still: 1, not_seen: 2 } })).not.toMatch(/commit/);
   });
 
   it("has words for every reason, and never claims a first run where some are hidden", () => {

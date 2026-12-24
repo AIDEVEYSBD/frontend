@@ -7,7 +7,7 @@ import { DeliverableModal } from "../deliverables";
 import { Dialog, DialogFoot, DialogHead } from "../kit/Dialog";
 import { MetaItem, MetaRow, Tag } from "../kit/meta";
 import { Button, Chevron, Chip, TableRow } from "../kit/primitives";
-import { aboutText, findingsText, notWhole, sentText, startedText, stateOf, tookText } from "./page-words";
+import { aboutText, extentText, findingsText, firstOnly, sentText, startedText, stateOf, tookText } from "./page-words";
 import { wordText } from "./layout/words";
 import { StateChip } from "./run-picker";
 
@@ -31,7 +31,7 @@ export function RunLine({ record, when = true, onRun }: { record: RunRecord; /**
             {!(record.runs_hidden && r.findings === null) && <MetaItem icon="shield" label="Sent">{docs.length ? findingsText(r) : sentText(r)}</MetaItem>}
           </MetaRow>
         )}
-        {notWhole(r) && <Chip tone="warn" title="What is missing here may still exist">not checked to the end</Chip>}
+        {r && extentText(r) && <Chip tone="warn" title={firstOnly(r) ? "The tool may have found more than it sent" : "What is missing here may still exist"}>{extentText(r)}</Chip>}
         {docs.length > 0 && (
           <Button h={28} aria-haspopup="dialog" onClick={() => setFiles(true)}>
             {docs.length === 1 ? "1 document" : `${docs.length} documents`}

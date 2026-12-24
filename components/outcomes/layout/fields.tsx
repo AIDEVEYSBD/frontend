@@ -8,6 +8,7 @@ import { Tag } from "../../kit/meta";
 import { MONO } from "../../kit/primitives";
 import { Word, valueIn } from "./cell";
 import { groupOf, opaque } from "./rules";
+import { ProvenOn, RUNTIME } from "./proven";
 import { isCode, labelOfKey, lastWord, numberText, wordText, yesNo } from "./words";
 
 /** Everything a tool sent for one finding, field by field. Text is only ever text: nothing in it is run, rendered or followed. */
@@ -80,6 +81,7 @@ export const Heading = ({ children }: { children: ReactNode }) => <h3 style={{ m
 export interface FieldItem {
   field: Known;
   value: unknown;
+  after?: ReactNode;
 }
 
 /** Short values as a list of names and values, each group sent as one object under its own name; long ones under their own heading after them. */
@@ -105,7 +107,7 @@ export function FieldList({ items }: { items: FieldItem[] }) {
         return (
           <section key={home || "own"} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {home && <Heading>{name}</Heading>}
-            {short.length > 0 && <List items={short.map((x) => ({ key: x.field.key, label: label(x.field), body: <FieldValue field={x.field} value={x.value} /> }))} />}
+            {short.length > 0 && <List items={short.map((x) => ({ key: x.field.key, label: label(x.field), body: x.after ? <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}><FieldValue field={x.field} value={x.value} />{x.after}</span> : <FieldValue field={x.field} value={x.value} /> }))} />}
             {long.map((x) => (
               <div key={x.field.key} style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
                 <span style={{ fontWeight: 500, color: "var(--ar-text2)" }}>{label(x.field)}</span>
@@ -124,13 +126,15 @@ const weight = (f: ShapeField | undefined): number => (!f ? 2 : opaque(f) ? 3 : 
 const FIRST = ["summary", "recommendation"];
 
 /** The whole of one finding (a row of the contract's part 3b): what it says in prose first, then every other field, in the shape's order. */
-export function FindingFields({ row, fields, without = [] }: { row: ResultRow; fields: ShapeField[]; /** Keys drawn elsewhere on the same screen. */ without?: string[] }) {
+export function FindingFields({ row, fields, onRun, without = [] }: { row: ResultRow; fields: ShapeField[]; onRun?: (run: string) => void; /** Keys drawn elsewhere on the same screen. */ without?: string[] }) {
   const known = new Map(fields.map((f) => [f.key, f]));
   const order = new Map(fields.map((f, i) => [f.key, i]));
   const keys = Object.keys(row.fields)
     .filter((k) => k !== "title" && k !== "severity" && !without.includes(k) && valueIn(row, k) !== undefined)
     .sort((a, b) => weight(known.get(a)) - weight(known.get(b)) || (order.get(a) ?? 1e6) - (order.get(b) ?? 1e6));
-  const item = (k: string): FieldItem => ({ field: known.get(k) ?? { key: k, label: labelOfKey(k), kind: "text" }, value: valueIn(row, k) });
+  // The place for "Proven on", also where the newest run sent no runtime result.
+  if (row.proven_on && !keys.includes(RUNTIME)) keys.unshift(RUNTIME);
+  const item = (k: string): FieldItem => ({ after: k === RUNTIME && row.proven_on ? <ProvenOn row={row} onRun={onRun} /> : undefined, field: known.get(k) ?? { key: k, label: labelOfKey(k), kind: "text" }, value: valueIn(row, k) });
   const prose = FIRST.filter((k) => keys.includes(k)).map(item);
   const rest = keys.filter((k) => !FIRST.includes(k)).map(item);
   return (

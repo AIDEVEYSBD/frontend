@@ -9,12 +9,13 @@ import { Button, Card, Chevron, Chip, SelectBox, TableHead, TableRow } from "../
 import { SearchDialog, matches } from "../../kit/SearchDialog";
 import { Cell, Clamp, valueIn } from "./cell";
 import { COLUMNS_CHOSEN_MOST, choosable, columnsOf, groupOf, inTitle } from "./rules";
+import { FindingRow, ProvenOn, RUNTIME } from "./proven";
 import { count, cutText, toneOf } from "./words";
 
 export const PER_PAGE = 25;
 
 const WIDTH: Partial<Record<ReturnType<typeof groupOf>, string>> = { title: "minmax(180px,2.2fr)", severity: "86px", judged: "minmax(92px,.8fr)", place: "minmax(110px,1.2fr)", number: "minmax(64px,.5fr)", date: "minmax(130px,.8fr)" };
-const widthOf = (f: ShapeField): string => (f.key === "saros.runs" ? "64px" : f.kind === "yesno" ? "minmax(64px,.5fr)" : (WIDTH[groupOf(f)] ?? "minmax(100px,1fr)"));
+const widthOf = (f: ShapeField): string => (f.key === RUNTIME ? "minmax(150px,.9fr)" : f.key === "saros.runs" ? "64px" : f.kind === "yesno" ? "minmax(64px,.5fr)" : (WIDTH[groupOf(f)] ?? "minmax(100px,1fr)"));
 const right = (f: ShapeField) => f.kind === "number" && !f.mixed;
 /** A list, records or an object have no order to sort by. */
 const sortable = (f: ShapeField) => f.kind !== "list" && f.kind !== "data" && f.key !== "saros.status";
@@ -30,7 +31,7 @@ const headOf = (f: ShapeField) => (f.key === "title" ? "Finding" : f.key === "sa
 /* The person's own columns per tool, for as long as the console is open; another run of the tool keeps them. */
 const kept = new Map<string, string[]>();
 
-export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, open }: { shape: Shape; page: RowPage; busy: boolean; sort: string; onSort: (s: string) => void; onPage: (n: number) => void; onOpen: (r: ResultRow) => void; open: string | null }) {
+export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, onRun, open }: { shape: Shape; page: RowPage; busy: boolean; sort: string; onSort: (s: string) => void; onPage: (n: number) => void; onOpen: (r: ResultRow) => void; onRun?: (run: string) => void; open: string | null }) {
   const [chosen, setChosen] = useState<string[] | null>(() => kept.get(shape.tool.id) ?? null);
   const [choosing, setChoosing] = useState(false);
   const { narrow } = useViewport();
@@ -51,6 +52,8 @@ export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, open
   const cols = title ? [title, ...others] : others;
   // The title keeps its place without being asked for: a finding that sent none is named by its id.
   const template = [...(title ? [] : [WIDTH.title]), ...cols.map(widthOf)].join(" ");
+  // Beside the runtime result; where that has no column, beside the first one there is.
+  const beside = Math.max(0, others.findIndex((f) => f.key === RUNTIME));
   const min = 200 + others.length * 100;
   const from = page.matching ? (page.page - 1) * page.limit + 1 : 0;
   const status = shape.fields.some((f) => f.key === "saros.status") && !keys.includes("saros.status");
@@ -71,8 +74,8 @@ export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, open
       </div>
       {narrow ? (
         page.rows.map((r) => (
-          <TableRow key={r.id} template="minmax(0,1fr)" current={open === r.id} onClick={() => onOpen(r)} style={{ gap: 8, padding: "12px 16px" }}>
-            {name(r)}
+          <FindingRow key={r.id} row={r} template="minmax(0,1fr)" current={open === r.id} onOpen={() => onOpen(r)} onRun={onRun} style={{ gap: 8, padding: "12px 16px" }} head={name(r)}>
+            <ProvenOn row={r} onRun={onRun} />
             <span style={{ display: "grid", gridTemplateColumns: "minmax(70px,max-content) minmax(0,1fr)", gap: "4px 12px", alignItems: "center", fontSize: 12.5 }}>
               {others.filter((f) => valueIn(r, f.key) !== undefined).map((f) => (
                 <span key={f.key} style={{ display: "contents" }}>
@@ -81,19 +84,21 @@ export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, open
                 </span>
               ))}
             </span>
-          </TableRow>
+          </FindingRow>
         ))
       ) : (
         <div role="region" aria-label="Table of findings" tabIndex={0} style={{ overflowX: "auto" }}>
           <div style={{ minWidth: min }}>
             <TableHead template={template} cols={[...(title ? [] : [{ label: "Finding" }]), ...cols.map((f) => ({ label: <Sorter field={f} sort={sort} onSort={onSort} />, align: right(f) ? ("right" as const) : undefined }))]} />
             {page.rows.map((r) => (
-              <TableRow key={r.id} template={template} current={open === r.id} onClick={() => onOpen(r)} style={{ fontSize: 12.5, minHeight: 44 }}>
-                {!title && name(r)}
-                {cols.map((f) => (
-                  <span key={f.key} style={{ minWidth: 0, textAlign: right(f) ? "right" : undefined }}>{f === title ? name(r) : <Cell row={r} field={f} />}</span>
+              <FindingRow key={r.id} row={r} template={template} current={open === r.id} onOpen={() => onOpen(r)} onRun={onRun} style={{ fontSize: 12.5, minHeight: 44 }} head={name(r)}>
+                {others.map((f, i) => (
+                  <span key={f.key} style={{ minWidth: 0, textAlign: right(f) ? "right" : undefined }}>
+                    <Cell row={r} field={f} />
+                    {r.proven_on && i === beside && <span style={{ display: "block", marginTop: 5 }}><ProvenOn row={r} onRun={onRun} /></span>}
+                  </span>
                 ))}
-              </TableRow>
+              </FindingRow>
             ))}
           </div>
         </div>

@@ -6,6 +6,8 @@ import { NO_FILTERS, placeOf, searchOf, type Filters, type ResultRow, type RowPa
 import { chartsOf, choosable, columnsOf, filtersOf, inTitle, leadOf, nothingText, runTiles } from "@/components/outcomes/layout/rules";
 import { choose, chosenOf, filterCount, momentOf, rangeOf, setRange, toggle, without } from "@/components/outcomes/layout/selection";
 import { filterText } from "@/components/outcomes/layout/filters";
+import { stamp } from "@/lib/when";
+import { ProvenOn } from "@/components/outcomes/layout/proven";
 import { FindingFields } from "@/components/outcomes/layout/fields";
 import { citedEvidence, rowOf } from "@/components/outcomes/layout/finding";
 import { LayoutView } from "@/components/outcomes/layout";
@@ -23,7 +25,7 @@ const record = (result: unknown, run: Record<string, unknown> = {}): RunRecord =
 
 const draw = (rows: unknown[], more: Record<string, unknown> = {}, props: { filters?: Filters; record?: RunRecord | null; error?: string } = {}) =>
   renderToStaticMarkup(
-    createElement(LayoutView, { shape: shape(rows, more), page: pageOf(rows as never, more as never) as unknown as RowPage, record: props.record ?? null, filters: props.filters ?? NO_FILTERS, onFilters() {}, busy: false, error: props.error ?? "", onRetry() {}, sort: "", onSort() {}, onPage() {}, open: null, onOpen() {} }),
+    createElement(LayoutView, { shape: shape(rows, more), page: pageOf(rows as never, more as never) as unknown as RowPage, record: props.record ?? null, filters: props.filters ?? NO_FILTERS, onFilters() {}, busy: false, error: props.error ?? "", onRetry() {}, sort: "", onSort() {}, onPage() {}, open: null, onOpen() {}, onRun() {} }),
   );
 const labels = (s: Shape) => columnsOf(s).map((f) => f.label);
 const row1 = (s: Shape) => filtersOf(s).row.map((p) => p.field.label);
@@ -46,7 +48,10 @@ describe("each tool gets the layout its own data calls for", () => {
   });
   it("a firewall review: source, destination, service and check, with 40 fields more behind", () => {
     const s = shape(latest("sample-firewall").rows);
-    expect(labels(s)).toEqual(["Title", "Severity", "Sources", "Destinations", "Services", "Check"]);
+    // Which rule, and on which device, stand beside the six.
+    expect(labels(s)).toEqual(["Title", "Severity", "Rule number", "Layer", "Sources", "Destinations", "Services", "Check"]);
+    const one = shape(latest("sample-firewall").rows.map((r) => ({ ...r, fields: { ...r.fields, "detail.layer": "FW-1", "detail.firewall": "fw-one" } })));
+    expect(labels(one).slice(2, 4)).toEqual(["Rule number", "Firewall"]);
     expect(chartsOf(s, leadOf(s)).map((c) => c.field.label)).toEqual(["Check", "Sources"]);
     // The copy of the severity and its score take no place by themselves.
     expect([...labels(s), ...filtersOf(s).row.map((p) => p.field.label), ...filtersOf(s).more.map((p) => p.field.label)].join()).not.toMatch(/Severity (band|score)/);
@@ -63,7 +68,8 @@ describe("each tool gets the layout its own data calls for", () => {
   it("all runs: four of the tool's own, then in how many runs and when last", () => {
     const s = shape(allRows(T["sample-firewall"] as never), { selection: "all" });
     expect(columnsOf(s).slice(-2).map((f) => f.key)).toEqual(["saros.runs", "saros.last_seen"]);
-    expect(columnsOf(s)).toHaveLength(6);
+    // Six, and the rule with its device.
+    expect(columnsOf(s)).toHaveLength(8);
   });
   it("no tool and no use case is named in the code", () => {
     const dir = new URL("../../components/outcomes/layout/", import.meta.url);
@@ -188,6 +194,31 @@ describe("what real scans showed", () => {
     expect(columnsOf(s).map((f) => f.key)).toContain("detail.runtime_result");
     expect(filtersOf(s).row.map((p) => p.field.key)).toContain("detail.runtime_result");
     expect(chartsOf(s, leadOf(s)).map((c) => c.marks)).toEqual([[{ value: "not tried", n: 3 }]]);
+  });
+});
+
+describe("proven in an earlier run", () => {
+  const proven = { run: "r-old", at: "2026-12-12T21:00:00Z" };
+  const base = { id: "p-1", run: "r", at: "2026-12-24T08:00:00Z", cut: [], status: null, seen: { runs: 2, filings: 2, first: "2026-12-12T08:00:00Z", last: "2026-12-24T08:00:00Z", again: false }, fields: { title: "Weak spot", severity: "high", "detail.runtime_result": "not proven" } };
+  const day = stamp(proven.at).replace(/,.*$/, "");
+  it("stands beside the newest result in the table, as a button of its own", () => {
+    const html = draw([{ ...base, proven_on: proven }]);
+    expect(html).toContain(`Proven on ${day}`);
+    expect(html).toContain("Not proven");
+    // No button inside another.
+    expect(html).not.toMatch(/<button[^>]*>((?!<\/button>)[\s\S])*?<button/);
+    expect(draw([base])).not.toContain("Proven on");
+  });
+  it("in the finding's window too, also when the newest run sent no result", () => {
+    const say = (fields: Record<string, unknown>) => renderToStaticMarkup(createElement(FindingFields, { row: { ...base, fields, proven_on: proven } as never, fields: shape([base]).fields, onRun() {} }));
+    expect(say(base.fields)).toMatch(new RegExp(`Runtime result[^]*Not proven[^]*Proven on ${day}`));
+    expect(say({ title: "Weak spot" })).toMatch(new RegExp(`Not sent[^]*Proven on ${day}`));
+  });
+  it("pressing it names the run that proved it", () => {
+    const asked: string[] = [];
+    const button = ProvenOn({ row: { proven_on: proven }, onRun: (r) => asked.push(r) }) as { props: { onClick: () => void } };
+    button.props.onClick();
+    expect(asked).toEqual(["r-old"]);
   });
 });
 

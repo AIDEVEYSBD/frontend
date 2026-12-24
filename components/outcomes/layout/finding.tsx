@@ -30,12 +30,13 @@ export function rowOf(answer: unknown): ResultRow | null {
 export const citedEvidence = (f: Pick<Finding, "evidence" | "evidence_cited"> | null): EvidenceLink[] => (f && f.evidence_cited !== false && Array.isArray(f.evidence) ? f.evidence : []);
 
 /** One finding over the page: everything the tool sent for it, when it was seen and in which runs, its evidence, and where people stand on it. */
-export function FindingModal({ tool, row, fields, tests, runs, onClose, onChanged }: { tool: string; row: ResultRow; fields: ShapeField[]; tests: boolean; /** In place of the list of runs. */ runs?: ReactNode; onClose: () => void; onChanged: () => void }) {
+export function FindingModal({ tool, row, fields, tests, runs, onClose, onChanged, onRun }: { tool: string; row: ResultRow; fields: ShapeField[]; tests: boolean; /** In place of the list of runs. */ runs?: ReactNode; onClose: () => void; onChanged: () => void; /** Opens the run that proved it, in place of this window. */ onRun?: (run: string) => void }) {
   const whole = useKept(`${tool} ${row.id} ${tests}`, 0, (signal) => readOne(tool, row.id, tests, { signal }));
   const { answer, reload } = useDoor<Finding>("finding", { params: { id: row.id } });
   const record = answer?.state === "ok" && answer.data && typeof answer.data === "object" ? answer.data : null;
   const drill = useDrill();
-  const shown = rowOf(whole.data) ?? row;
+  const read = rowOf(whole.data);
+  const shown = read ? { ...read, proven_on: read.proven_on ?? row.proven_on } : row;
   const severity = shown.fields.severity;
   const status = record && record.history?.length ? record.status : shown.status;
   const sevField = fieldOf({ fields }, "severity");
@@ -56,7 +57,7 @@ export function FindingModal({ tool, row, fields, tests, runs, onClose, onChange
     >
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,300px),1fr))", gap: "22px 28px", padding: "18px 22px 22px" }}>
         <div style={{ minWidth: 0, gridColumn: "span 1" }}>
-          {row.cut.length > 0 && !whole.data && !whole.error ? <Lines /> : <FindingFields row={shown} fields={fields} without={citedEvidence(record).length ? ["evidence"] : []} />}
+          {row.cut.length > 0 && !whole.data && !whole.error ? <Lines /> : <FindingFields row={shown} fields={fields} onRun={onRun} without={citedEvidence(record).length ? ["evidence"] : []} />}
           {whole.error && row.cut.length > 0 && <Note err>{`Long values are cut here: the whole finding could not be read. ${whole.error.text}`}</Note>}
         </div>
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 18, fontSize: 12.5 }}>

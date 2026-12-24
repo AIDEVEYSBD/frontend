@@ -55,8 +55,18 @@ export function offerOf(tool: Pick<ResultTool, "latest_with_results">, run: Resu
   return run && other && other.id !== run.id && run.state !== "going" && !run.findings && !run.documents ? other.id : "";
 }
 
+export type RunExtent = Pick<ResultRun, "state"> & Partial<Pick<ResultRun, "checked" | "findings" | "findings_sent">>;
 /** It ended well and says itself that it stopped before the end; one that failed or goes on needs no such word. */
-export const notWhole = (r: Pick<ResultRun, "checked" | "state"> | null): boolean => r?.state === "finished" && (r.checked?.state === "partial" || r.checked?.state === "cap");
+export const notWhole = (r: RunExtent | null): boolean => r?.state === "finished" && r.checked?.state === "partial";
+/** It ended well and looked at everything, but sent only so many of its findings: that number, else null. */
+export const firstOnly = (r: RunExtent | null): number | null =>
+  r?.state === "finished" && r.findings && !notWhole(r) && (r.checked?.state === "cap" || (r.findings_sent?.said ?? 0) > r.findings) ? r.findings : null;
+export const firstText = (n: number): string => (n === 1 ? "Only the first one was sent" : `Only the first ${n.toLocaleString("en-US")} were sent`);
+/** What a list says of a run that isn't whole, or "". */
+export const extentText = (r: RunExtent): string => {
+  const n = firstOnly(r);
+  return n ? firstText(n).replace("Only", "only") : notWhole(r) ? "not checked to the end" : "";
+};
 
 /** What it looked at, without the ends of an address nobody reads: "git.example.com/demo/shop". An id says what it is an id of, and a long one its first eight signs. */
 export function aboutText(r: Pick<ResultRun, "about">): string {

@@ -92,7 +92,7 @@ export function ResultsHistory({ tool, filters, onFilters, tests, refresh, open,
         {show === "runs" ? (
           <Runs read={past} cut={filtered({ ...filters, where: [], q: "" }) || state.length > 0 || Boolean(about)} filtered={cutsFindings(filters)} open={open} onOpen={openRun} />
         ) : (
-          <Findings read={found} shape={shape.data} narrowed={filtered(filters)} onOpen={setFinding} />
+          <Findings read={found} shape={shape.data} narrowed={filtered(filters)} onOpen={setFinding} onRun={(run) => openRun(run)} />
         )}
       </Card>
       {show === "runs" && runs && past.data && runs.total > runs.runs.length && (
@@ -138,7 +138,7 @@ function Runs({ read, cut, filtered, open, onOpen }: { read: ReturnType<typeof u
   );
 }
 
-function Findings({ read, shape, narrowed, onOpen }: { read: ReturnType<typeof useRead<Awaited<ReturnType<typeof readRows>>>>; shape: Shape | null; narrowed: boolean; onOpen: (r: ResultRow) => void }) {
+function Findings({ read, shape, narrowed, onOpen, onRun }: { read: ReturnType<typeof useRead<Awaited<ReturnType<typeof readRows>>>>; shape: Shape | null; narrowed: boolean; onOpen: (r: ResultRow) => void; onRun: (run: string) => void }) {
   if (!read.data) return read.error ? <Refused e={read.error} what="The findings" onRetry={read.again} /> : <RowBones label="Reading the findings" />;
   const d = read.data;
   if (!d.rows.length) {
@@ -150,7 +150,7 @@ function Findings({ read, shape, narrowed, onOpen }: { read: ReturnType<typeof u
       {(read.error || d.runs_hidden) && (
         <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--ar-raised)" }}>{read.error ? <Line tone="err">The findings could not be read again. {read.error.text}</Line> : <Line>Some may be hidden from you.</Line>}</div>
       )}
-      <FindingList rows={d.rows} shape={shape} onOpen={onOpen} />
+      <FindingList rows={d.rows} shape={shape} onOpen={onOpen} onRun={onRun} />
     </div>
   );
 }

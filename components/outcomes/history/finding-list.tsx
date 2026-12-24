@@ -2,9 +2,10 @@
 
 import type { ResultRow, Shape } from "@/lib/api/results-view";
 import { stamp } from "@/lib/when";
-import { TableHead, TableRow } from "@/components/kit/primitives";
+import { TableHead } from "@/components/kit/primitives";
 import { PathText } from "@/components/kit/PathText";
 import { useViewport } from "@/components/kit/hooks";
+import { FindingRow, ProvenOn } from "../layout/proven";
 import { Severity } from "./parts";
 import { num } from "./words";
 
@@ -24,7 +25,7 @@ export function placeOf(row: ResultRow, shape: Shape | null): string {
 const SMALL = { fontSize: 12, color: "var(--ar-text2)", fontVariantNumeric: "tabular-nums" } as const;
 
 /** Findings, each once, with when it was first and last seen. A row opens the finding. */
-export function FindingList({ rows, shape, onOpen }: { rows: readonly ResultRow[]; shape: Shape | null; onOpen: (row: ResultRow) => void }) {
+export function FindingList({ rows, shape, onOpen, onRun }: { rows: readonly ResultRow[]; shape: Shape | null; onOpen: (row: ResultRow) => void; onRun?: (run: string) => void }) {
   const { narrow } = useViewport();
   const graded = rows.some((r) => r.fields.severity !== undefined && r.fields.severity !== null);
   const template = narrow ? "minmax(0,1fr)" : `minmax(0,1fr) ${graded ? "84px " : ""}164px 164px 52px`;
@@ -37,8 +38,8 @@ export function FindingList({ rows, shape, onOpen }: { rows: readonly ResultRow[
         const place = at && titleOf(r).includes(at) ? "" : at;
         const summary = !place && typeof r.fields.summary === "string" ? r.fields.summary : "";
         return (
-          <TableRow key={r.id} template={template} gap={narrow ? "6px" : undefined} onClick={() => onOpen(r)}>
-            <span style={{ minWidth: 0 }}>
+          <FindingRow key={r.id} row={r} template={template} gap={narrow ? "6px" : undefined} onOpen={() => onOpen(r)} onRun={onRun} head={
+            <span style={{ display: "block", minWidth: 0 }}>
               <span style={{ display: "block", fontSize: 13, fontWeight: 500, overflowWrap: "anywhere" }}>{titleOf(r)}</span>
               {summary && <span title={summary.slice(0, 600)} style={{ display: "block", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11.5, color: "var(--ar-text3)" }}>{summary.slice(0, 240)}</span>}
               {place && (
@@ -47,7 +48,11 @@ export function FindingList({ rows, shape, onOpen }: { rows: readonly ResultRow[
                 </span>
               )}
             </span>
-            {graded && (narrow && r.fields.severity == null ? null : <span><Severity value={r.fields.severity} /></span>)}
+          }>
+            {r.proven_on && !narrow ? (
+              <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>{graded && <Severity value={r.fields.severity} />}<ProvenOn row={r} onRun={onRun} /></span>
+            ) : graded && (narrow && r.fields.severity == null ? null : <span><Severity value={r.fields.severity} /></span>)}
+            {narrow && <ProvenOn row={r} onRun={onRun} />}
             {narrow ? (
               <span style={SMALL}>
                 First {stamp(r.seen.first)}, last {stamp(r.seen.last)}, in {num(r.seen.runs)} {r.seen.runs === 1 ? "run" : "runs"}
@@ -59,7 +64,7 @@ export function FindingList({ rows, shape, onOpen }: { rows: readonly ResultRow[
                 <span style={{ ...SMALL, textAlign: "right" }}>{num(r.seen.runs)}</span>
               </>
             )}
-          </TableRow>
+          </FindingRow>
         );
       })}
     </>

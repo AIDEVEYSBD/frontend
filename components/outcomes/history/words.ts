@@ -1,6 +1,6 @@
 import { stamp } from "@/lib/when";
 import type { Filters } from "@/lib/api/results-view";
-import { aboutText, sentText } from "../page-words";
+import { aboutText, firstOnly, firstText, sentText, type RunExtent } from "../page-words";
 import { CHANGES, type ChangeKind, type Compared, type Counts, type PastRun, type PastRuns, type Sightings } from "./contract";
 
 /**
@@ -21,7 +21,9 @@ const SAID: Record<ChangeKind, string> = {
   not_checked: "not checked",
   said_fixed: "marked fixed by the tool",
 };
-export const changeText = (kind: ChangeKind, n: number): string => `${num(n)} ${SAID[kind]}`;
+/** `first`: the run sent only so many of its findings; then what is missing was looked at, only not sent. */
+export const changeSaid = (kind: ChangeKind, first: number | null = null): string => (kind === "not_checked" && first ? `not among the first ${num(first)}` : SAID[kind]);
+export const changeText = (kind: ChangeKind, n: number, first: number | null = null): string => `${num(n)} ${changeSaid(kind, first)}`;
 
 /** The changes there are, in order; a zero or a value the service didn't give is left out. */
 export const pieces = (c: Counts | null | undefined): { kind: ChangeKind; n: number }[] => CHANGES.flatMap((kind) => (c?.[kind] ? [{ kind, n: c[kind] as number }] : []));
@@ -33,27 +35,34 @@ export interface ChangeWords {
 }
 
 /** What changed in a run, or in a few words why nothing can be said. */
-export function changeWords(run: Pick<PastRun, "state" | "changes" | "so_far" | "no_changes" | "part_of_run"> & Partial<Pick<PastRun, "target">>, o: { filtered: boolean; hidden: boolean }): ChangeWords {
+export function changeWords(run: Pick<PastRun, "state" | "changes" | "so_far" | "no_changes" | "part_of_run"> & Partial<Pick<PastRun, "target">> & RunExtent, o: { filtered: boolean; hidden: boolean }): ChangeWords {
   const c = run.changes ?? run.so_far ?? null;
   const found = pieces(c);
   const against = c?.against ?? null;
-  if (!run.changes) return { pieces: found, note: whyNot(run, Boolean(c), o.hidden), against };
+  // Both runs whole and the code the same: what differs is what the tool answered.
+  const sure = run.changes && run.changes.not_seen_sure !== false && run.changes.new_sure !== false && !against?.partial;
+  const commit = c?.same_commit ? (sure && found.some((p) => p.kind === "new" || p.kind === "not_seen") ? "Same commit: the scanner's answers differ" : "Same commit") : "";
+  if (!run.changes) return { pieces: found, note: [whyNot(run, Boolean(c), o.hidden), commit].filter(Boolean).join(". "), against };
   const before = (run.changes.back ?? 0) + (run.changes.seen_between ?? 0);
   const notes = [
     !found.length && (o.filtered ? "No finding fits the filters" : "No findings in either run"),
     before > 0 && `${num(before)} of the new ${before === 1 ? "was" : "were"} seen earlier`,
     run.changes.not_seen_sure === false && run.changes.not_seen ? "This run wasn't checked to the end" : "",
-    (run.changes.new_sure === false || run.changes.against.partial) && run.changes.new ? "The run before wasn't checked to the end, so new may be older" : "",
+    (run.changes.new_sure === false || run.changes.against.partial) && run.changes.new ? `${against?.first ? `${firstText(against.first)} by the run before` : "The run before wasn't checked to the end"}, so new may be older` : "",
+    commit,
   ];
   return { pieces: found, note: notes.filter(Boolean).join(". "), against };
 }
 
-export function whyNot(run: Pick<PastRun, "state" | "no_changes" | "part_of_run"> & Partial<Pick<PastRun, "target">>, soFar: boolean, hidden: boolean): string {
+export function whyNot(run: Pick<PastRun, "state" | "no_changes" | "part_of_run"> & Partial<Pick<PastRun, "target">> & RunExtent, soFar: boolean, hidden: boolean): string {
   const why = run.no_changes;
   if (run.part_of_run || why === "part_of_run") return "Part of another run, compared there";
   if (run.state === "going") return soFar ? "So far" : "Still going";
   if (why === "part_not_finished") return "A part didn't finish, so nothing is proven gone";
   if (why === "not_finished" || run.state === "failed" || run.state === "stopped") return soFar ? "Didn't finish, so nothing is proven gone" : "Didn't finish, not compared";
+  const first = firstOnly(run);
+  if (why === "partial" && first) return soFar ? `${firstText(first)}, so nothing is proven gone` : `${firstText(first)}, not compared`;
+  if (why === "partial" && run.checked?.state === "hidden") return soFar ? "It may not be whole, so nothing is proven gone" : "It may not be whole, not compared";
   if (why === "partial") return soFar ? "Not checked to the end, so nothing is proven gone" : "Not checked to the end, not compared";
   if (why === "said_nothing") return soFar ? "Sent no findings and no count, so nothing is proven gone" : "Sent no findings and no count, not compared";
   if (why === "nothing_sent") return "No findings in either run";
@@ -102,11 +111,12 @@ export function emptyRuns(p: Pick<PastRuns, "runs_hidden">, cut: boolean): { tit
   return p.runs_hidden ? { title: "No run you can see", line: "Some may be hidden from you." } : { title: "No runs yet", line: "Runs show here after the first one starts." };
 }
 
-export type Sighting = { id: string; at: string; how: "seen" | "not_seen" | "not_checked"; severity: string | null };
+export type Sighting = { id: string; at: string; how: "seen" | "not_seen" | "not_checked"; severity: string | null; first?: number };
+export const sightedText = (s: Pick<Sighting, "how" | "first">): string => (s.how === "not_checked" && s.first ? `Not among the first ${num(s.first)} sent` : SIGHTED[s.how]);
 export const SIGHTED: Record<Sighting["how"], string> = { seen: "Seen", not_seen: "Not seen", not_checked: "Not checked to the end" };
 
 /** Every run that tells something about a finding, newest first. */
 export function sightings(s: Sightings): Sighting[] {
-  const rest = (list: { id: string; at: string }[] | undefined, how: Sighting["how"]): Sighting[] => (list ?? []).map((r) => ({ id: r.id, at: r.at, how, severity: null }));
+  const rest = (list: { id: string; at: string; first?: number }[] | undefined, how: Sighting["how"]): Sighting[] => (list ?? []).map((r) => ({ id: r.id, at: r.at, how, severity: null, ...(r.first ? { first: r.first } : {}) }));
   return [...s.runs.map((r): Sighting => ({ id: r.id, at: r.at, how: "seen", severity: r.severity })), ...rest(s.not_seen_in.filter((r) => r.sure !== false), "not_seen"), ...rest(s.not_seen_in.filter((r) => r.sure === false), "not_checked"), ...rest(s.not_checked_in, "not_checked")].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

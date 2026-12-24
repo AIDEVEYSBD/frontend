@@ -9,7 +9,7 @@ import { Bone, Button, Chip, ChoiceRow, Icon, SearchField, Segmented, TextField,
 import { stamp } from "@/lib/when";
 import { MoreButton, SearchDialog, matches } from "../kit/SearchDialog";
 import { wordText } from "./layout/words";
-import { aboutText, notWhole, runName, sentText, startedText, stateOf, type RunStanding } from "./page-words";
+import { aboutText, extentText, runName, sentText, startedText, stateOf, type RunStanding } from "./page-words";
 
 /** A closed picker: what it picks, what is picked, and the button that opens the list. */
 export function PickButton({ label, children, onClick, width }: { label: string; children: ReactNode; onClick: () => void; width?: number }) {
@@ -233,7 +233,7 @@ export function RunRow({ r, on, tabbable, latest, onPick }: { r: ResultRun; on: 
       onPick={onPick}
       title={<Sans>{runName(r)}</Sans>}
       badge={r.labels?.kind ? <Tag title="What the tool calls this run">{wordText(r.labels.kind)}</Tag> : undefined}
-      sub={[aboutText(r), startedText(r), sentText(r), notWhole(r) ? "not checked to the end" : ""].filter(Boolean).join(" · ")}
+      sub={[aboutText(r), startedText(r), sentText(r), extentText(r)].filter(Boolean).join(" · ")}
       value={<StateChip r={r} />}
       note={latest ? "latest finished" : undefined}
     />
