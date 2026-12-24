@@ -51,9 +51,10 @@ export function Findings({ shape, page, busy, sort, onSort, onPage, onOpen, onRu
   const keys = others.map((f) => f.key);
   const cols = title ? [title, ...others] : others;
   // The title keeps its place without being asked for: a finding that sent none is named by its id.
-  const template = [...(title ? [] : [WIDTH.title]), ...cols.map(widthOf)].join(" ");
   // Beside the runtime result; where that has no column, beside the first one there is.
   const beside = Math.max(0, others.findIndex((f) => f.key === RUNTIME));
+  // The column that carries "Proven on" is as wide as the button.
+  const template = [...(title ? [] : [WIDTH.title]), ...cols.map((f) => (f === others[beside] && page.rows.some((r) => r.proven_on) ? "minmax(150px,.9fr)" : widthOf(f)))].join(" ");
   const min = 200 + others.length * 100;
   const from = page.matching ? (page.page - 1) * page.limit + 1 : 0;
   const status = shape.fields.some((f) => f.key === "saros.status") && !keys.includes("saros.status");
