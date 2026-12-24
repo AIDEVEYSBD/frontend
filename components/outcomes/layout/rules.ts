@@ -37,10 +37,15 @@ const PLACE = ["file", "path", "host", "hostname", "asset", "target", "url", "en
 const KIND = ["weakness", "category", "type", "class", "check", "technique", "tactic", "control", "family", "kind", "issue", "cwe", "owasp"];
 const ID = new Set(["id", "uid", "uuid", "guid", "hash", "sha", "fingerprint", "digest", "checksum", "ref", "commit", "version", "vector", "token"]);
 
+/** Sentences: in the finding, and in the column list for who wants them. */
+const PROSE = new Set(["summary", "recommendation"]);
+
 export type Group = "title" | "severity" | "judged" | "place" | "kind" | "word" | "number" | "date" | "text";
 const at = (list: string[], label: string) => list.indexOf(lastWord(label));
 
 export const fieldOf = (shape: Pick<Shape, "fields">, key: string): ShapeField | undefined => shape.fields.find((f) => f.key === key);
+/** How many different values; more than any limit where the service doesn't say. */
+const differ = (f: ShapeField): number => (f.distinct as number | null) ?? Infinity;
 const ours = (f: ShapeField) => f.by === "saros";
 const short = (f: ShapeField) => !f.long && f.kind !== "data" && !(f.kind === "list" && f.of === "records");
 const HEX = /^([a-z0-9]+:)?[0-9a-f]{16,}$/i;
@@ -51,7 +56,7 @@ export const opaque = (f: ShapeField): boolean => {
 };
 /** `severity_band`, `severity_score` beside the severity itself. */
 const repeatsSeverity = (f: ShapeField, shape: Shape) => f.key !== "severity" && wordsOf(f.label).includes("severity") && Boolean(fieldOf(shape, "severity"));
-const same = (f: ShapeField, shape: Shape) => shape.total > 1 && f.distinct <= 1 && f.rows >= shape.total;
+const same = (f: ShapeField, shape: Shape) => shape.total > 1 && differ(f) <= 1 && f.rows >= shape.total;
 const share = (f: ShapeField, shape: Shape) => (shape.total ? f.rows / shape.total : 0);
 /** The keys that hold another field's line number: they stand with that field. */
 const lineKeys = (shape: Shape) => new Set(shape.fields.map((f) => f.line).filter(Boolean) as string[]);
@@ -63,7 +68,8 @@ export function groupOf(f: ShapeField): Group {
   if ((f.kind === "word" || f.kind === "yesno") && at(JUDGED, f.label) >= 0) return "judged";
   if (f.kind === "number") return "number";
   if (f.kind === "date") return "date";
-  if (f.kind === "place" || f.kind === "link" || at(PLACE, f.label) >= 0) return "place";
+  if (f.kind === "place" || at(PLACE, f.label) >= 0) return "place";
+  if (f.kind === "link") return "text";
   if (at(KIND, f.label) >= 0) return "kind";
   return f.kind === "text" ? "text" : "word";
 }
@@ -88,7 +94,7 @@ export const choosable = (shape: Shape): ShapeField[] => {
 export function columnsOf(shape: Shape): ShapeField[] {
   const all = shape.selection === "all";
   const most = all ? COLUMNS_MOST - 2 : COLUMNS_MOST;
-  const may = choosable(shape).filter((f) => !ours(f) && !opaque(f) && !same(f, shape) && !repeatsSeverity(f, shape) && share(f, shape) >= SHARE_LEAST);
+  const may = choosable(shape).filter((f) => !ours(f) && !PROSE.has(f.key) && !opaque(f) && !same(f, shape) && !repeatsSeverity(f, shape) && share(f, shape) >= SHARE_LEAST);
   const of = (g: Group) => inGroup(may, g);
   const [judged, place, kind] = [of("judged"), of("place"), of("kind")];
   const severity = fieldOf(shape, "severity");
@@ -111,9 +117,9 @@ export interface FilterPlan {
 
 export function filtersOf(shape: Shape): { row: FilterPlan[]; more: FilterPlan[] } {
   const lines = lineKeys(shape);
-  const may = shape.fields.filter((f) => f.key !== "title" && f.distinct > 1 && !opaque(f) && !repeatsSeverity(f, shape) && !lines.has(f.key));
+  const may = shape.fields.filter((f) => f.key !== "title" && differ(f) > 1 && !opaque(f) && !repeatsSeverity(f, shape) && !lines.has(f.key));
   const always = new Set<Group>(["severity", "judged"]);
-  const values = may.filter((f) => listed(f) && (f.values?.length ?? 0) > 1 && (always.has(groupOf(f)) || f.key === "saros.status" || f.kind === "yesno" || f.distinct <= f.rows * 0.7));
+  const values = may.filter((f) => listed(f) && (f.values?.length ?? 0) > 1 && (always.has(groupOf(f)) || f.key === "saros.status" || f.kind === "yesno" || differ(f) <= f.rows * 0.7));
   const ranges = may.filter((f) => (f.kind === "number" || f.kind === "date") && !f.mixed && f.min !== undefined && f.max !== undefined && f.min !== f.max && !f.key.startsWith("saros."));
   // Saros's own status is there only when a person decided on something: it stands though few findings have it.
   const decided = may.filter((f) => f.key === "saros.status" && f.values?.length);
@@ -171,7 +177,7 @@ export interface Chart {
 
 export function chartsOf(shape: Shape, lead: Lead | null): Chart[] {
   if (shape.total < CHART_ROWS_LEAST) return [];
-  const may = shape.fields.filter((f) => listed(f) && !ours(f) && f !== lead?.field && f.key !== "severity" && f.key !== "title" && !opaque(f) && !repeatsSeverity(f, shape) && f.distinct > 1 && f.distinct <= f.rows / 2 && share(f, shape) >= SHARE_LEAST);
+  const may = shape.fields.filter((f) => listed(f) && !ours(f) && f !== lead?.field && f.key !== "severity" && f.key !== "title" && !opaque(f) && !repeatsSeverity(f, shape) && differ(f) > 1 && differ(f) <= f.rows / 2 && share(f, shape) >= SHARE_LEAST);
   const groups = (["judged", "kind", "place", "word"] as Group[]).map((g) => inGroup(may, g));
   const picked = [...new Set([...groups.flatMap((g) => g.slice(0, 1)), ...groups.flat()])];
   return picked.slice(0, 2).map((field) => ({ field, marks: held(field) })).filter((c) => c.marks.length > 1);
@@ -181,20 +187,30 @@ export function chartsOf(shape: Shape, lead: Lead | null): Chart[] {
 
 export type RunNumber = NonNullable<RunRecord["numbers"]["fields"]>[number];
 
-/** The few of the run's own numbers worth a tile: top-level numbers, then yes or no. Its count of findings stands already in the tiles. */
+/** The few of the run's own numbers worth a place: what it counted, other numbers, then yes or no. Its count of findings stands already in the tiles. */
 export function runTiles(record: RunRecord | null): RunNumber[] {
   const own = (record?.numbers.state === "sent" ? record.numbers.fields : undefined)?.filter((f) => !f.key.includes(".") && f.key !== "findings" && !ID.has(lastWord(f.label))) ?? [];
-  return [...own.filter((f) => f.kind === "number"), ...own.filter((f) => f.kind === "yesno")].slice(0, 5);
+  const counted = (f: RunNumber) => (f as { count?: boolean }).count === true;
+  return [...own.filter((f) => f.kind === "number" && counted(f)), ...own.filter((f) => f.kind === "number" && !counted(f)), ...own.filter((f) => f.kind === "yesno")].slice(0, 5);
 }
 
-/** What stands where the results would, when there are none to list; null when there are. A run that sent no count is never "0 findings". */
+/** Findings that came only as a list at the end of the run: shown as they came, in no count, filter or export. */
+export const lateFindings = (record: RunRecord | null): RunNumber[] => (record?.numbers.state === "sent" ? (record.numbers.fields ?? []) : []).filter((f) => f.like_findings && Array.isArray(f.value) && f.value.length > 0);
+
+const findings = (n: number) => `${n.toLocaleString("en-US")} finding${n === 1 ? "" : "s"}`;
+
+/** What stands where the results would, when there are none to list; null when there are. A run that gave no count is never "0 findings". */
 export function nothingText(shape: Pick<Shape, "sent" | "matching" | "runs_hidden" | "selection" | "run">, record: RunRecord | null): string | null {
   if (shape.sent) return shape.matching ? null : "No finding fits the filters";
   if (shape.runs_hidden) return "No findings you can see. Some may be hidden from you";
-  if (shape.run?.state === "going") return "Nothing sent yet";
-  const sentCount = record?.numbers.state === "sent" ? record.numbers.fields?.find((f) => f.key === "findings")?.value : undefined;
-  if (sentCount === 0) return "0 findings, as the tool counted them";
+  const run = record?.run ?? shape.run;
+  if (run?.state === "going") return "Nothing sent yet";
   if (shape.selection === "all") return "No run of this tool sent results";
   if (shape.selection === "none") return "Nothing was sent outside a run";
+  const said = run?.findings_sent;
+  if (said?.state === "zero") return "0 findings, as the tool counted them";
+  if (said?.state === "said_only") return `The tool reported ${findings(said.said ?? 0)} and sent none of them`;
+  if (said?.state === "in_finish") return `${findings(said.said ?? 0)} came only with the end of the run`;
+  if (said?.state === "hidden") return "This run sent no findings. You can't see whether it gave a count";
   return "This run sent no results";
 }

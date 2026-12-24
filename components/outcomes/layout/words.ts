@@ -7,9 +7,10 @@ import { isSev, type ChipTone } from "../../kit/primitives";
 
 export const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"] as const;
 
-/** The words of a field's label, lower case, without a plural s: "Source zones" is ["source", "zone"]. */
+/** The words of a field's label, lower case, without a plural s: "Source zones" is ["source", "zone"]. What the service adds in brackets to tell two labels apart is left out. */
 export const wordsOf = (label: string): string[] =>
   label
+    .replace(/\s*\([^()]*\)$/, "")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -20,7 +21,7 @@ export const lastWord = (label: string): string => wordsOf(label).at(-1) ?? "";
 /** A name for a key the shape didn't describe (`fields_more`): its own last parts. */
 export const labelOfKey = (key: string): string => {
   const own = key.replace(/^detail\./, "").split(".").map((p) => p.replace(/%2E/gi, ".").replace(/%3A/gi, ":").replace(/%25/g, "%")).join(" ");
-  return sentence(own.replace(/_/g, " "));
+  return sentence(own.replace(/_+/g, " ").trim()) || key;
 };
 const sentence = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
 

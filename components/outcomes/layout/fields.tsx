@@ -122,11 +122,11 @@ export function FieldList({ items }: { items: FieldItem[] }) {
 const FIRST = ["summary", "recommendation"];
 
 /** The whole of one finding (a row of the contract's part 3b): what it says in prose first, then every other field, in the shape's order. */
-export function FindingFields({ row, fields }: { row: ResultRow; fields: ShapeField[] }) {
+export function FindingFields({ row, fields, without = [] }: { row: ResultRow; fields: ShapeField[]; /** Keys drawn elsewhere on the same screen. */ without?: string[] }) {
   const known = new Map(fields.map((f) => [f.key, f]));
   const order = new Map(fields.map((f, i) => [f.key, i]));
   const keys = Object.keys(row.fields)
-    .filter((k) => k !== "title" && k !== "severity" && valueIn(row, k) !== undefined)
+    .filter((k) => k !== "title" && k !== "severity" && !without.includes(k) && valueIn(row, k) !== undefined)
     .sort((a, b) => (order.get(a) ?? 1e6) - (order.get(b) ?? 1e6));
   const item = (k: string): FieldItem => ({ field: known.get(k) ?? { key: k, label: labelOfKey(k), kind: "text" }, value: valueIn(row, k) });
   const prose = FIRST.filter((k) => keys.includes(k)).map(item);
