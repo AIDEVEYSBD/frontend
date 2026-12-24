@@ -1,160 +1,247 @@
 /**
- * The Results page's types and calls (`/outcomes`). PROVISIONAL until night/pm/RESULTS-CONTRACT.md is in: the addresses
- * and the shape on the wire may change, the types below are what the screens are built on, and only the readers at the
- * end of this file turn the one into the other.
+ * The Results page's types and calls (`/outcomes`), after night/pm/RESULTS-CONTRACT.md v1 (part numbers below are its).
  *
- * What a tool sends is described as data (columns, facets, counts, charts), never per tool, so a new kind of result
- * needs no page of its own. Something the tool did not send is absent, never "", 0 or null.
+ * What a tool sends is described as data (`Shape.fields`), never per tool, so a new kind of result needs no page of its
+ * own. null = not sent, 0 = really zero, and hidden is said (`runs_hidden`), never counted as 0.
  */
+import type { StartedByValue } from "@/components/started-by";
 import { ApiError, getBlob, getJson, type Download } from "./http";
 
-/* ── who and which run ── */
+/* ── tools and runs (parts 0, 1, 2, 4) ── */
 
-/** A tool the reader may see something of. */
-export interface ResultTool {
-  id: string;
-  name: string;
-  /** What kind of tool it is, in one short line. */
-  line?: string;
-  test_app?: boolean;
-  /** When it was retired. */
-  retired?: string;
-  /** Runs the reader may see; absent when not said. */
-  runs?: number;
-  /** There are runs of this tool the reader may not see. */
-  runs_hidden?: boolean;
-  /** Its newest finished run the reader may see. */
-  latest_finished?: string;
-  /** When its newest run started. */
-  last_at?: string;
-}
-
-export type RunEnding = "finished" | "failed" | "going";
+export type RunState = "finished" | "failed" | "stopped" | "going";
 
 export interface ResultRun {
   id: string;
-  started_at: string;
-  ended_at?: string;
-  ending: RunEnding;
-  /** The service's own word where it says more than `ending`: "stopped", "waiting for approval". */
-  state?: string;
-  /** Who or what started it, ready to show. */
-  started_by?: { name: string; kind?: "person" | "app" | "schedule" };
-  /** Findings it reported. 0 only when the run reported nothing; absent when not known or not the reader's to see. */
-  findings?: number;
-  /** The findings are there and the reader may not see them (all of them). */
-  findings_hidden?: boolean;
-  /** Why it failed, in one line. */
-  reason?: string;
+  /** Asked for; runs are ordered by it. */
+  at: string;
+  started: string | null;
+  ended: string | null;
+  seconds: number | null;
+  state: RunState;
+  /** Going, and waiting for a person. */
+  waiting?: boolean;
+  saros_state?: string;
+  started_by: StartedByValue | null;
+  /** Different findings it sent; null when it sent none. */
+  findings: number | null;
+  documents: number | null;
 }
 
-export interface RunPage {
-  runs: ResultRun[];
-  /** How many match the search in all. */
-  total: number;
-  next?: string;
-  /** There are runs the reader may not see. */
+export type RunRef = Pick<ResultRun, "id" | "at" | "state">;
+
+export interface ResultTool {
+  id: string;
+  name: string;
+  kind: string;
+  use_cases: { id: string; name: string }[];
+  test_app: boolean;
+  retired: string | null;
+  /** Null: there are runs and none this person may see. */
+  runs: number | null;
+  runs_hidden?: boolean;
+  findings: number | null;
+  documents: number | null;
+  latest_run: RunRef | null;
+  latest_finished: RunRef | null;
+  last_result: string | null;
+}
+
+export interface ToolList {
+  tools: ResultTool[];
+  test_apps?: { shown: boolean; count: number; ids?: string[] };
   runs_hidden?: boolean;
 }
 
-/* ── one run's results (or all runs') ── */
+export type ToolRef = Pick<ResultTool, "id" | "name" | "test_app">;
 
-/** How a value is drawn. An unknown kind is drawn as text. */
-export type FieldKind = "severity" | "status" | "text" | "long" | "code" | "path" | "url" | "number" | "percent" | "date" | "bool" | "list" | "object";
-
-/** A field at least one finding carries. In order of use: the first is the finding's title. */
-export interface ResultField {
-  id: string;
-  label: string;
-  kind: FieldKind;
-  /** Drawn as a column; the others are in the finding's own modal. */
-  column?: boolean;
+export interface RunPage {
+  tool: ToolRef;
+  runs: ResultRun[];
+  total: number;
+  next: string | null;
+  latest_finished: string | null;
+  outside_runs: { findings: number | null; documents: number | null } | null;
+  runs_hidden?: boolean;
 }
 
-export interface FacetValue {
-  value: string;
-  label: string;
-  n: number;
-}
+/** How a field's values are drawn; one this console doesn't know is drawn as text. */
+export type FieldKind = "word" | "number" | "date" | "text" | "place" | "link" | "yesno" | "list" | "data";
 
-/** A field with few enough values to filter by; the counts are under every filter but its own. */
-export interface ResultFacet {
-  id: string;
-  label: string;
-  kind: FieldKind;
-  values: FacetValue[];
-}
-
-export interface ResultCount {
-  id: string;
-  label: string;
-  value: number;
-  kind?: "number" | "percent" | "money" | "seconds";
-}
-
-export interface ResultChart {
+export interface RunDocument {
   id: string;
   title: string;
-  /** "parts": shares of one whole. "bars": amounts side by side. "time": amounts over time. */
-  form: "parts" | "bars" | "time";
-  /** The facet a click on a mark filters by. */
-  facet?: string;
-  points: { key: string; label: string; n: number }[];
+  kind: string;
+  file: string;
+  content_type: string;
+  bytes: number | null;
+  at: string;
+  state: string;
+  download: string | null;
 }
+
+/** One run whole. For `run=none` (sent outside any run) `run` is null. */
+export interface RunRecord {
+  tool: ToolRef;
+  run: ResultRun | null;
+  previous: string | null;
+  next: string | null;
+  numbers: { state: "sent" | "none" | "hidden"; fields?: { key: string; label: string; kind: FieldKind; long?: boolean; value: unknown }[] };
+  error: { state: "sent" | "none" | "hidden"; text?: string };
+  documents: RunDocument[];
+  runs_hidden?: boolean;
+}
+
+/* ── results (part 3) ── */
+
+export interface ShapeField {
+  /** Opaque; print `label`. */
+  key: string;
+  label: string;
+  kind: FieldKind;
+  /** "saros": worked out or decided here, not sent by the tool. */
+  by: "tool" | "saros";
+  /** How many of `total`, and of `matching`, have it. */
+  rows: number;
+  matching: number;
+  /** 1001 means more than 1,000. */
+  distinct: number;
+  /** Counted under every filter but this field's own. Null when there are too many to list. */
+  values: { value: string; n: number }[] | null;
+  /** `values` go from worst to least. */
+  ranked?: boolean;
+  min?: number | string;
+  max?: number | string;
+  long?: boolean;
+  mixed?: boolean;
+  /** On a place: the key of its line number. */
+  line?: string;
+  /** On a list. */
+  of?: "words" | "records";
+}
+
+interface Answered {
+  tool: ToolRef;
+  run: ResultRun | null;
+  selection: "run" | "all" | "none";
+  /** Without the filters, and with them. */
+  total: number;
+  matching: number;
+  sent: boolean;
+  sent_ever: boolean;
+  runs_hidden?: boolean;
+}
+
+export interface Shape extends Answered {
+  fields: ShapeField[];
+  fields_more: number;
+}
+
+export type FindingStanding = "confirmed" | "false_positive" | "accepted" | "remediated" | "open";
 
 export interface ResultRow {
   id: string;
-  values: Record<string, unknown>;
-  /** Only under "All runs": in how many runs it was seen, first and last. */
-  seen?: { runs: number; first: string; last: string };
+  run: string | null;
+  at: string;
+  fields: Record<string, unknown>;
+  /** Keys shortened here; `readOne` has them whole. */
+  cut: string[];
+  seen: { runs: number; filings: number; first: string; last: string; again: boolean };
+  /** A person's decision in Saros; null until there is one. */
+  status: FindingStanding | null;
 }
 
-/** `some`: there are results. `none`: the run sent nothing. `hidden`: there are results and the reader may see none. `waiting`: still going, nothing sent yet. */
-export type Sent = "some" | "none" | "hidden" | "waiting";
-
-export interface ResultView {
-  sent: Sent;
-  /** Some of the results are the reader's to see and some are not. */
-  partly_hidden?: boolean;
-  fields: ResultField[];
-  facets: ResultFacet[];
-  counts: ResultCount[];
-  charts: ResultChart[];
+export interface RowPage extends Answered {
   rows: ResultRow[];
-  /** How many match the filters; `of`: how many there are without them. */
-  total: number;
-  of: number;
-  next?: string;
+  page: number;
+  pages: number;
+  limit: number;
+  sort: string;
 }
 
-/* ── the history of a tool ── */
+/* ── history (part 5) ── */
+
+export interface Changes {
+  against: { id: string; at: string };
+  new: number;
+  still: number;
+  not_seen: number;
+  /** Part of `new`: sent before `against` too. */
+  back?: number;
+  said_fixed: number | null;
+}
 
 export interface HistoryRun extends ResultRun {
-  /** Findings no earlier run had, had before and again, and in the run before but not in this one. Absent when there is nothing to compare with. */
-  change?: { new: number; still: number; not_seen: number };
+  by_severity: Record<string, number> | null;
+  changes: Changes | null;
+  no_changes?: "first" | "not_finished" | "nothing_sent";
 }
 
 export interface HistoryPage {
+  tool: ToolRef;
   runs: HistoryRun[];
   total: number;
-  next?: string;
+  next: string | null;
+  findings: number | null;
+  first: string | null;
+  last: string | null;
   runs_hidden?: boolean;
-  facets: ResultFacet[];
+}
+
+export type Change = "new" | "still" | "not_seen";
+
+export interface ChangePage extends RowPage {
+  rows: (ResultRow & { change: Change })[];
+  against: ResultRun | null;
+  counts: Record<Change, number>;
+}
+
+export interface FindingHistory {
+  finding: ResultRow;
+  first: string;
+  last: string;
+  runs_seen: number;
+  runs: { id: string; at: string; state: RunState; filing: string; severity: string | null }[];
+  outside_runs: number;
+  not_seen_in: { id: string; at: string }[];
 }
 
 /* ── what the parts of the page hand to each other ── */
 
-/** The chosen values by facet id, and three of the page's own: `q` (search words), `from` and `to` (yyyy-mm-dd, the reader's days). */
-export type Filters = Record<string, string[]>;
 export const ALL_RUNS = "all";
+/** Results sent outside any run. */
+export const NO_RUN = "none";
+
+/** The filters, by the service's own names. `where`: "<key>:<op>:<value>"; `from`, `to`: full times or days. */
+export interface Filters {
+  where: string[];
+  q: string;
+  from: string;
+  to: string;
+}
+export const NO_FILTERS: Filters = { where: [], q: "", from: "", to: "" };
+export const filtered = (f: Filters): boolean => Boolean(f.where.length || f.q || f.from || f.to);
+
+export type WhereOp = "is" | "not" | "has" | "from" | "to" | "set" | "unset";
+export interface Where {
+  key: string;
+  op: WhereOp;
+  value: string;
+}
+export const whereText = (w: Where): string => `${w.key}:${w.op}:${w.value}`;
+/** Null for one that isn't "<key>:<op>:<value>". Everything after the second colon is the value. */
+export function whereOf(text: string): Where | null {
+  const m = /^([^:]+):(is|not|has|from|to|set|unset):([\s\S]*)$/.exec(text);
+  return m ? { key: m[1], op: m[2] as WhereOp, value: m[3] } : null;
+}
 
 /** `components/outcomes/layout/index.tsx`, `export function ResultsLayout(props: ResultsLayoutProps)`. */
 export interface ResultsLayoutProps {
-  tool: ResultTool;
-  /** A run's id, or ALL_RUNS. Already settled: never empty. */
+  tool: ToolRef;
+  /** A run's id, ALL_RUNS or NO_RUN. Already settled: never empty, never "latest". */
   run: string;
-  /** The chosen run; null for ALL_RUNS. */
-  about: ResultRun | null;
+  /** The run whole, for its `numbers`; null for ALL_RUNS. */
+  record: RunRecord | null;
   filters: Filters;
   onFilters: (next: Filters) => void;
   tests: boolean;
@@ -166,7 +253,7 @@ export interface ResultsLayoutProps {
 
 /** `components/outcomes/history/index.tsx`, `export function ResultsHistory(props: ResultsHistoryProps)`. */
 export interface ResultsHistoryProps {
-  tool: ResultTool;
+  tool: ToolRef;
   filters: Filters;
   onFilters: (next: Filters) => void;
   tests: boolean;
@@ -176,87 +263,107 @@ export interface ResultsHistoryProps {
   onOpen: (run: string | null) => void;
 }
 
-/* ── the address ── */
+/* ── the address: the service's own field names ── */
+
+/** One run's results, the tool's history, or the summary of every tool. */
+export type PageView = "results" | "history" | "tools";
 
 /** What the address holds. `run` is "" until the page has settled on one. */
 export interface ResultsPlace {
   tool: string;
   run: string;
-  history: boolean;
+  view: PageView;
   past: string | null;
   tests: boolean;
   filters: Filters;
 }
 
-const FILTER = "f.";
-
 export function placeOf(search: string | URLSearchParams): ResultsPlace {
   const q = new URLSearchParams(search);
-  const filters: Filters = {};
-  for (const [k, v] of q) if (k.startsWith(FILTER) && k.length > FILTER.length && v && !filters[k.slice(FILTER.length)]?.includes(v)) (filters[k.slice(FILTER.length)] ??= []).push(v);
-  return { tool: q.get("tool") ?? "", run: q.get("run") ?? "", history: q.get("view") === "history", past: q.get("past") || null, tests: q.get("tests") === "true", filters };
+  const of = (k: string) => q.get(k) ?? "";
+  const view = of("view");
+  return {
+    tool: of("tool"),
+    run: of("run"),
+    view: view === "history" || view === "tools" ? view : "results",
+    past: of("past") || null,
+    tests: of("tests") === "true",
+    filters: { where: [...new Set(q.getAll("where"))].filter((w) => whereOf(w)), q: of("q"), from: of("from"), to: of("to") },
+  };
+}
+
+function put(q: URLSearchParams, f: Filters): void {
+  for (const w of f.where) q.append("where", w);
+  for (const k of ["q", "from", "to"] as const) if (f[k]) q.set(k, f[k]);
 }
 
 /** The address of a place, without the "?"; "" for the bare page. */
 export function searchOf(p: ResultsPlace): string {
   const q = new URLSearchParams();
-  if (p.tool) q.set("tool", p.tool);
-  if (p.history) {
-    q.set("view", "history");
-    if (p.past) q.set("past", p.past);
-  } else if (p.run) q.set("run", p.run);
+  if (p.view === "tools") q.set("view", "tools");
+  else {
+    if (p.tool) q.set("tool", p.tool);
+    if (p.view === "history") {
+      q.set("view", "history");
+      if (p.past) q.set("past", p.past);
+    } else if (p.run) q.set("run", p.run);
+    put(q, p.filters);
+  }
   if (p.tests) q.set("tests", "true");
-  for (const [k, vs] of Object.entries(p.filters)) for (const v of vs) q.append(`${FILTER}${k}`, v);
   return q.toString();
 }
 
 /* ── the calls ── */
 
-const BASE = "/api/results";
-const at = (path: string, query: Record<string, string | number | undefined> = {}, filters: Filters = {}): string => {
-  const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") q.set(k, String(v));
-  for (const [k, vs] of Object.entries(filters)) for (const v of vs) q.append(`${FILTER}${k}`, v);
-  return `${BASE}${path}${q.size ? `?${q}` : ""}`;
-};
-const id = encodeURIComponent;
-const tst = (tests: boolean) => (tests ? "true" : undefined);
-
 type Opts = { signal?: AbortSignal };
+type Query = Record<string, string | number | undefined | null | false>;
 
-export const readTools = (tests: boolean, o?: Opts) =>
-  getJson<{ tools: ResultTool[]; test_apps?: { shown: boolean; count: number; ids?: string[] } }>(at("/tools", { tests: tst(tests) }), o);
+function at(path: string, query: Query, filters: Filters = NO_FILTERS): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== false && v !== "") q.set(k, String(v));
+  put(q, filters);
+  return `/api/results${path}${q.size ? `?${q}` : ""}`;
+}
 
-export const readRuns = (tool: string, a: { q?: string; cursor?: string; limit?: number; tests: boolean }, o?: Opts) =>
-  getJson<RunPage>(at(`/tools/${id(tool)}/runs`, { q: a.q, cursor: a.cursor, limit: a.limit, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, tests: tst(a.tests) }), o);
-
-/** 404: gone, never there, or not the reader's to know of. 403: there, and not theirs. */
-export const readRun = (tool: string, run: string, o?: Opts) => getJson<ResultRun>(at(`/tools/${id(tool)}/runs/${id(run)}`), o);
-
-export interface ViewQuery {
+/** Which findings: the same for shape, rows and export. */
+export interface Selection {
   tool: string;
   run: string;
-  filters: Filters;
   tests: boolean;
-  sort?: string;
-  cursor?: string;
-  limit?: number;
+  filters: Filters;
 }
-export const readView = (a: ViewQuery, o?: Opts) =>
-  getJson<ResultView>(at(`/tools/${id(a.tool)}/view`, { run: a.run, sort: a.sort, cursor: a.cursor, limit: a.limit, tests: tst(a.tests) }, a.filters), o);
+const sel = (s: Selection): Query => ({ tool: s.tool, run: s.run, tests: s.tests && "true" });
 
-/** The same rows as `readView`, every one of them, as a file. */
-export const exportView = (a: ViewQuery, format: "csv" | "json", o?: Opts): Promise<Download> =>
-  getBlob(at(`/tools/${id(a.tool)}/export`, { run: a.run, sort: a.sort, format, tests: tst(a.tests) }, a.filters), o);
+export const toolsPath = (tests: boolean): string => at("/tools", { tests: tests && "true" });
 
-export const readHistory = (a: { tool: string; filters: Filters; tests: boolean; cursor?: string; limit?: number }, o?: Opts) =>
-  getJson<HistoryPage>(at(`/tools/${id(a.tool)}/history`, { cursor: a.cursor, limit: a.limit, tests: tst(a.tests) }, a.filters), o);
+export const readRuns = (a: { tool: string; tests: boolean; state?: RunState | ""; from?: string; to?: string; cursor?: string | null; limit?: number }, o?: Opts) =>
+  getJson<RunPage>(at("/runs", { tool: a.tool, state: a.state, from: a.from, to: a.to, cursor: a.cursor, limit: a.limit, tests: a.tests && "true" }), o);
 
-export const exportHistory = (a: { tool: string; filters: Filters; tests: boolean }, format: "csv" | "json", o?: Opts): Promise<Download> =>
-  getBlob(at(`/tools/${id(a.tool)}/history/export`, { format, tests: tst(a.tests) }, a.filters), o);
+/** One run whole; 404 when there is none, or it isn't this person's to see. */
+export const runPath = (tool: string, run: string, tests: boolean): string => at("/run", { tool, run, tests: tests && "true" });
+export const readRunRecord = (tool: string, run: string, tests: boolean, o?: Opts) => getJson<RunRecord>(runPath(tool, run, tests), o);
 
-/** What a failed read means to the reader. */
+/** When the tool, run or filters change; not when paging or sorting. */
+export const readShape = (s: Selection, o?: Opts) => getJson<Shape>(at("/shape", sel(s), s.filters), o);
+export const readRows = (s: Selection, a: { sort?: string; page?: number; limit?: number }, o?: Opts) =>
+  getJson<RowPage>(at("/rows", { ...sel(s), sort: a.sort, page: a.page, limit: a.limit }, s.filters), o);
+/** One finding, nothing cut. */
+export const readOne = (tool: string, id: string, tests: boolean, o?: Opts) => getJson<unknown>(at("/finding", { tool, id, tests: tests && "true" }), o);
+/** Every row of the selection, as a file. */
+export const exportResults = (s: Selection, a: { sort?: string; format: "csv" | "json" }, o?: Opts): Promise<Download> =>
+  getBlob(at("/export", { ...sel(s), sort: a.sort, format: a.format }, s.filters), o);
+
+type HistoryAsk = { tool: string; tests: boolean; state?: RunState | ""; filters: Filters };
+const hist = (a: HistoryAsk): Query => ({ tool: a.tool, state: a.state, tests: a.tests && "true" });
+export const readHistory = (a: HistoryAsk & { cursor?: string | null; limit?: number }, o?: Opts) =>
+  getJson<HistoryPage>(at("/history", { ...hist(a), cursor: a.cursor, limit: a.limit }, a.filters), o);
+export const exportHistory = (a: HistoryAsk, format: "csv" | "json", o?: Opts): Promise<Download> => getBlob(at("/history/export", { ...hist(a), format }, a.filters), o);
+export const readChanges = (a: { tool: string; run: string; tests: boolean; against?: string; change?: Change; sort?: string; page?: number; limit?: number; filters: Filters }, o?: Opts) =>
+  getJson<ChangePage>(at("/history/changes", { tool: a.tool, run: a.run, against: a.against, change: a.change, sort: a.sort, page: a.page, limit: a.limit, tests: a.tests && "true" }, a.filters), o);
+export const readFindingHistory = (tool: string, id: string, tests: boolean, o?: Opts) => getJson<FindingHistory>(at("/history/finding", { tool, id, tests: tests && "true" }), o);
+
+/** What a failed read means to the reader: no right to results at all; no such tool or run, or not theirs; anything else. */
 export function refusalOf(e: unknown): "not_allowed" | "gone" | "failed" {
-  const status = e instanceof ApiError ? e.status : 0;
-  return status === 403 ? "not_allowed" : status === 404 || status === 410 ? "gone" : "failed";
+  if (!(e instanceof ApiError) || e.unavailable || e.intermediary) return "failed";
+  return e.status === 403 ? "not_allowed" : e.status === 404 || e.status === 410 ? "gone" : "failed";
 }
