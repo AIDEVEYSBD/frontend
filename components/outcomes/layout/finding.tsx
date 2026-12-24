@@ -30,7 +30,7 @@ export function rowOf(answer: unknown): ResultRow | null {
 export const citedEvidence = (f: Pick<Finding, "evidence" | "evidence_cited"> | null): EvidenceLink[] => (f && f.evidence_cited !== false && Array.isArray(f.evidence) ? f.evidence : []);
 
 /** One finding over the page: everything the tool sent for it, when it was seen and in which runs, its evidence, and where people stand on it. */
-export function FindingModal({ tool, row, fields, tests, onClose, onChanged }: { tool: string; row: ResultRow; fields: ShapeField[]; tests: boolean; onClose: () => void; onChanged: () => void }) {
+export function FindingModal({ tool, row, fields, tests, runs, onClose, onChanged }: { tool: string; row: ResultRow; fields: ShapeField[]; tests: boolean; /** In place of the list of runs. */ runs?: ReactNode; onClose: () => void; onChanged: () => void }) {
   const whole = useKept(`${tool} ${row.id} ${tests}`, 0, (signal) => readOne(tool, row.id, tests, { signal }));
   const { answer, reload } = useDoor<Finding>("finding", { params: { id: row.id } });
   const record = answer?.state === "ok" && answer.data && typeof answer.data === "object" ? answer.data : null;
@@ -56,7 +56,7 @@ export function FindingModal({ tool, row, fields, tests, onClose, onChanged }: {
     >
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,300px),1fr))", gap: "22px 28px", padding: "18px 22px 22px" }}>
         <div style={{ minWidth: 0, gridColumn: "span 1" }}>
-          {row.cut.length > 0 && !whole.data && !whole.error ? <Lines /> : <FindingFields row={shown} fields={fields} />}
+          {row.cut.length > 0 && !whole.data && !whole.error ? <Lines /> : <FindingFields row={shown} fields={fields} without={citedEvidence(record).length ? ["evidence"] : []} />}
           {whole.error && row.cut.length > 0 && <Note err>{`Long values are cut here: the whole finding could not be read. ${whole.error.text}`}</Note>}
         </div>
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 18, fontSize: 12.5 }}>
@@ -64,7 +64,7 @@ export function FindingModal({ tool, row, fields, tests, onClose, onChanged }: {
             <Pairs items={[["First", stamp(shown.seen.first)], ["Last", stamp(shown.seen.last)], ["In", shown.seen.runs ? plural(shown.seen.runs, "run") : "no run: sent outside one"]]} />
             {shown.seen.again && <Note>Sent again after a person marked it remediated.</Note>}
           </Part>
-          <Runs record={record} row={shown} failed={answer?.state === "error" ? answer.message : ""} waiting={answer === null} />
+          {runs ?? <Runs record={record} row={shown} failed={answer?.state === "error" ? answer.message : ""} waiting={answer === null} />}
           <Evidence record={record} />
           <History record={record} />
         </div>

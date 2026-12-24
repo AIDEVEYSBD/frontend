@@ -6,7 +6,7 @@ import { Dialog, DialogFoot, DialogHead } from "../../kit/Dialog";
 import { Bar, Button, Card, CardHead, SEV_FG, SegBar } from "../../kit/primitives";
 import { SearchDialog, matches } from "../../kit/SearchDialog";
 import { FieldValue, FieldList } from "./fields";
-import { chartsOf, groupOf, leadOf, runTiles, type Chart, type Mark } from "./rules";
+import { chartsOf, groupOf, lateFindings, leadOf, runTiles, type Chart, type Mark } from "./rules";
 import { chosenOf, filterCount, toggle } from "./selection";
 import { count, cutText, severityOf, toneOf, valueText } from "./words";
 
@@ -91,6 +91,16 @@ export function RunNumbers({ record }: { record: RunRecord | null }) {
       )}
     </div>
   );
+}
+
+/** Findings that came only with the end of the run, as they came. */
+export function LateFindings({ record }: { record: RunRecord | null }) {
+  return lateFindings(record).map((f) => (
+    <Card key={f.key} as="section" data-late-findings="">
+      <CardHead title={f.label} sub="They came with the end of the run, so they can't be filtered or exported." />
+      <div style={{ padding: "14px 18px", fontSize: 12.5 }}><FieldValue field={f} value={f.value} /></div>
+    </Card>
+  ));
 }
 
 export function Charts({ shape, filters, onFilters }: Omit<Props, "record">) {

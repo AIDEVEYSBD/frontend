@@ -9,11 +9,15 @@ import { FindingModal } from "./finding";
 import { fieldOf, nothingText } from "./rules";
 import { filterCount } from "./selection";
 import { Findings, PER_PAGE } from "./table";
-import { Charts, Counts, RunNumbers } from "./top";
+import { Charts, Counts, LateFindings, RunNumbers } from "./top";
 import { useKept } from "./use-kept";
 
+// For the history of runs: the same filters, the same finding.
 export { FindingFields } from "./fields";
-export { FilterPick } from "./filter-pick";
+export { FilterPick, Popup } from "./filter-pick";
+export { FilterBar, filterText } from "./filters";
+export { FindingModal } from "./finding";
+export { useKept } from "./use-kept";
 
 /** One run's results, or all runs': counts, charts, filters, table and export, laid out by what the tool sent (rules.ts). */
 export function ResultsLayout({ tool, run, record, filters, onFilters, tests, refresh, inModal }: ResultsLayoutProps) {
@@ -100,6 +104,7 @@ export function LayoutView({ shape, page, record, filters, onFilters, busy, erro
       ) : (
         !error && <Bones />
       )}
+      {!shape.sent && <LateFindings record={record} />}
     </>
   );
 }
